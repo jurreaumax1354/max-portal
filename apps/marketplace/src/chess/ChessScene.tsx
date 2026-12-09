@@ -210,15 +210,21 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
-    controls.target.set(0,.15,0);
+    controls.target.set(0, 0.15, 0);
     controls.enableDamping = true;
-    controls.dampingFactor = .08;
+    controls.dampingFactor = 0.08;
     controls.enablePan = false;
     controls.enableZoom = true;
+    controls.enableRotate = false;
+    controls.mouseButtons = {
+      LEFT: undefined,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: undefined,
+    };
     controls.minDistance = 10;
     controls.maxDistance = 24;
-    controls.minPolarAngle = Math.PI*.20;
-    controls.maxPolarAngle = Math.PI*.48;
+    controls.minPolarAngle = Math.PI * 0.2;
+    controls.maxPolarAngle = Math.PI * 0.48;
     controls.saveState();
 
     const raycaster = new THREE.Raycaster();
@@ -313,7 +319,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
           const square=`${file}${rank}` as Square;
           const piece=game.get(square);
           const dark = ("abcdefgh".indexOf(file)+(rank-1))%2===1;
-          return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={dark ? "dark" : "light"} onClick={()=>callback.current(square)}>
+          return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={dark ? "dark" : "light"} onClick={() => onSquare(square)}>
             <span>{piece ? fallbackSymbols[piece.color+piece.type] : ""}</span>
           </button>;
         }) )}
