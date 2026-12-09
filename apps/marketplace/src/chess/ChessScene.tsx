@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import * * as THREE from "three";
+import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Chess, Square } from "chess.js";
 
@@ -100,7 +100,6 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       return object;
     };
 
-    // Classic tournament board proportions: broad frame, thin inset squares, walnut/maple contrast.
     addMesh(new THREE.BoxGeometry(8.82,.18,8.82), frame, scene, 0,-.35,0);
     addMesh(new THREE.BoxGeometry(8.58,.16,8.58), walnutEdge, scene, 0,-.23,0);
 
@@ -147,7 +146,6 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       const main = piece.color === "w" ? ivory : ebony;
       const edge = piece.color === "w" ? ivoryEdge : ebonyEdge;
 
-      // Heavy doubled base rings and a lathed Staunton body.
       addMesh(new THREE.CylinderGeometry(.31,.36,.10,40), edge, group, 0,.06,0);
       addMesh(new THREE.CylinderGeometry(.28,.31,.08,40), main, group, 0,.14,0);
       const points = profiles[piece.type].map(([x,y]) => new THREE.Vector2(x,y));
@@ -161,40 +159,18 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
         addMesh(new THREE.CylinderGeometry(.30,.30,.10,32), main, group, 0,.82,0);
         for (let i = 0; i < 4; i++) {
           const angle = i * Math.PI / 2;
-          addMesh(
-            new THREE.BoxGeometry(.16,.18,.16),
-            main,
-            group,
-            Math.cos(angle)*.23,
-            .95,
-            Math.sin(angle)*.23,
-          );
+          addMesh(new THREE.BoxGeometry(.16,.18,.16), main, group, Math.cos(angle)*.23,.95,Math.sin(angle)*.23);
         }
         addMesh(new THREE.CylinderGeometry(.34,.32,.08,32), edge, group, 0,.84,0);
       }
 
       if (piece.type === "n") {
         const shape = new THREE.Shape();
-        shape.moveTo(-.18,.28);
-        shape.lineTo(-.21,.58);
-        shape.lineTo(-.12,.84);
-        shape.lineTo(.04,.94);
-        shape.lineTo(.17,.80);
-        shape.lineTo(.31,.65);
-        shape.lineTo(.22,.53);
-        shape.lineTo(.10,.56);
-        shape.lineTo(-.05,.44);
-        shape.lineTo(-.12,.30);
-        shape.closePath();
-
-        const horse = addMesh(
-          new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}),
-          main,
-          group,
-          0,
-          .18,
-          -.10,
-        );
+        shape.moveTo(-.18,.28); shape.lineTo(-.21,.58); shape.lineTo(-.12,.84);
+        shape.lineTo(.04,.94); shape.lineTo(.17,.80); shape.lineTo(.31,.65);
+        shape.lineTo(.22,.53); shape.lineTo(.10,.56); shape.lineTo(-.05,.44);
+        shape.lineTo(-.12,.30); shape.closePath();
+        const horse = addMesh(new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}), main, group, 0,.18,-.10);
         horse.rotation.y = piece.color === "w" ? 0 : Math.PI;
         addMesh(new THREE.SphereGeometry(.07,16,10), edge, group, -.05,.98,.03);
       }
@@ -332,11 +308,16 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
   return <div className="chess-scene-shell">
     <div className="chess-scene" ref={hostRef} aria-label="Interactive 3D tournament chess board">
-      {unavailable && <div className="chess-perspective"><div className="chess-perspective-board">{ranks.flatMap(rank => [...files].map(file => {
-        const square=`${file}${rank}` as Square;
-        const piece=game.get(square);
-        return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={("abcdefgh".indexOf(file)+(rank-1))%2===1 ? "dark" : "light"} onClick={()=>callback.current(square)}><span>{piece ? fallbackSymbols[piece.color+piece.type] : ""}</span></button>;
-      })})}</div></div>}
+      {unavailable && <div className="chess-perspective"><div className="chess-perspective-board">
+        {ranks.flatMap(rank => [...files].map(file => {
+          const square=`${file}${rank}` as Square;
+          const piece=game.get(square);
+          const dark = ("abcdefgh".indexOf(file)+(rank-1))%2===1;
+          return <button key={square} type="button" aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`} className={dark ? "dark" : "light"} onClick={()=>callback.current(square)}>
+            <span>{piece ? fallbackSymbols[piece.color+piece.type] : ""}</span>
+          </button>;
+        }) )}
+      </div></div>}
     </div>
     <div className="chess-scene-controls" aria-label="3D board controls">
       <button type="button" aria-label="Rotate board left" onClick={()=>rotate(-Math.PI/8)}>←</button>
