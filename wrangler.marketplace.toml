@@ -1,4 +1,4 @@
-name = "market-place1"
+name = "marketplace"
 main = "apps/worker/src/marketplace-worker.ts"
 compatibility_date = "2026-04-01"
 account_id = "99960cd7f2ea8da54f2a37fa3d8beda3"
@@ -11,12 +11,12 @@ run_worker_first = ["/api/*"]
 
 [vars]
 ENVIRONMENT = "production"
-MARKETPLACE_ORIGIN = "https://market-place1.maxjurrreau1350.workers.dev"
-ALLOWED_ORIGINS = "https://market-place1.maxjurrreau1350.workers.dev"
+MARKETPLACE_ORIGIN = "https://marketplace.maxjurrreau1350.workers.dev"
+ALLOWED_ORIGINS = "https://marketplace.maxjurrreau1350.workers.dev,https://market-place1.maxjurrreau1350.workers.dev"
 
 [[services]]
 binding = "SPORTS_API"
-service = "https-github-com-maxorion1-beemax1"
+service = "max-portal"
 
 [[d1_databases]]
 binding = "DB"
@@ -41,8 +41,8 @@ ALLOWED_ORIGINS = "https://marketplace-worker-staging.maxjurrreau1350.workers.de
 
 [[env.staging.services]]
 binding = "SPORTS_API"
-# Temporary: staging marketplace currently proxies the production Portal Worker.
-service = "https-github-com-maxorion1-beemax1"
+# Staging uses the Portal Worker service binding for sports mission control.
+service = "max-portal"
 
 [[env.staging.d1_databases]]
 binding = "DB"
