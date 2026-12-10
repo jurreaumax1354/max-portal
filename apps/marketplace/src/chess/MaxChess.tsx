@@ -52,6 +52,19 @@ export default function MaxChess() {
     setRevision((value) => value + 1);
   }
 
+  function applyPositionFen(nextFen: string, label?: string) {
+    try {
+      game.load(nextFen);
+      game.setHeader("SetUp", "1", "FEN", nextFen);
+      setSelected(null);
+      setMessage("");
+      persistGame();
+      if (label) setMessage(`Loaded ${label}.`);
+    } catch {
+      setMessage("That position could not be loaded.");
+    }
+  }
+
   function chooseSquare(square: Square) {
     setMessage("");
     if (selected && legalMoves.includes(square)) {
@@ -157,7 +170,7 @@ export default function MaxChess() {
               <button type="button" onClick={exportGame}>Export PGN</button>
             </div>
           </div>
-          {message && <p className="chess-error" role="alert">{message}</p>}
+          {message && <p className="chess-error" role="status">{message}</p>}
           {storageFailed && <p className="chess-error" role="alert">Browser storage is unavailable or full. Export the game before reloading.</p>}
         </div>
 
@@ -176,7 +189,7 @@ export default function MaxChess() {
       </section>
 
       <p className="chess-play-note">Local two-player chess · Standard rules · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
-      <ValidationLab />
+      <ValidationLab fen={game.fen()} onApplyFen={applyPositionFen} />
       <footer className="chess-end">
         <span>MAX<span>CHESS</span></span>
         <p>Which reality will become the future?</p>
