@@ -1,0 +1,44 @@
+name: Marketplace & MAX-CHESS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck Marketplace and Worker
+        run: |
+          npx tsc --noEmit -p apps/marketplace/tsconfig.json
+          npx tsc --noEmit -p apps/worker/tsconfig.json
+
+      - name: Run MAX-CHESS unit tests
+        run: npx vitest run --config apps/marketplace/vitest.config.ts
+
+      - name: Run Worker chess-review integration tests
+        run: npx vitest run apps/worker/test/chess-reviews.test.ts
+
+      - name: Build Marketplace bundle
+        run: npm run build:marketplace
