@@ -73,4 +73,5 @@ type = "durable-object"
 storage = "sqlite"
 
 [triggers]
-crons = ["* * * * *"]
+# Temporarily paused before release; restore the schedule "* * * * *" before launch.
+crons = []
