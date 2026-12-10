@@ -20,6 +20,8 @@ export function parseIntent(query: string): PortalIntent {
     return { type: "tool", target: "max-sports", confidence: 1, originalQuery: query };
   const explicitNavigation = /\b(open|show|view|go to|navigate to)\b/i.test(normalized);
 
+  if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?sports mission control[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "sports-mission-control", confidence: 0.95, originalQuery: query };
   if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?mission control[.!?]*$/i.test(normalized))
     return { type: "navigate", target: "mission-control", confidence: 0.95, originalQuery: query };
   if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?security (?:center|centre)[.!?]*$/i.test(normalized))

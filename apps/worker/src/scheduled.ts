@@ -128,7 +128,7 @@ export async function runScheduledSportsJob(cron: string, env: ScheduledSportsEn
        INNER JOIN sports_predictions p ON p.game_id = g.id
        INNER JOIN sports_prediction_versions pv ON pv.prediction_id = p.id
        LEFT JOIN sports_accuracy a ON a.prediction_version_id = pv.id
-       WHERE g.status = 'final' AND g.home_score IS NOT NULL AND g.away_score IS NOT NULL AND a.id IS NULL`,
+       WHERE g.status = 'final' AND g.home_score IS NOT NULL AND g.away_score IS NOT NULL AND a.id IS NULL AND julianday(pv.created_at) < julianday(g.game_date)`,
     ).all<{ id: string }>();
     for (const { id } of pending.results) {
       try {

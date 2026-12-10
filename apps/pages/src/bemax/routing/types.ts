@@ -11,6 +11,7 @@ export type PortalTarget =
   | "institute"
   | "portfolio"
   | "max-sim"
+  | "sports-mission-control"
   | "max-sports"
   | "max-games"
   | "topology"
