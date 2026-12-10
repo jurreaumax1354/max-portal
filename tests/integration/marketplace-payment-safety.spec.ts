@@ -36,7 +36,7 @@ it("deduplicates orders and grants one entitlement only after matching synthetic
   } } as unknown as Fetcher;
   const market = (path: string, method = "GET", body?: unknown) => marketplaceWorker.fetch(new Request(`${origin}${path}`, {
     method, headers: { Origin: origin, Cookie: customer.cookie, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
-  }), { ...bindings, MARKETPLACE_ORIGIN: origin, PAYMENTS: payments });
+  }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, PAYMENTS: payments });
   const [first, second] = await Promise.all([market("/api/orders", "POST", { releaseId: customer.releaseId }), market("/api/orders", "POST", { releaseId: customer.releaseId })]);
   expect([first.status, second.status]).toEqual([200, 200]);
   const a = await first.json() as { id: string }, b = await second.json() as { id: string };
@@ -59,7 +59,7 @@ it("rejects mismatched evidence and never grants a failed payment", async () => 
   } } as unknown as Fetcher;
   const market = (path: string, method = "GET", body?: unknown) => marketplaceWorker.fetch(new Request(`${origin}${path}`, {
     method, headers: { Origin: origin, Cookie: customer.cookie, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
-  }), { ...bindings, MARKETPLACE_ORIGIN: origin, PAYMENTS: payments });
+  }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, PAYMENTS: payments });
   const created = await market("/api/orders", "POST", { releaseId: customer.releaseId });
   const { id } = await created.json() as { id: string };
   expect((await market(`/api/orders/${id}`)).status).toBe(503);

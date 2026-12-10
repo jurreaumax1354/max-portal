@@ -63,7 +63,7 @@ function sampleNegativeBinomial(mean: number, shape: number, random: () => numbe
   const probability = shape / (shape + mean);
   let total = 0;
   for (let index = 0; index < shape; index += 1) {
-    total += Math.floor(Math.log(Math.max(Number.MIN_VALUE, 1 - random())) / Math.log(probability));
+    total += Math.floor(Math.log(Math.max(Number.MIN_VALUE, 1 - random())) / Math.log1p(-probability));
   }
   return total;
 }

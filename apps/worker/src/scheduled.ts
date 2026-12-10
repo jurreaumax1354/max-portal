@@ -72,7 +72,9 @@ async function fetchFeed(url: string): Promise<{ data: unknown; attempts: number
   throw new Error(`Feed retries exhausted for ${url}`);
 }
 
-function validateFeedShape(league: string, value: unknown, requiredArrays: string[]): asserts value is Record<string, unknown> {
+type SportsFeedPayload = Record<string, unknown> & { games: unknown[] };
+
+function validateFeedShape(league: string, value: unknown, requiredArrays: string[]): asserts value is SportsFeedPayload {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${league} feed payload must be a JSON object`);
   const payload = value as Record<string, unknown>;
   if (!Array.isArray(payload.teams) || !Array.isArray(payload.games)) throw new Error(`${league} feed payload must include teams and games arrays`);
@@ -98,9 +100,9 @@ export async function runScheduledSportsJob(cron: string, env: ScheduledSportsEn
     league: LeagueIngestionTelemetry["league"];
     url?: string;
     requiredArrays: string[];
-    ingest: (payload: Record<string, unknown>) => Promise<number>;
+    ingest: (payload: SportsFeedPayload) => Promise<number>;
   }> = [
-    { league: "NFL", url: env.NFL_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { const result = await new NflDataProvider(writer).ingest(p as unknown as RawNflPayload); return p.games.length; } },
+    { league: "NFL", url: env.NFL_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { await new NflDataProvider(writer).ingest(p as unknown as RawNflPayload); return p.games.length; } },
     { league: "NBA", url: env.NBA_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { await new NbaDataProvider(writer).ingest(p as unknown as RawNbaPayload); return p.games.length; } },
     { league: "MLB", url: env.MLB_FEED_URL, requiredArrays: [], ingest: async (p) => { const result = await new MlbDataProvider(writer).ingest(p as unknown as RawMlbFeed); return result.games.length; } },
     { league: "NHL", url: env.NHL_FEED_URL, requiredArrays: [], ingest: async (p) => { const result = await new NhlDataProvider(writer).ingest(p as unknown as RawNhlFeed); return result.games.length; } },

@@ -7,6 +7,7 @@ import {
   verifyHmacSha256Hex,
   verifySignedDownloadToken,
 } from "../src/crypto-hmac";
+import type { WorkersSubtleCrypto } from "../src/crypto-hmac";
 import {
   applyCorsHeaders,
   buildCorsHeaders,
@@ -74,7 +75,7 @@ describe("Web Crypto HMAC-SHA256 helpers", () => {
   });
 
   it("delegates equal-length comparisons to Web Crypto timingSafeEqual", () => {
-    const spy = vi.spyOn(crypto.subtle, "timingSafeEqual");
+    const spy = vi.spyOn(crypto.subtle as WorkersSubtleCrypto, "timingSafeEqual");
     const a = new Uint8Array([1, 2, 3, 4]);
     const same = new Uint8Array([1, 2, 3, 4]);
     const different = new Uint8Array([1, 2, 3, 9]);

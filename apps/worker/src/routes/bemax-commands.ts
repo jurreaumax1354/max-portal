@@ -66,13 +66,13 @@ function routeFor(intent: Intent): { path: string; method: string; body?: Record
   return null;
 }
 
-async function invoke(request: Request, env: Env, intent: Intent): Promise<Response> {
+async function invoke(request: Request, env: Env, intent: Intent, proposalId?: string): Promise<Response> {
   const route = routeFor(intent);
   if (!route) return json({ error: "Command is not allowlisted" }, 400);
   const headers = new Headers({ Accept: "application/json" });
   const auth = request.headers.get("Authorization");
   if (auth) headers.set("Authorization", auth);
-  const key = request.headers.get("Idempotency-Key");
+  const key = request.headers.get("Idempotency-Key") ?? (proposalId ? `bemax-command-${proposalId}` : null);
   if (key) headers.set("Idempotency-Key", key);
   if (route.body) { headers.set("Content-Type", "application/json"); }
   const internal = new Request(`https://portal.internal${route.path}`, { method: route.method, headers, ...(route.body ? { body: JSON.stringify(route.body) } : {}) });
@@ -158,7 +158,7 @@ export async function bemaxCommandsApi(request: Request, env: Env): Promise<Resp
   if (claim.meta.changes !== 1) return json({ error: "Proposal was already claimed" }, 409);
   await audit(env, identity.id, proposal.id, intent.toolId, "confirmed", { snapshot: proposal.snapshot_json });
   try {
-    const result = await invoke(request, env, intent);
+    const result = await invoke(request, env, intent, proposal.id);
     const payload = { status: result.status, body: await result.json().catch(() => null) };
     const complete = result.ok;
     await env.DB.prepare("UPDATE bemax_command_proposals SET status=?,result_json=?,updated_at=? WHERE id=? AND status='executing'")

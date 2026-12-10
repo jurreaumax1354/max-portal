@@ -11,7 +11,7 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
         bindings: {
-          TEST_OPENAPI: execFileSync(process.execPath, [fileURLToPath(new URL("./node_modules/@redocly/cli/bin/cli.js", import.meta.url)), "bundle", fileURLToPath(new URL("./openapi/openapi.yaml", import.meta.url)), "--output", "/dev/null"], { encoding: "utf8" }),
+          TEST_OPENAPI: execFileSync(process.execPath, [fileURLToPath(new URL("./node_modules/@redocly/cli/bin/cli.js", import.meta.url)), "bundle", fileURLToPath(new URL("./openapi/openapi.yaml", import.meta.url)), "--ext", "json"], { encoding: "utf8" }),
           GOVERNOR_API_TOKEN: "synthetic-test-token",
           STAFF_CREDENTIALS: JSON.stringify([{ id: "operator", role: "Operator", tokenSha256: createHash("sha256").update("synthetic-operator-token").digest("hex") }]),
           WORKFLOW_CURSOR_SIGNING_KEY: "synthetic-cursor-key-32-characters-long",

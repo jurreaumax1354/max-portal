@@ -5,6 +5,23 @@ const bindings = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migratio
 beforeEach(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 const exists = async (name: string) => !!await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
 describe("guarded D1 rollbacks", () => {
+  it("preserves BEEMAX command proposals and events before rolling back an empty schema", async () => {
+    await bindings.DB.prepare(`INSERT INTO bemax_command_proposals(id,actor_id,tool_id,input_json,input_hash,snapshot_json,status,expires_at,created_at,updated_at)
+      VALUES('rollback-command','governor','tool','{}','hash','{}','pending','2099-01-01','2026-01-01','2026-01-01')`).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0042_bemax_governor_commands"]!)).rejects.toThrow(/CHECK/);
+    await bindings.DB.prepare("DELETE FROM bemax_command_proposals WHERE id='rollback-command'").run();
+    await bindings.DB.prepare(`INSERT INTO bemax_command_events(id,actor_id,tool_id,event_type,details_json,created_at)
+      VALUES('rollback-event','governor','tool','test','{}','2026-01-01')`).run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0042_bemax_governor_commands"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("bemax_command_events")).toBe(true);
+    await bindings.DB.prepare("DELETE FROM bemax_command_events WHERE id='rollback-event'").run();
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0042_bemax_governor_commands"]!);
+    expect(await exists("bemax_command_proposals")).toBe(false);
+    expect(await exists("bemax_command_events")).toBe(false);
+    await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+    expect(await exists("bemax_command_proposals")).toBe(true);
+    expect(await exists("bemax_command_events")).toBe(true);
+  });
   it("refuses to discard seller submissions and review history", async () => {
     await bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('rollback-seller','rollback-subject','Seller')").run();
     await bindings.DB.prepare(`INSERT INTO marketplace_seller_submissions(id,customer_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
