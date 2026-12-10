@@ -10,7 +10,9 @@ not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
 [vars]
+ENVIRONMENT = "production"
 MARKETPLACE_ORIGIN = "https://market-place1.maxjurrreau1350.workers.dev"
+ALLOWED_ORIGINS = "https://market-place1.maxjurrreau1350.workers.dev"
 
 [[d1_databases]]
 binding = "DB"
@@ -27,6 +29,11 @@ crons = ["*/5 * * * *"]
 
 [env.staging]
 name = "marketplace-worker-staging"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+MARKETPLACE_ORIGIN = "https://marketplace-worker-staging.maxjurrreau1350.workers.dev"
+ALLOWED_ORIGINS = "https://marketplace-worker-staging.maxjurrreau1350.workers.dev"
 
 [[env.staging.d1_databases]]
 binding = "DB"
