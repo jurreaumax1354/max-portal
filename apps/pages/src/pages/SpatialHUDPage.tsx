@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { API_URL } from "../api/client";
 import { useGovernor } from "../layouts/GovernorLayout";
 import { Canvas2DHUDRenderer, WebGLHUDRenderer, type HUDRenderer } from "../spatial/renderers";
@@ -6,7 +7,7 @@ import { SpatialWSManager, type SpatialConnectionState } from "../spatial/Spatia
 import type { SpatialCursor, SpatialFrame } from "../spatial/protocol";
 import { PortalVideoPanel } from "../stream/PortalVideoPanel";
 
-export const SpatialHUDPage: React.FC = () => {
+export function SpatialHUDPage({ panelOpen, togglePanel }: { panelOpen: boolean; togglePanel: () => void }) {
   const { token: sessionToken } = useGovernor();
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fallbackCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -130,12 +131,18 @@ export const SpatialHUDPage: React.FC = () => {
   const statusLabel = connection === "connected" ? "ENTITY: ONLINE" : connection === "unauthorized" ? "ENTITY: AUTH REQUIRED" : connection === "disconnected" ? "ENTITY: OFFLINE" : "ENTITY: CONNECTING";
 
   return (
-    <main className="spatial-hud" aria-label="Portal spatial HUD">
+    <main id="main-content" className="spatial-hud" aria-label="Portal spatial HUD">
       <canvas ref={webglCanvasRef} className={`spatial-hud__canvas spatial-hud__webgl ${rendererMode === "webgl" ? "is-visible" : ""}`} aria-hidden="true" />
       <canvas ref={fallbackCanvasRef} className={`spatial-hud__canvas spatial-hud__fallback ${rendererMode === "2d" ? "is-visible" : ""}`} aria-hidden="true" />
       <div className="spatial-hud__overlay">
         <header className="spatial-hud__header">
           <h1>PORTAL-OS1 // SPATIAL HUD</h1>
+          <nav className="spatial-hud__navigation" aria-label="Spatial HUD navigation">
+            <Link to="/">Back to Portal</Link>
+            <button type="button" aria-controls="spatial-bemax-panel" aria-expanded={panelOpen} onClick={togglePanel}>
+              {panelOpen ? "Hide BEEMAX" : "Show BEEMAX"}
+            </button>
+          </nav>
           <div className="spatial-hud__status" aria-live="polite">
             <span>{statusLabel}</span><small>RENDERER: {rendererMode === "webgl" ? "WEBGL" : "2D FALLBACK"}</small>
           </div>
@@ -158,4 +165,4 @@ export const SpatialHUDPage: React.FC = () => {
       </div>
     </main>
   );
-};
+}

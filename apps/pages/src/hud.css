@@ -22,3 +22,11 @@ body:has(.spatial-hud) { margin: 0; background: #030507; color: #c6d1de; overflo
 .spatial-hud__media p { color: #91a2ae; font-size: 12px; }
 @media (max-width: 700px) { .spatial-hud__overlay { grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0,1fr) auto; } .spatial-hud__header { grid-column: 1 / -1; } .spatial-hud__center { grid-column: 1 / -1; grid-row: 3; } .spatial-hud__panel { padding: 10px; font-size: 11px; } .spatial-hud__media { display: none; } }
 @media (prefers-reduced-motion: reduce) { .spatial-hud__panel button { transition: none; } }
+
+.spatial-hud__header { flex-wrap: wrap; gap: 8px 16px; }
+.spatial-hud__navigation { display: flex; flex-wrap: wrap; gap: 6px; }
+.spatial-hud__navigation a, .spatial-hud__navigation button {
+  display: inline-flex; align-items: center; padding: 7px 9px; border: 1px solid #00ffcc55;
+  border-radius: 4px; color: #00ffcc; background: #071116; font: inherit; font-size: 11px;
+}
+.spatial-hud__navigation a:hover, .spatial-hud__navigation button:hover { background: #133231; }

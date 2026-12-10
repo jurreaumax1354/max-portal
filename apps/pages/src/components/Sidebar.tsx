@@ -62,8 +62,6 @@ export function Sidebar() {
               key={to}
               to={to}
               end={to === "/"}
-              // The HUD is a standalone screen; reload to discard the portal shell entirely.
-              reloadDocument={to === "/hud"}
             >
               <Icon name={icon} />
               {label}
