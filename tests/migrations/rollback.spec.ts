@@ -52,7 +52,24 @@ describe("guarded D1 rollbacks", () => {
     await bindings.DB.prepare("DELETE FROM workflow_history WHERE workflow_id=?").bind("wf-rollback").run();
     await bindings.DB.prepare("DELETE FROM workflows WHERE workflow_id=?").bind("wf-rollback").run();
   });
+  it("protects stored MAX-LAYER ideas and can reapply an empty migration", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO orchestration_projects
+      (id,name,module,status,actor,correlation_id,request_key,request_hash,created_at,updated_at)
+      VALUES('layer-test','Test','max-media','queued','governor','test','test-key','hash',?,?)`).bind(now,now).run();
+    await bindings.DB.prepare("INSERT INTO orchestration_max_layer VALUES('layer-test','max-layer-discovery-v1','Synthetic idea','auto')").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!)).rejects.toThrow(/CHECK/);
+    expect(await exists("orchestration_max_layer")).toBe(true);
+    await bindings.DB.prepare("DELETE FROM orchestration_max_layer WHERE project_id='layer-test'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_events WHERE project_id='layer-test'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_projects WHERE id='layer-test'").run();
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!);
+    expect(await exists("orchestration_max_layer")).toBe(false);
+    await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+    expect(await exists("orchestration_max_layer")).toBe(true);
+  });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0041_chess_reviews"]!);
     expect(await exists("chess_reviews")).toBe(false);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0040_project_factory_handoff"]!);

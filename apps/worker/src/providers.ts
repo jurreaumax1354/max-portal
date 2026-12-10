@@ -271,6 +271,7 @@ export async function routeProvider(
   operationId: string,
   requiredProviderId?: string,
   lineage?: { actorId: string; conversationId: string },
+  outputProfile?: "discovery",
 ) {
   const candidates = (await providers(env)).filter(
     (p) =>
@@ -292,7 +293,7 @@ export async function routeProvider(
     let result: Record<string, unknown>;
     try {
       const response = p.type === "workers-ai"
-        ? Response.json(await inferWorkersAI(env, model, input, operationId, lineage))
+        ? Response.json(await inferWorkersAI(env, model, input, operationId, lineage, outputProfile))
         : await gateway!.fetch(
         "https://intelligence.internal/infer",
         {

@@ -14,6 +14,7 @@ export class WorkersAIInferenceError extends Error {
 export async function inferWorkersAI(
   env: Env, model: string, input: unknown, operationId: string,
   lineage?: { actorId: string; conversationId: string },
+  outputProfile?: "discovery",
 ): Promise<Record<string, unknown>> {
   const limit = Number(env.BEEMAX_DAILY_FREE_NEURON_LIMIT ?? FREE_TIER_BUDGET.dailyFreeNeuronLimit);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > FREE_TIER_BUDGET.dailyFreeNeuronLimit ||
@@ -30,7 +31,7 @@ export async function inferWorkersAI(
 
   // Byte-based input estimate plus chat framing allowance. This is a soft local cap;
   // the account's Workers Free plan enforces the account-wide billing limit.
-  const maxTokens = 512;
+  const maxTokens = outputProfile === "discovery" ? 2048 : 512;
   const inputEstimate = new TextEncoder().encode(message.content).length + 1024;
   const reserved = neuronReservation(model, inputEstimate, maxTokens);
   const day = new Date().toISOString().slice(0, 10);
