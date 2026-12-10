@@ -10,7 +10,7 @@ describe("runtime recovery policy", () => {
     object.team = "MAX";
     object.addRelationship({ targetId: "league-1", relationType: "member" });
     kernel.objects.register(object);
-    kernel.modules.register({ id: "sports", name: "Sports", version: "1", category: "FOUNDATION", status: "INSTALLED", description: "", dependencies: [], capabilities: [{ id: "game", name: "Game", description: "" }], domains: ["MAX-SPORTS"], routes: [] });
+    kernel.modules.register({ id: "sports", aliases: ["max-sport"], name: "Sports", version: "1", category: "FOUNDATION", status: "INSTALLED", description: "", dependencies: [], capabilities: [{ id: "game", name: "Game", description: "" }], domains: ["MAX-SPORTS"], routes: [] });
     const sports = new ICVSports();
     kernel.icvs.register(sports);
     await kernel.runtime.start(sports.id);
@@ -29,6 +29,7 @@ describe("runtime recovery policy", () => {
     expect(initialize).not.toHaveBeenCalled();
     expect(restored.ontology.get("sports")).toEqual({ type: "sports" });
     expect(restored.modules.resolveCapabilities("game").map(({ id }) => id)).toEqual(["sports"]);
+    expect(restored.modules.get("max-sport")?.id).toBe("sports");
     expect(restored.objects.get(object.identity.id)?.relationships).toEqual([{ targetId: "league-1", relationType: "member" }]);
     expect((restored.icvs.get(sports.id) as ICVSports).getGame("game")).toMatchObject({ homeScore: 2, status: "IN_PROGRESS" });
     await restored.runtime.start(sports.id);

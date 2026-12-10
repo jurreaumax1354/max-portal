@@ -13,6 +13,8 @@ type Props = {
 
 const CLICK_SLOP_PX = 6;
 const YAW_EASING = 0.14;
+const CAMERA_RADIUS = 14;
+const CAMERA_HEIGHT = 12.5;
 
 type PointerStart = { x: number; y: number; pointerId: number };
 
@@ -24,7 +26,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
   const targetYawRef = useRef<number | null>(null);
   const currentYawRef = useRef<number | null>(null);
   const lastFlippedRef = useRef(flipped);
-  const initialYawRef = useRef<number>(Math.atan2(9, 14));
+  const initialYawRef = useRef<number>(0);
   const [unavailable, setUnavailable] = useState(false);
   callback.current = onSquare;
 
@@ -55,7 +57,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
     const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
     cameraRef.current = camera;
-    const baseYaw = flipped ? Math.atan2(-9, -14) : Math.atan2(9, 14);
+    const baseYaw = flipped ? Math.PI : 0;
     if (lastFlippedRef.current !== flipped) {
       lastFlippedRef.current = flipped;
       currentYawRef.current = baseYaw;
@@ -66,7 +68,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     }
     initialYawRef.current = baseYaw;
     const initialYaw = currentYawRef.current ?? baseYaw;
-    camera.position.set(Math.sin(initialYaw) * 9, 12.5, Math.cos(initialYaw) * 14);
+    camera.position.set(Math.sin(initialYaw) * CAMERA_RADIUS, CAMERA_HEIGHT, Math.cos(initialYaw) * CAMERA_RADIUS);
     camera.lookAt(0, 0, 0);
 
     scene.add(new THREE.HemisphereLight(0xfff7df, 0x344936, 2.2));
@@ -367,20 +369,11 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     if (!controls || !camera) return;
     const target = controls.target;
     const currentYaw = currentYawRef.current ?? initialYawRef.current;
-    const offset = camera.position.clone().sub(target);
-    const radius = Math.hypot(offset.x, offset.z);
-    const resetRadius = Math.sqrt(9 * 9 + 14 * 14);
-    const distance = THREE.MathUtils.clamp(resetRadius, controls.minDistance, controls.maxDistance);
-    const vertical = Math.sqrt(Math.max(0, distance * distance - resetRadius * resetRadius)) + 12.5 - 12.5;
     camera.position.set(
-      target.x + Math.sin(currentYaw) * radius,
-      12.5,
-      target.z + Math.cos(currentYaw) * radius,
+      target.x + Math.sin(currentYaw) * CAMERA_RADIUS,
+      CAMERA_HEIGHT,
+      target.z + Math.cos(currentYaw) * CAMERA_RADIUS,
     );
-    // Restore the original camera distance while allowing the azimuth to ease back.
-    const originalDirection = camera.position.clone().sub(target).normalize();
-    camera.position.copy(target).addScaledVector(originalDirection, distance);
-    camera.position.y = target.y + vertical;
     targetYawRef.current = initialYawRef.current;
     controls.update();
   }
@@ -401,13 +394,14 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
               {ranks.flatMap((rank) => [...files].map((file) => {
                 const square = `${file}${rank}` as Square;
                 const piece = game.get(square);
-                const dark = ("abcdefgh".indexOf(file) + (rank - 1)) % 2 === 1;
+                const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 1;
                 return (
                   <button
                     key={square}
                     type="button"
                     aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`}
-                    className={dark ? "dark" : "light"}
+                    aria-pressed={selected === square}
+                    className={`${dark ? "dark" : "light"}${selected === square || moves.includes(square) ? " selected" : ""}`}
                     onClick={() => callback.current(square)}
                   >
                     <span>{piece ? fallbackSymbols[piece.color + piece.type] : ""}</span>

@@ -1,3 +1,5 @@
+import { normalizedSpreadSql } from "./spread.js";
+
 export interface SportsAccuracyRecord {
   id: string;
   predictionId: string;
@@ -28,6 +30,7 @@ interface GameRow {
   home_score: number | null;
   away_score: number | null;
   status: string;
+  game_date: string;
 }
 
 interface PredictionVersionJoinRow {
@@ -35,7 +38,7 @@ interface PredictionVersionJoinRow {
   version_id: string;
   model_version: string;
   home_win_prob: number;
-  projected_spread: number;
+  projected_spread: number | null;
   projected_total: number;
   confidence: number;
 }
@@ -47,7 +50,7 @@ export class SportsAccuracyService {
   async settleGame(gameId: string): Promise<SportsAccuracyRecord[]> {
     const game = await this.db
       .prepare(
-        `SELECT id, home_team_id, away_team_id, home_score, away_score, status
+        `SELECT id, home_team_id, away_team_id, home_score, away_score, status, game_date
          FROM sports_games WHERE id = ?`,
       )
       .bind(gameId)
@@ -64,14 +67,14 @@ export class SportsAccuracyService {
            pv.id AS version_id,
            pv.model_version,
            pv.home_win_probability AS home_win_prob,
-           pv.projected_spread,
+           ${normalizedSpreadSql("pv")} AS projected_spread,
            pv.projected_total,
            pv.confidence
          FROM sports_predictions p
          INNER JOIN sports_prediction_versions pv ON pv.prediction_id = p.id
-         WHERE p.game_id = ?`,
+         WHERE p.game_id = ? AND julianday(pv.created_at) < julianday(?)`,
       )
-      .bind(gameId)
+      .bind(gameId, game.game_date)
       .all<PredictionVersionJoinRow>();
 
     const actualMarginHome = game.home_score - game.away_score;
@@ -81,7 +84,12 @@ export class SportsAccuracyService {
     const settledAt = new Date().toISOString();
     const settled: SportsAccuracyRecord[] = [];
 
+    if (versionsResult.results.some((row) => row.projected_spread === null)) {
+      throw new Error(`Cannot determine the spread convention for game ${gameId}`);
+    }
+
     for (const row of versionsResult.results) {
+      if (row.projected_spread === null) throw new Error("Spread convention is unknown");
       const predictedHomeWin = row.home_win_prob >= 0.5;
       const winCorrect = actualMarginHome !== 0 && predictedHomeWin === homeWon;
       // A negative projected spread favors the home team, so negate it to get the expected home margin.
@@ -102,6 +110,7 @@ export class SportsAccuracyService {
              total_error, total_accurate, brier_score, settled_at
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET
+             predicted_spread = excluded.predicted_spread,
              actual_home_score = excluded.actual_home_score,
              actual_away_score = excluded.actual_away_score,
              win_correct = excluded.win_correct,

@@ -66,6 +66,10 @@ describe("MAX-SPORTS MLB/NHL providers and discrete Monte Carlo", () => {
     expect(mlbA.expectedAwayScore).toBe(4.095);
     expect(mlbA.simulatedHomeWinProb).toBeGreaterThan(0.5);
     expect(mlbA.simulatedHomeWinProb).toBeLessThan(1);
+    expect(mlbA.simulatedProjectedHomeScore).toBeGreaterThan(4.7);
+    expect(mlbA.simulatedProjectedHomeScore).toBeLessThan(5.4);
+    expect(mlbA.simulatedProjectedAwayScore).toBeGreaterThan(3.7);
+    expect(mlbA.simulatedProjectedAwayScore).toBeLessThan(4.5);
     expect(mlbA.simulatedProjectedTotal).toBeGreaterThan(7);
 
     const nhlInput = { sport: "NHL" as const, homeExpectedScore: 3.3, awayExpectedScore: 2.7, runs: 2000, seed: 777123 };

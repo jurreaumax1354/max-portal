@@ -143,7 +143,7 @@ export default function MaxChess() {
                 {ranks.flatMap((rank) => [...files].map((file) => {
                   const square = `${file}${rank}` as Square;
                   const piece = game.get(square);
-                  const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 0;
+                  const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 1;
                   const highlighted = selected === square || legalMoves.includes(square);
                   return (
                     <button

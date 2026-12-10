@@ -57,7 +57,7 @@ it("connects sign-in, purchase, entitlement, download, refund and logout using s
   const market = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     if (init.method === "POST") headers.set("Origin", origin);
-    return marketplaceWorker.fetch(new Request(`${origin}${path}`, { ...init, headers }), { ...bindings, MARKETPLACE_ORIGIN: origin, CUSTOMER_IDENTITY: identity, PAYMENTS: payments, DOWNLOADS: downloads });
+    return marketplaceWorker.fetch(new Request(`${origin}${path}`, { ...init, headers }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, CUSTOMER_IDENTITY: identity, PAYMENTS: payments, DOWNLOADS: downloads });
   };
   vi.stubGlobal("fetch", upstream);
   try {

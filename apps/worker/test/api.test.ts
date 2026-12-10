@@ -35,7 +35,7 @@ async function market(
   if (init.method === "POST") headers.set("Origin", marketOrigin);
   return marketplaceWorker.fetch(
     new Request(`${marketOrigin}${path}`, { ...init, headers }),
-    { ...bindings, MARKETPLACE_ORIGIN: marketOrigin, ...extra },
+    { ...bindings, ALLOWED_ORIGINS: marketOrigin, MARKETPLACE_ORIGIN: marketOrigin, ...extra },
   );
 }
 async function customerFixture() {
@@ -196,7 +196,7 @@ describe("Ecosystem access boundaries", () => {
             method: "POST",
             headers: { Origin: "https://evil.test" },
           }),
-          { ...bindings, MARKETPLACE_ORIGIN: marketOrigin },
+          { ...bindings, ALLOWED_ORIGINS: marketOrigin, MARKETPLACE_ORIGIN: marketOrigin },
         )
       ).status,
     ).toBe(403);

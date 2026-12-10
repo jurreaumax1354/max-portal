@@ -40,12 +40,12 @@ describe("MAX-CHESS Doctrine module (chess.js 1.x)", () => {
     expect(telemetry.knightSuffocation.white).toBe(0);
   });
 
-  it("counts a directly opposed pawn anchor once with the trailing side's sign", () => {
+  it("counts a directly blocked pawn pair once and ignores pawns facing away", () => {
     const whiteBlocked = evaluateDoctrineTelemetry("4k3/8/8/2p5/2P5/8/8/4K3 w - - 0 1");
-    const blackBlocked = evaluateDoctrineTelemetry("4k3/8/8/2P5/2p5/8/8/4K3 w - - 0 1");
+    const facingAway = evaluateDoctrineTelemetry("4k3/8/8/2P5/2p5/8/8/4K3 w - - 0 1");
 
     expect(whiteBlocked.anchorScore).toBe(0.35);
-    expect(blackBlocked.anchorScore).toBe(-0.35);
+    expect(facingAway.anchorScore).toBe(0);
   });
 
   it("returns a legal deterministic move without mutating the caller's position", () => {

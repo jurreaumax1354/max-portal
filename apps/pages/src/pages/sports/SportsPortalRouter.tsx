@@ -3,10 +3,7 @@ import GameCenter from "./GameCenter";
 import PredictionStudio from "./PredictionStudio";
 import SimulationStudio from "./SimulationStudio";
 import AccuracyCenter from "./AccuracyCenter";
-import MissionControl from "./MissionControl";
-import MissionControlV2 from "./MissionControlV2";
-import AccuracyClvSummary from "./AccuracyClvSummary";
-import PredictionClvPanel from "./PredictionClvPanel";
+import SportsOperations from "./SportsOperations";
 import "./sports-portal.css";
 
 const tabs = [
@@ -14,19 +11,20 @@ const tabs = [
   { to: "predictions", label: "Predictions" },
   { to: "simulations", label: "Simulations" },
   { to: "accuracy", label: "Accuracy" },
-  { to: "mission-control", label: "Mission control" },
+  { to: "operations", label: "Mission control" },
 ];
 
 export default function SportsPortalRouter() {
   return <section className="sports-portal" aria-label="MAX-SPORTS portal">
-    <nav className="sports-portal__nav" aria-label="Sports Suite">{tabs.map((tab) => <NavLink key={tab.to} to={tab.to} end>{tab.label}</NavLink>)}</nav>
+    <p><NavLink to="/portal/domains/max-sports">← MAX-SPORTS</NavLink></p>
+    <nav className="sports-portal__nav" aria-label="Sports Suite">{tabs.map((tab) => <NavLink key={tab.to} to={`/portal/domains/max-sports/suite/${tab.to}`} end>{tab.label}</NavLink>)}</nav>
     <Routes>
       <Route index element={<GameCenter />} />
       <Route path="games" element={<GameCenter />} />
-      <Route path="predictions" element={<><PredictionStudio /><PredictionClvPanel /></>} />
+      <Route path="predictions" element={<PredictionStudio />} />
       <Route path="simulations" element={<SimulationStudio />} />
-      <Route path="accuracy" element={<><AccuracyCenter /><AccuracyClvSummary /></>} />
-      <Route path="mission-control" element={<><MissionControl /><MissionControlV2 /></>} />
+      <Route path="accuracy" element={<AccuracyCenter />} />
+      <Route path="operations" element={<SportsOperations />} />
       <Route path="*" element={<GameCenter />} />
     </Routes>
   </section>;

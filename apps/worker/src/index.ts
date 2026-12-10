@@ -35,7 +35,7 @@ async function withAuthorizationCode(request: Request, response: Response): Prom
   const body = await response.clone().json().catch(() => ({})) as { error?: unknown; code?: unknown; correlationId?: unknown };
   const message = typeof body.error === "string" ? body.error : "Access denied";
   const runtimePath = /^\/api\/(?:assignments|results|runtime\/(?:assignments|workflows))(?:\/|$)/.test(path) || /^\/api\/workflows\/[^/]+\/(?:resolve|complete)$/.test(path);
-  const code = response.status === 401 && typeof body.code === "string" && /^AUTH_00[1-4]$/.test(body.code) ? body.code : response.status === 401 ? "AUTH_001" : runtimePath ? "AUTHZ_001" : /^\/api\/(?:staff|admin|roles|policies|security|governor|integrations|providers|api-keys|keys|audit|approvals|deployments|icvs|registry|actions|projects|catalog|variables|assignments|results|simulations|runs|sessions|workflows|batches|products)(?:\/|$)/.test(path) ? "AUTHZ_002" : "AUTHZ_001";
+  const code = response.status === 401 && typeof body.code === "string" && /^AUTH_00[1-4]$/.test(body.code) ? body.code : response.status === 401 ? "AUTH_001" : /^\/api\/workflows\/requeue\//.test(path) ? "AUTHZ_003" : runtimePath ? "AUTHZ_001" : /^\/api\/(?:staff|admin|roles|policies|security|governor|integrations|providers|api-keys|keys|audit|approvals|deployments|icvs|registry|actions|projects|catalog|variables|assignments|results|simulations|runs|sessions|workflows|batches|products)(?:\/|$)/.test(path) ? "AUTHZ_002" : "AUTHZ_001";
   return Response.json({ ...body, code, message, correlationId: typeof body.correlationId === "string" ? body.correlationId : crypto.randomUUID() }, { status: response.status, headers: response.headers });
 }
 
@@ -112,7 +112,7 @@ export default {
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
       }
-      if (isGatewayPath(path)) {
+      if (isGatewayPath(path) && !(path === "/api/sports/games" && request.method === "GET")) {
         const response = await gatewayApi(request, env);
         headers.forEach((value, key) => response.headers.set(key, value));
         if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, response.status));

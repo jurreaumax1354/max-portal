@@ -3,6 +3,8 @@ import type { ModuleDependency } from "./ModuleDependency.js";
 
 export interface ModuleManifest {
   id: string;
+  /** Alternative identifiers resolve to this manifest's canonical id. */
+  aliases?: string[];
   name: string;
   version: string;
   category: "FOUNDATION" | "COMPUTATION" | "INTELLIGENCE" | "VISUALIZATION";

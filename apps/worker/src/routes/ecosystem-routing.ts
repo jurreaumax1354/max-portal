@@ -8,11 +8,14 @@ import { validateTopology } from "../../../../runtime/topology/validate.js";
 import { readObject } from "../customer-auth.js";
 import type { StaffIdentity } from "../access.js";
 
+const legacySportId = "max-sport";
+
 /** Declarations are not runtime registrations or permission grants. */
 export function declaredRegistries() {
   validateTopology(topology);
   return {
-    modules: moduleIndex.modules.map((id) => id === sportsModule.id ? sportsModule : { id, status: "not-described", health: { status: "unknown" } }),
+    // Preserve the version 1 registry projection while exposing the canonical ID.
+    modules: moduleIndex.modules.map((id) => id === sportsModule.id ? { ...sportsModule, id: legacySportId, canonicalId: sportsModule.id } : { id, status: "not-described", health: { status: "unknown" } }),
     icvs: icvIndex.icvs.map((id) => id === researchIcv.id ? researchIcv : { id, status: "not-described" }),
     workflows: [reportWorkflow],
     topology,
@@ -49,8 +52,8 @@ export async function routeEcosystemRequest(request: Request, identity: StaffIde
   const message = body.message.trim();
   const matched = /\b(?:sports?|max[ -]sport)\b/i.test(message) && /\bscouting\b/i.test(message) && /\breport\b/i.test(message) && /\b(?:build|create|make|prepare|generate)\b/i.test(message);
   const data = matched ? {
-    intent: { name: "create_report", confidence: null, domain: sportsModule.id, action: "scouting_report" },
-    routing: { target_module: sportsModule.id, target_icv: reportWorkflow.sequence, workflow: reportWorkflow.id },
+    intent: { name: "create_report", confidence: null, domain: legacySportId, action: "scouting_report" },
+    routing: { target_module: legacySportId, target_icv: reportWorkflow.sequence, workflow: reportWorkflow.id },
     response: { status: "proposed", correlation_id: requestId, execution_path: [] },
   } : {
     intent: null, routing: null,

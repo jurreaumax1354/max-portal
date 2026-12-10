@@ -5,8 +5,8 @@ import type { Env } from "../src/types";
 import { sha256 } from "../src/access";
 import { bemaxCommandsApi, parseGovernorCommand } from "../src/routes/bemax-commands";
 
-const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
-beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
+const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_RUNTIME_SEED: string };
+beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); await bindings.DB.exec(bindings.TEST_RUNTIME_SEED); });
 const governor = async () => ({ STAFF_CREDENTIALS: JSON.stringify([{ id: "bemax-governor-test", role: "Governor", tokenSha256: await sha256("bemax-command-test-token") }]) });
 const call = async (path: string, body: unknown, envOverride: Partial<Env> = {}) => bemaxCommandsApi(new Request(`https://portal.test${path}`, { method: "POST", headers: { Authorization: "Bearer bemax-command-test-token", "Content-Type": "application/json" }, body: JSON.stringify(body) }), { ...bindings, ...await governor(), ...envOverride });
 

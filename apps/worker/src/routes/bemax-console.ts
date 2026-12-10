@@ -1,3 +1,4 @@
+import { bemaxCommandsApi } from "./bemax-commands.js";
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
 import { ConversationRepository } from "../bemax/conversation/repository.js";
@@ -11,6 +12,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 /** Owner-scoped conversation, memory, and allowlisted tool endpoints for the BEEMAX console. */
 export async function bemaxConsoleApi(request: Request, env: Env): Promise<Response | null> {
   const { pathname, searchParams } = new URL(request.url);
+  if (pathname.startsWith("/api/bemax/commands/")) return bemaxCommandsApi(request, env);
   if (pathname === "/api/bemax/chat") return handleBemaxChat(request, env);
 
   if (pathname === "/api/bemax/conversations") {

@@ -19,4 +19,19 @@ describe("module catalog API", () => {
     expect((await call("/api/modules/missing")).status).toBe(404);
     expect((await call("/api/modules", "POST")).status).toBe(405);
   });
+
+  it("exposes the canonical sports declaration through both identifiers", async () => {
+    const modules = await (await call("/api/modules")).json() as { id: string }[];
+    expect(modules.filter((module) => module.id === "max-sports")).toHaveLength(1);
+    expect(modules.some((module) => module.id === "max-sport")).toBe(false);
+    const canonical = await (await call("/api/modules/max-sports")).json() as { capabilities: string[] };
+    const legacy = await (await call("/api/modules/max-sport")).json();
+    expect(legacy).toEqual(canonical);
+    expect(canonical).toMatchObject({ id: "max-sports", aliases: ["max-sport"], domain: "sports", availability: "PLANNED", governedBy: ["max-governance"], eligibleICVs: ["icv-sports"] });
+    expect(canonical.capabilities).toEqual(["simulation", "prediction", "verification", "market-analysis"]);
+    expect(await (await call("/api/modules/MAX-SPORTS/capabilities")).json()).toEqual({ id: "max-sports", capabilities: canonical.capabilities, availability: "PLANNED" });
+    expect(await (await call("/api/modules/max-sport/capabilities")).json()).toEqual({ id: "max-sports", capabilities: canonical.capabilities, availability: "PLANNED" });
+    expect((await call("/api/modules/missing/capabilities")).status).toBe(404);
+    expect((await call("/api/modules/max-sports/capabilities", "POST")).status).toBe(405);
+  });
 });

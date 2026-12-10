@@ -8,6 +8,11 @@ export interface SignedDownloadPayload {
 const textEncoder = new TextEncoder();
 const MAX_TOKEN_LENGTH = 16_384;
 
+// Cloudflare Workers exposes this Web Crypto extension even when DOM typings are in scope.
+export type WorkersSubtleCrypto = SubtleCrypto & {
+  timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean;
+};
+
 function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
@@ -50,7 +55,7 @@ async function importHmacKey(secret: string, usages: KeyUsage[]): Promise<Crypto
 /** Constant-time comparison for equal-length byte arrays using Workers Web Crypto. */
 export function timingSafeBytesEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.byteLength !== b.byteLength) return false;
-  return crypto.subtle.timingSafeEqual(a, b);
+  return (crypto.subtle as WorkersSubtleCrypto).timingSafeEqual(a, b);
 }
 
 /** Signs a canonical message and returns a base64url HMAC-SHA256 digest. */
@@ -81,7 +86,7 @@ export async function verifyHmacSha256Hex(
 ): Promise<boolean> {
   const provided = hexToBytes(signatureHex);
   if (!provided) return false;
-  const bodyBytes = typeof rawBody === "string" ? textEncoder.encode(rawBody) : rawBody;
+  const bodyBytes = typeof rawBody === "string" ? textEncoder.encode(rawBody) : new Uint8Array(rawBody);
   const key = await importHmacKey(secret, ["sign"]);
   const expected = await crypto.subtle.sign("HMAC", key, bodyBytes);
   return timingSafeBytesEqual(provided, new Uint8Array(expected));

@@ -22,7 +22,7 @@ function call(path: string, cookie = "", body?: unknown, requestOrigin = origin)
     method: body === undefined ? "GET" : "POST",
     headers: { Cookie: cookie, ...(body === undefined ? {} : { Origin: requestOrigin, "Content-Type": "application/json" }) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  }), { ...bindings, MARKETPLACE_ORIGIN: origin });
+  }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin });
 }
 const snapshot = { format: "max-chess-review-snapshot-v1", games: [{ pgn: "1. e4 e5 *" }], comparisons: {}, nextNumber: 2 };
 

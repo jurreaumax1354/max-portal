@@ -14,7 +14,7 @@ const body = { title: "Sample art", summary: "A synthetic submission", category:
 const market = (path: string, options: RequestInit = {}, enabled = true) => {
   const headers = new Headers(options.headers);
   if (options.method === "POST") headers.set("Origin", origin);
-  return marketplace.fetch(new Request(`${origin}${path}`, { ...options, headers }), { ...bindings, MARKETPLACE_ORIGIN: origin, MARKETPLACE_SELLER_UPLOADS_ENABLED: enabled ? "true" : "false" });
+  return marketplace.fetch(new Request(`${origin}${path}`, { ...options, headers }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, MARKETPLACE_SELLER_UPLOADS_ENABLED: enabled ? "true" : "false" });
 };
 const submit = (data: unknown = body, cookie = headersA, key = "submission-key-1") => market("/api/seller/submissions", { method: "POST", headers: { ...cookie, "Idempotency-Key": key }, body: JSON.stringify(data) });
 const review = (path: string, options: RequestInit = {}, token = "synthetic-test-token") => SELF.fetch(`https://portal.test${path}`, { ...options, headers: { Authorization: `Bearer ${token}`, ...options.headers } });

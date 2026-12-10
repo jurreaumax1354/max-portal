@@ -8,13 +8,11 @@ export default function GameCenter() {
   const teams = useTeams();
   const [selectedLeague, setSelectedLeague] = useState<LeagueFilterValue>("ALL");
   const teamNames = useMemo(() => new Map((teams.data?.teams ?? []).map((team) => [team.id, `${team.city} ${team.name}`])), [teams.data]);
-  const allGames = games.data?.games ?? [];
+  const allGames = (games.data?.games ?? []).filter((game) => ["league_nfl", "league_nba"].includes(game.leagueId));
   const counts = useMemo(() => ({
     ALL: allGames.length,
     NFL: allGames.filter((game) => game.leagueId.toUpperCase().endsWith("NFL")).length,
     NBA: allGames.filter((game) => game.leagueId.toUpperCase().endsWith("NBA")).length,
-    MLB: allGames.filter((game) => game.leagueId.toUpperCase().endsWith("MLB")).length,
-    NHL: allGames.filter((game) => game.leagueId.toUpperCase().endsWith("NHL")).length,
   }), [allGames]);
   const visibleGames = selectedLeague === "ALL"
     ? allGames
@@ -26,7 +24,7 @@ export default function GameCenter() {
     <AsyncState {...games} retry={games.reload} />
     {teams.error && <div className="notice error" role="alert">{teams.error}</div>}
     {games.data && <section className="panel table-wrap"><table><thead><tr><th>League</th><th>Matchup</th><th>Date</th><th>Status</th><th>Score</th></tr></thead><tbody>
-      {visibleGames.map((game) => <tr key={game.id}><td>{game.leagueId.replace("league_", "").toUpperCase()}</td><td>{teamNames.get(game.awayTeamId) ?? game.awayTeamId} at {teamNames.get(game.homeTeamId) ?? game.homeTeamId}</td><td>{new Date(game.gameDate).toLocaleString()}</td><td>{game.status}</td><td>{game.homeScore ?? "—"}–{game.awayScore ?? "—"}</td></tr>)}
+      {visibleGames.map((game) => <tr key={game.id}><td>{game.leagueId.replace("league_", "").toUpperCase()}</td><td>{teamNames.get(game.awayTeamId) ?? game.awayTeamId} at {teamNames.get(game.homeTeamId) ?? game.homeTeamId}</td><td>{new Date(game.gameDate).toLocaleString()}</td><td>{game.status}</td><td>{game.awayScore ?? "—"}–{game.homeScore ?? "—"}</td></tr>)}
       {!visibleGames.length && <tr><td colSpan={5}>{selectedLeague === "ALL" ? "No games in the catalog yet. Load approved schedule data to populate this view." : `No ${selectedLeague} games in the catalog yet.`}</td></tr>}
     </tbody></table></section>}
   </>;

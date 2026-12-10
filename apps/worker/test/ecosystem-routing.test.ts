@@ -25,7 +25,7 @@ describe("ecosystem registry and routing", () => {
     expect(response.status).toBe(200);
     const data = await response.json() as { modules: { id: string; status: string; health: { status: string } }[]; icvs: { id: string; status: string }[]; workflows: { id: string; sequence: string[]; status: string }[] };
     expect(data.modules).toHaveLength(15);
-    expect(data.modules.find((x) => x.id === "max-sport")).toMatchObject({ status: "planned", health: { status: "unknown" } });
+    expect(data.modules.find((x) => x.id === "max-sport")).toMatchObject({ canonicalId: "max-sports", aliases: ["max-sport"], status: "planned", health: { status: "unknown" } });
     expect(data.modules.every((x) => x.health.status === "unknown")).toBe(true);
     expect(data.icvs).toHaveLength(8);
     expect(data.icvs.find((x) => x.id === "research-icv")?.status).toBe("planned");
