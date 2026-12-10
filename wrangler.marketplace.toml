@@ -20,8 +20,8 @@ service = "max-portal"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "portal-os1-production3-db"
-database_id = "da4d2251-075b-4346-81b7-a0c5ab5990bf"
+database_name = "portal-os1-production4-db"
+database_id = "0d802639-b961-46b1-980a-e08e726a3c81"
 migrations_dir = "apps/worker/d1/migrations"
 # Provision DOWNLOADS_SECRET and SPORTS_TELEMETRY_TOKEN as Wrangler secrets,
 # not as plaintext [vars] entries. The telemetry token authorizes this read-only proxy.
@@ -33,12 +33,12 @@ migrations_dir = "apps/worker/d1/migrations"
 crons = []
 
 [env.staging]
-name = "marketplace-worker-staging"
+name = "marketplace-worker-staging2"
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
-MARKETPLACE_ORIGIN = "https://marketplace-worker-staging.maxjurrreau1350.workers.dev"
-ALLOWED_ORIGINS = "https://marketplace-worker-staging.maxjurrreau1350.workers.dev"
+MARKETPLACE_ORIGIN = "https://marketplace-worker-staging2.maxjurrreau1350.workers.dev"
+ALLOWED_ORIGINS = "https://marketplace-worker-staging2.maxjurrreau1350.workers.dev"
 
 [[env.staging.services]]
 binding = "SPORTS_API"
