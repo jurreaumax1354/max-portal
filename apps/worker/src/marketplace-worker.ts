@@ -19,6 +19,37 @@ function allowedOrigins(env: Env): string[] {
     .filter(Boolean);
 }
 
+async function proxyMissionControl(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET") {
+    return Response.json({ error: "Method not allowed" }, { status: 405 });
+  }
+  if (!env.SPORTS_API) {
+    return Response.json(
+      { error: "Sports mission control service binding is not configured" },
+      { status: 502 },
+    );
+  }
+  if (!env.SPORTS_TELEMETRY_TOKEN) {
+    return Response.json(
+      { error: "Sports telemetry authorization is not configured" },
+      { status: 502 },
+    );
+  }
+
+  const incomingUrl = new URL(request.url);
+  const targetUrl = new URL(
+    `${incomingUrl.pathname}${incomingUrl.search}`,
+    "https://sports.internal",
+  );
+  const headers = new Headers({
+    Accept: "application/json",
+    Authorization: `Bearer ${env.SPORTS_TELEMETRY_TOKEN}`,
+  });
+  return env.SPORTS_API.fetch(
+    new Request(targetUrl.toString(), { method: "GET", headers }),
+  );
+}
+
 export default {
   async scheduled(
     _event: ScheduledController,
@@ -57,7 +88,9 @@ export default {
       return Response.json({ error: "Not found" }, { status: 404, headers });
     try {
       let response: Response;
-      if (url.pathname === "/api/wardrobe/checkout") {
+      if (url.pathname === "/api/sports/mission-control") {
+        response = await proxyMissionControl(request, env);
+      } else if (url.pathname === "/api/wardrobe/checkout") {
         response = await handleWardrobeCheckout(request, env);
       } else if (url.pathname === "/api/downloads/resolve") {
         response = await resolveMarketplaceDownloadGrant(request, env);
