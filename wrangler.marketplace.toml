@@ -46,6 +46,6 @@ service = "https-github-com-maxorion1-beemax1"
 
 [[env.staging.d1_databases]]
 binding = "DB"
-database_name = "portal-os1-staging-db"
-database_id = "2e9db6e8-593f-4417-9330-1064e34f2e38"
+database_name = "portal--staging-db"
+database_id = "9ab2c845-08a7-4f34-9c00-92f38ec8b4f3"
 migrations_dir = "apps/worker/d1/migrations"
