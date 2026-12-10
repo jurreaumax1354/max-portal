@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { normalizedSpreadSql } from "../../../../services/sports-accuracy/spread.js";
 
 type Game = {
   id: string; leagueId: string; homeTeamId: string; awayTeamId: string;
@@ -9,8 +10,8 @@ type Team = { id: string; leagueId: string; name: string; city: string; abbrevia
 type Player = { id: string; teamId: string; leagueId: string; fullName: string; position: string; jerseyNumber: number | null; status: string };
 type Standing = { id: string; leagueId: string; teamId: string; season: number; wins: number; losses: number; ties: number; winPct: number; divisionRank: number | null; conferenceRank: number | null };
 type Injury = { id: string; playerId: string; teamId: string; leagueId: string; status: string; injuryType: string; updatedAt: string };
-type Simulation = { id: string; gameId: string; runs: number; seed: number; homeWinProbability: number; awayWinProbability: number; projectedHomeScore: number; projectedAwayScore: number; projectedSpread: number; projectedTotal: number; scoreVariance: number | null; confidence: number | null; algorithmVersion: string | null; createdAt: string };
-type Prediction = { id: string; gameId: string; modelVersion: string; versionNumber: number; homeWinProbability: number; awayWinProbability: number; projectedSpread: number; projectedTotal: number; projectedHomeScore: number; projectedAwayScore: number; confidence: number; simulationId: string | null; createdAt: string };
+type Simulation = { id: string; gameId: string; runs: number; seed: number; homeWinProbability: number; awayWinProbability: number; projectedHomeScore: number; projectedAwayScore: number; projectedSpread: number | null; projectedTotal: number; scoreVariance: number | null; confidence: number | null; algorithmVersion: string | null; createdAt: string };
+type Prediction = { id: string; gameId: string; modelVersion: string; versionNumber: number; homeWinProbability: number; awayWinProbability: number; projectedSpread: number | null; projectedTotal: number; projectedHomeScore: number; projectedAwayScore: number; confidence: number; simulationId: string | null; createdAt: string };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
 const resourceId = (value: string) => value.length > 0 && value.length <= 120 && !/[\u0000-\u001f]/.test(value);
 const asInt = (value: string | null, fallback: number, min: number, max: number) => {
@@ -44,8 +45,8 @@ const teamColumns = "id,league_id AS leagueId,name,city,abbreviation,conference_
 const playerColumns = "id,team_id AS teamId,league_id AS leagueId,full_name AS fullName,position,jersey_number AS jerseyNumber,status";
 const standingColumns = "id,league_id AS leagueId,team_id AS teamId,season,wins,losses,ties,win_pct AS winPct,division_rank AS divisionRank,conference_rank AS conferenceRank";
 const injuryColumns = "id,player_id AS playerId,team_id AS teamId,league_id AS leagueId,status,injury_type AS injuryType,updated_at AS updatedAt";
-const simulationColumns = "id,game_id AS gameId,runs,seed,home_win_probability AS homeWinProbability,away_win_probability AS awayWinProbability,projected_home_score AS projectedHomeScore,projected_away_score AS projectedAwayScore,projected_spread AS projectedSpread,projected_total AS projectedTotal,score_variance AS scoreVariance,confidence,algorithm_version AS algorithmVersion,created_at AS createdAt";
-const predictionColumns = "id,game_id AS gameId,model_version AS modelVersion,version_number AS versionNumber,home_win_probability AS homeWinProbability,away_win_probability AS awayWinProbability,projected_spread AS projectedSpread,projected_total AS projectedTotal,projected_home_score AS projectedHomeScore,projected_away_score AS projectedAwayScore,confidence,simulation_id AS simulationId,created_at AS createdAt";
+const simulationColumns = `id,game_id AS gameId,runs,seed,home_win_probability AS homeWinProbability,away_win_probability AS awayWinProbability,projected_home_score AS projectedHomeScore,projected_away_score AS projectedAwayScore,${normalizedSpreadSql()} AS projectedSpread,projected_total AS projectedTotal,score_variance AS scoreVariance,confidence,algorithm_version AS algorithmVersion,created_at AS createdAt`;
+const predictionColumns = `id,game_id AS gameId,model_version AS modelVersion,version_number AS versionNumber,home_win_probability AS homeWinProbability,away_win_probability AS awayWinProbability,${normalizedSpreadSql()} AS projectedSpread,projected_total AS projectedTotal,projected_home_score AS projectedHomeScore,projected_away_score AS projectedAwayScore,confidence,simulation_id AS simulationId,created_at AS createdAt`;
 
 /** Sports REST contract. Data access stays in the existing authenticated Worker/D1 boundary. */
 export async function sportsApi(request: Request, env: Env): Promise<Response | null> {
@@ -80,7 +81,7 @@ export async function sportsApi(request: Request, env: Env): Promise<Response | 
   if (idPath && method === "GET") {
     let id: string; try { id = decodeURIComponent(idPath[2]); } catch { return json({ error: "Invalid ID" }, 400); }
     if (!resourceId(id)) return json({ error: "Invalid ID" }, 400);
-    const [kind] = idPath;
+    const kind = idPath[1];
     if (kind === "games") { const row = await env.DB.prepare(`SELECT ${gameColumns} FROM sports_games WHERE id=?`).bind(id).first<Game>(); return row ? json(row) : json({ error: "Game not found" }, 404); }
     if (kind === "teams") { const row = await env.DB.prepare(`SELECT ${teamColumns} FROM sports_teams WHERE id=?`).bind(id).first<Team>(); return row ? json(row) : json({ error: "Team not found" }, 404); }
     if (kind === "simulations") { const row = await env.DB.prepare(`SELECT ${simulationColumns} FROM sports_simulations WHERE id=?`).bind(id).first<Simulation>(); return row ? json(row) : json({ error: "Simulation not found" }, 404); }
@@ -132,10 +133,12 @@ export async function sportsApi(request: Request, env: Env): Promise<Response | 
     try { teamId = teamMatch ? decodeURIComponent(teamMatch[1]) : null; } catch { return json({ error: "Invalid team ID" }, 400); }
     const modelVersion = path === "/api/sports/accuracy/model" ? url.searchParams.get("modelVersion") : null;
     if ((teamId && !resourceId(teamId)) || (modelVersion && !resourceId(modelVersion))) return json({ error: "Invalid filter" }, 400);
-    const rows = (await env.DB.prepare(`SELECT predicted_home_win_prob AS probability, actual_home_score AS homeScore, actual_away_score AS awayScore, win_correct AS winCorrect, spread_accurate AS spreadAccurate, total_accurate AS totalAccurate, brier_score AS brier FROM sports_accuracy WHERE (? IS NULL OR home_team_id=? OR away_team_id=?) AND (? IS NULL OR model_version=?)`).bind(teamId, teamId, teamId, modelVersion, modelVersion).all<{ probability: number; homeScore: number; awayScore: number; winCorrect: number; spreadAccurate: number; totalAccurate: number; brier: number }>()).results;
-    const n = rows.length, avg = (key: "winCorrect" | "spreadAccurate" | "totalAccurate" | "brier") => n ? rows.reduce((sum, row) => sum + row[key], 0) / n : 0;
+    const spread = normalizedSpreadSql("pv");
+    const rows = (await env.DB.prepare(`SELECT a.predicted_home_win_prob AS probability, a.actual_home_score AS homeScore, a.actual_away_score AS awayScore, a.win_correct AS winCorrect, CASE WHEN (${spread}) IS NULL THEN NULL WHEN ABS(a.actual_home_score-a.actual_away_score+(${spread}))<=3.5 THEN 1 ELSE 0 END AS spreadAccurate, a.total_accurate AS totalAccurate, a.brier_score AS brier FROM sports_accuracy a JOIN sports_prediction_versions pv ON pv.id=a.prediction_version_id WHERE (? IS NULL OR a.home_team_id=? OR a.away_team_id=?) AND (? IS NULL OR a.model_version=?)`).bind(teamId, teamId, teamId, modelVersion, modelVersion).all<{ probability: number; homeScore: number; awayScore: number; winCorrect: number; spreadAccurate: number | null; totalAccurate: number; brier: number }>()).results;
+    const n = rows.length, avg = (key: "winCorrect" | "totalAccurate" | "brier") => n ? rows.reduce((sum, row) => sum + row[key], 0) / n : 0;
+    const gradedSpreads = rows.flatMap(row => row.spreadAccurate === null ? [] : [row.spreadAccurate]);
     const calibrationCurve = Array.from({ length: 10 }, (_, i) => { const bucket = rows.filter(row => Math.min(9, Math.floor(row.probability * 10)) === i); return { bucketLabel: `${i * 10}–${(i + 1) * 10}%`, sampleCount: bucket.length, meanPredictedProb: bucket.length ? bucket.reduce((sum, row) => sum + row.probability, 0) / bucket.length : 0, observedWinRate: bucket.length ? bucket.reduce((sum, row) => sum + (row.homeScore > row.awayScore ? 1 : row.homeScore === row.awayScore ? 0.5 : 0), 0) / bucket.length : 0 }; }).filter(bucket => bucket.sampleCount);
-    const metrics = { sampleSize: n, winAccuracy: avg("winCorrect"), spreadAccuracy: avg("spreadAccurate"), totalAccuracy: avg("totalAccurate"), confidenceAccuracy: avg("winCorrect"), meanBrierScore: avg("brier"), calibrationCurve };
+    const metrics = { sampleSize: n, winAccuracy: avg("winCorrect"), spreadAccuracy: gradedSpreads.length ? gradedSpreads.reduce((sum, value) => sum + value, 0) / gradedSpreads.length : 0, spreadSampleSize: gradedSpreads.length, totalAccuracy: avg("totalAccurate"), confidenceAccuracy: avg("winCorrect"), meanBrierScore: avg("brier"), calibrationCurve };
     if (teamMatch) return json({ teamId, metrics });
     if (path === "/api/sports/accuracy/model") return json({ modelVersion: modelVersion ?? "all", metrics });
     return json(metrics);

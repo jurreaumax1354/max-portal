@@ -1,15 +1,21 @@
 {
-  "id": "max-sport",
-  "name": "MAX SPORT",
+  "id": "max-sports",
+  "aliases": ["max-sport"],
+  "name": "MAX SPORTS",
   "version": "1.0.0",
   "status": "planned",
   "type": "domain",
   "owner": "governor",
   "description": "Sports ecosystem",
+  "domain": "sports",
+  "capabilities": ["simulation", "prediction", "verification", "market-analysis"],
+  "governedBy": ["max-governance"],
+  "eligibleICVs": ["icv-sports"],
   "dependencies": [
     "bemax",
     "max-sim",
-    "max-compute"
+    "max-compute",
+    "max-data"
   ],
   "services": [
     "analytics",

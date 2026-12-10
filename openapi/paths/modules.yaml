@@ -1,0 +1,70 @@
+modules:
+  get:
+    operationId: listModuleDeclarations
+    summary: List module declarations
+    description: Declarations do not establish runtime availability or grant permissions.
+    tags: [Modules]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: Read-only module declarations.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: ../openapi.yaml#/components/schemas/ModuleDeclaration }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+module:
+  parameters:
+    - name: moduleId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 120 }
+  get:
+    operationId: getModuleDeclaration
+    summary: Retrieve a module declaration
+    description: The canonical max-sports ID and its max-sport alias resolve to the same declaration.
+    tags: [Modules]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: Read-only module declaration.
+        content:
+          application/json:
+            schema: { $ref: ../openapi.yaml#/components/schemas/ModuleDeclaration }
+      '400': { description: Invalid module identifier. }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+      '404': { description: Module not found. }
+capabilities:
+  parameters:
+    - name: moduleId
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 120 }
+  get:
+    operationId: listModuleCapabilities
+    summary: List a module's declared capabilities
+    description: Planned declarations do not indicate that a provider, ICV or executor is active.
+    tags: [Modules]
+    x-implementation-status: implemented
+    x-required-role: Staff
+    responses:
+      '200':
+        description: Canonical module ID, declared capabilities and availability.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, capabilities, availability]
+              properties:
+                id: { type: string }
+                capabilities: { type: array, items: { type: string } }
+                availability: { type: string, enum: [PLANNED, READ_ONLY] }
+      '400': { description: Invalid module identifier. }
+      '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+      '403': { description: Origin or access is not allowed. }
+      '404': { description: Module not found. }

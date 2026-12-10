@@ -74,6 +74,7 @@ describe("BEEMAX gateway boundary", () => {
 
   it("protects the module catalog and returns declared modules without claiming live health", async () => {
     expect((await request("/api/modules")).status).toBe(401);
+    expect((await request("/api/modules/max-sports/capabilities")).status).toBe(401);
     const headers = { Authorization: "Bearer synthetic-test-token" };
     const list = await request("/api/modules", { headers });
     expect(list.status).toBe(200);
@@ -82,6 +83,7 @@ describe("BEEMAX gateway boundary", () => {
       expect.objectContaining({ id: "MAX-PHYSICS", availability: "PLANNED" }),
     ]));
     expect(await (await request("/api/modules/max-sim", { headers })).json()).toMatchObject({ id: "MAX-SIM" });
+    expect(await (await request("/api/modules/max-sport/capabilities", { headers })).json()).toMatchObject({ id: "max-sports", availability: "PLANNED" });
     expect((await request("/api/modules/missing", { headers })).status).toBe(404);
     expect((await request("/api/modules", { method: "POST", headers })).status).toBe(405);
   });

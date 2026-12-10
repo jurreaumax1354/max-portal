@@ -43,4 +43,29 @@ describe("runtime module registry", () => {
     registry.register(module("base", ["sports"]));
     expect(() => registry.resolveDependencies("sports")).toThrow("cycle");
   });
+
+  it("resolves canonical identifiers and aliases across dependency and lifecycle operations", () => {
+    const registry = new ModuleRegistryImpl();
+    registry.register({ ...module("max-sports", [], ["simulation"]), aliases: ["max-sport", "MAX-SPORTS"] });
+    registry.register(module("consumer", ["max-sport", "MAX-SPORTS"]));
+    expect(registry.get("max-sport")?.id).toBe("max-sports");
+    expect(registry.get("MAX-SPORTS")?.id).toBe("max-sports");
+    expect(registry.resolveDependencies("consumer").map((entry) => entry.id)).toEqual(["max-sports"]);
+    expect(registry.resolveDependencies("max-sport")).toEqual([]);
+    expect(() => registry.register(module("max-sport"))).toThrow("Duplicate");
+    expect(() => registry.register({ ...module("other"), aliases: ["max-sports"] })).toThrow("Duplicate");
+    expect(() => registry.register({ ...module("other"), aliases: ["dup", "dup"] })).toThrow("Duplicate");
+    expect(() => registry.register({ ...module("other"), aliases: [" "] })).toThrow("Invalid module aliases");
+    registry.unregister("max-sport");
+    expect(registry.get("MAX-SPORTS")).toBeUndefined();
+    registry.register(module("max-sport"));
+    expect(registry.get("max-sport")?.id).toBe("max-sport");
+  });
+
+  it("detects dependency cycles that refer to an alias", () => {
+    const registry = new ModuleRegistryImpl();
+    registry.register({ ...module("max-sports", ["consumer"]), aliases: ["max-sport"] });
+    registry.register(module("consumer", ["max-sport"]));
+    expect(() => registry.resolveDependencies("max-sport")).toThrow("cycle");
+  });
 });

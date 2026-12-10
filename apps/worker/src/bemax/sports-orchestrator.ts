@@ -1,6 +1,7 @@
 import type { Env } from "../types.js";
 import type { SportsCommand } from "../../../../services/sports-orchestrator/commands.js";
 import { sportsApi } from "../routes/sports.js";
+import { normalizedSpreadSql } from "../../../../services/sports-accuracy/spread.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 type Game = { id: string; leagueId: string; gameDate: string; status: string; homeTeamId: string; awayTeamId: string; homeName: string; awayName: string; homeCity: string; awayCity: string; homeAbbr: string; awayAbbr: string };
@@ -31,7 +32,8 @@ export async function invokeSportsCommand(env: Env, command: SportsCommand): Pro
     return (await sportsApi(new Request(`https://portal.internal/api/sports/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }), env))!;
   }
   if (command.toolId === "sports.accuracy") {
-    const metrics = await env.DB.prepare(`SELECT COUNT(*) AS sampleSize, COALESCE(AVG(a.win_correct),0) AS winAccuracy, COALESCE(AVG(a.spread_accurate),0) AS spreadAccuracy, COALESCE(AVG(a.total_accurate),0) AS totalAccuracy, COALESCE(AVG(a.brier_score),0) AS meanBrierScore FROM sports_accuracy a JOIN sports_games g ON g.id=a.game_id WHERE g.league_id IN ('league_nfl','league_nba')`).first();
+    const spread = normalizedSpreadSql("pv");
+    const metrics = await env.DB.prepare(`SELECT COUNT(*) AS sampleSize, COALESCE(AVG(a.win_correct),0) AS winAccuracy, COALESCE(AVG(CASE WHEN (${spread}) IS NULL THEN NULL WHEN ABS(a.actual_home_score-a.actual_away_score+(${spread}))<=3.5 THEN 1 ELSE 0 END),0) AS spreadAccuracy, COUNT(${spread}) AS spreadSampleSize, COALESCE(AVG(a.total_accurate),0) AS totalAccuracy, COALESCE(AVG(a.brier_score),0) AS meanBrierScore FROM sports_accuracy a JOIN sports_games g ON g.id=a.game_id JOIN sports_prediction_versions pv ON pv.id=a.prediction_version_id WHERE g.league_id IN ('league_nfl','league_nba')`).first();
     return json(metrics);
   }
   if (command.toolId === "sports.games") {
@@ -39,7 +41,7 @@ export async function invokeSportsCommand(env: Env, command: SportsCommand): Pro
     return json({ games });
   }
   if (command.toolId === "sports.highest") {
-    const predictions = (await env.DB.prepare(`SELECT p.id,p.game_id AS gameId,p.confidence,p.home_win_probability AS homeWinProbability,p.away_win_probability AS awayWinProbability,p.projected_spread AS projectedSpread,p.projected_total AS projectedTotal,p.model_version AS modelVersion,g.game_date AS gameDate,h.city || ' ' || h.name AS home,a.city || ' ' || a.name AS away FROM sports_predictions p JOIN sports_games g ON g.id=p.game_id JOIN sports_teams h ON h.id=g.home_team_id JOIN sports_teams a ON a.id=g.away_team_id WHERE p.active=1 AND g.league_id=? AND date(g.game_date)=date('now') ORDER BY p.confidence DESC,p.created_at DESC LIMIT 1`).bind(`league_${command.input.league!.toLowerCase()}`).all()).results;
+    const predictions = (await env.DB.prepare(`SELECT p.id,p.game_id AS gameId,p.confidence,p.home_win_probability AS homeWinProbability,p.away_win_probability AS awayWinProbability,${normalizedSpreadSql("p")} AS projectedSpread,p.projected_total AS projectedTotal,p.model_version AS modelVersion,g.game_date AS gameDate,h.city || ' ' || h.name AS home,a.city || ' ' || a.name AS away FROM sports_predictions p JOIN sports_games g ON g.id=p.game_id JOIN sports_teams h ON h.id=g.home_team_id JOIN sports_teams a ON a.id=g.away_team_id WHERE p.active=1 AND g.league_id=? AND date(g.game_date)=date('now') ORDER BY p.confidence DESC,p.created_at DESC LIMIT 1`).bind(`league_${command.input.league!.toLowerCase()}`).all()).results;
     return json({ league: command.input.league, dateBasis: "UTC", prediction: predictions[0] ?? null });
   }
   const changes = (await env.DB.prepare(`WITH ranked AS (SELECT p.*,LAG(p.home_win_probability) OVER (PARTITION BY p.game_id,p.model_version ORDER BY p.version_number) AS previous_probability FROM sports_predictions p) SELECT r.game_id AS gameId,r.model_version AS modelVersion,r.home_win_probability AS homeWinProbability,r.previous_probability AS previousProbability,(r.home_win_probability-r.previous_probability) AS change,r.created_at AS createdAt,h.city || ' ' || h.name AS home,a.city || ' ' || a.name AS away FROM ranked r JOIN sports_games g ON g.id=r.game_id JOIN sports_teams h ON h.id=g.home_team_id JOIN sports_teams a ON a.id=g.away_team_id WHERE g.league_id IN ('league_nfl','league_nba') AND date(r.created_at)=date('now') AND r.previous_probability IS NOT NULL ORDER BY abs(r.home_win_probability-r.previous_probability) DESC,r.created_at DESC LIMIT 1`).all()).results;

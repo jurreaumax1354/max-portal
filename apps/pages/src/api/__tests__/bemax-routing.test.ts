@@ -3,6 +3,7 @@ import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
 import { projectCommand } from "../../bemax/routing/project-command";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
+import { sportsResponse } from "../../bemax/routing/sports-response";
 
 describe("BEEMAX intent routing", () => {
   it.each(["Forecast Revenue", "Future Marketplace Growth", "Run Projection", "Simulate scenario"])('%s becomes a MAX-SIM intent', (query) => {
@@ -74,4 +75,10 @@ it("requires an explicit domain project command",()=>{
   expect(projectCommand('Create a MAX-SPORTS project: "Research regulations"')).toEqual({name:"Research regulations",module:"max-sport"});
   expect(projectCommand('Do not create MAX-GAMES project: Atlas')).toBeNull();
   expect(projectCommand('Create a project: Atlas')).toBeNull();
+});
+
+it("reports the number of classifiable spreads in BEEMAX accuracy results", () => {
+  const result = { sampleSize: 3, winAccuracy: 0.5, spreadAccuracy: 0, spreadSampleSize: 0, totalAccuracy: 0.5, meanBrierScore: 0.2 };
+  expect(sportsResponse("sports.accuracy", result)).toContain("spread accuracy — (0 graded spreads)");
+  expect(sportsResponse("sports.accuracy", { ...result, spreadSampleSize: 2, spreadAccuracy: 0.5 })).toContain("spread accuracy 50.0% (2 graded spreads)");
 });

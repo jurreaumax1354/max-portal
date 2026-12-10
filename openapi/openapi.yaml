@@ -32,7 +32,15 @@ tags:
   description: Manually recorded sports data.
 - name: Simulation
   description: Fictional persistent world proof.
+- name: Modules
+  description: Read-only module declarations and capability discovery.
 paths:
+  /modules:
+    $ref: ./paths/modules.yaml#/modules
+  /modules/{moduleId}:
+    $ref: ./paths/modules.yaml#/module
+  /modules/{moduleId}/capabilities:
+    $ref: ./paths/modules.yaml#/capabilities
   /proof-worlds:
     $ref: ./paths/proof-worlds.yaml#/worlds
   /proof-worlds/{worldId}:
@@ -220,6 +228,23 @@ components:
         maximum: 99999
         default: 25
   schemas:
+    ModuleDeclaration:
+      type: object
+      required: [id, name, category, owners, usedBy, dependencies, availability, description]
+      properties:
+        id: { type: string }
+        aliases: { type: array, items: { type: string } }
+        name: { type: string }
+        category: { type: string, enum: [FOUNDATION, COMPUTATION, INTELLIGENCE] }
+        owners: { type: array, items: { type: string } }
+        usedBy: { type: array, items: { type: string } }
+        dependencies: { type: array, items: { type: string } }
+        availability: { type: string, enum: [PLANNED, READ_ONLY] }
+        description: { type: string }
+        domain: { type: string }
+        capabilities: { type: array, items: { type: string } }
+        governedBy: { type: array, items: { type: string } }
+        eligibleICVs: { type: array, items: { type: string } }
     ProofWorldResponse:
       $ref: ./schemas/proof-worlds.yaml#/WorldResponse
     ProofWorldPage:

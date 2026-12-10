@@ -5,6 +5,7 @@ import type { SportsGame as CoreGame } from "../../../../../max-core/icv/sports/
 import { SportsICV } from "./SportsICV.js";
 import { SportsEvents } from "./SportsEvents.js";
 import type { SportsGame } from "./SportsGame.js";
+import sportsModule from "../../../../../registries/modules/max-sport.json";
 
 export type SportsMatch = Pick<SportsGame, "league" | "homeTeam" | "awayTeam">;
 
@@ -12,7 +13,7 @@ export type SportsMatch = Pick<SportsGame, "league" | "homeTeam" | "awayTeam">;
 export async function createSportsMatch(input: SportsMatch) {
   const kernel = new Kernel();
   kernel.modules.register({
-    id: "MAX-SPORTS", name: "MAX Sports", version: "1.0.0",
+    id: sportsModule.id, aliases: [...sportsModule.aliases, "MAX-SPORTS"], name: "MAX Sports", version: "1.0.0",
     category: "FOUNDATION", status: "ACTIVE",
     description: "Request-scoped sports game lifecycle",
     capabilities: [{ id: "sports.game.create", name: "Create game", description: "Register and replay a scheduled game" }],

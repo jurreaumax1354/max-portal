@@ -9,7 +9,7 @@ export function sportsResponse(tool: SportsCommand["toolId"], result: unknown): 
     const games = Array.isArray(data.games) ? data.games.map(object) : [];
     return games.length ? games.map(game => `${game.away} at ${game.home} · ${game.status} · ${game.gameDate}${game.homeScore == null || game.awayScore == null ? "" : ` · ${game.awayScore}–${game.homeScore}`}`).join("\n") : "No current or upcoming NFL or NBA games are in the catalog.";
   }
-  if (tool === "sports.accuracy") return data.sampleSize ? `Across ${data.sampleSize} graded prediction snapshots: win accuracy ${percentage(data.winAccuracy)}, spread accuracy ${percentage(data.spreadAccuracy)}, total accuracy ${percentage(data.totalAccuracy)}, mean Brier score ${typeof data.meanBrierScore === "number" ? data.meanBrierScore.toFixed(4) : "—"}. Multiple versions of a game count separately.` : "No graded sports predictions yet. Accuracy appears after final scores are settled.";
+  if (tool === "sports.accuracy") return data.sampleSize ? `Across ${data.sampleSize} graded prediction snapshots: win accuracy ${percentage(data.winAccuracy)}, spread accuracy ${data.spreadSampleSize ? percentage(data.spreadAccuracy) : "—"} (${typeof data.spreadSampleSize === "number" ? data.spreadSampleSize : 0} graded spreads), total accuracy ${percentage(data.totalAccuracy)}, mean Brier score ${typeof data.meanBrierScore === "number" ? data.meanBrierScore.toFixed(4) : "—"}. Multiple versions of a game count separately.` : "No graded sports predictions yet. Accuracy appears after final scores are settled.";
   if (tool === "sports.highest") {
     if (!data.prediction) return `No ${data.league} prediction is available for today's games (UTC).`;
     const p = object(data.prediction);

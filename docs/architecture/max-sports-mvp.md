@@ -32,7 +32,13 @@ Apply D1 migrations with `npm run db:migrate:local` locally or through the exist
 
 ## Simulation, prediction and governance
 
-New predictions require a scheduled game before kickoff and atomically store a 10,000-run simulation, seed, algorithm version, outputs, prediction and immutable version. The model is a neutral synthetic baseline, independent of teams, injuries and standings; its fixed 55% confidence is not calibrated. Do not treat its results as validated forecasts. Margin variance describes the simulated home-minus-away score distribution. A negative projected spread favors the home team, matching the accuracy grader; prior generated snapshots retain their previous values and may use the opposite convention. Existing consumers must account for this change. Old predictions have no simulation link and their original simulation inputs cannot be recovered.
+New predictions require a scheduled game before kickoff and atomically store a 10,000-run simulation, seed, algorithm version, outputs, prediction and immutable version. The model is a neutral synthetic baseline, independent of teams, injuries and standings; its fixed 55% confidence is not calibrated. Do not treat its results as validated forecasts. <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a20b3d03cdd7e4beeb56e24ec44a9c081814464d857f6dbb5e9e38a37442e27b -->
+
+Margin variance describes the simulated home-minus-away score distribution. API responses use a home handicap: a negative projected spread favors the home team. For historical records, the API compares the stored spread with the rounded difference between the stored projected scores and converts identifiable legacy values. A spread that matches neither convention is returned as null and excluded from spread accuracy; `spreadSampleSize` reports how many records were graded. Settlement refuses to grade a game with an unclassifiable spread. Historical prediction and simulation values are retained unchanged. Old predictions have no simulation link and their original simulation inputs cannot be recovered.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 New prediction snapshots and simulation records cannot be updated or deleted; deactivation and creation are logged. `GET /api/sports/history?gameId=...` returns retained snapshots and their simulation IDs. Existing Worker access controls and access audit apply. Concurrent requests that race on a version number may fail and can be retried. Only versions created before kickoff are eligible for grading. The accuracy endpoint aggregates settled snapshots, including multiple versions of a game, and reports Brier score and probability calibration. The compatibility field `confidenceAccuracy` currently mirrors win accuracy and does not measure calibration of confidence.
 
