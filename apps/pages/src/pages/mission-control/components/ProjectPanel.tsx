@@ -1,6 +1,8 @@
+import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
+import { DiscoveryResult } from "./DiscoveryResult";
 import { useCallback, useState } from "react";
-import { Link } from "react-router-dom";
-import { cancelProject, createGamesProject, createProject, getProject, handoffProjectToFactory, listProjects, retryProjectStep, reviewProject, startProject } from "../../../api/projects";
+import { Link, useSearchParams } from "react-router-dom";
+import { cancelProject, createGamesProject, createMaxLayerProject, createProject, getProject, handoffProjectToFactory, listProjects, retryProjectStep, reviewProject, startProject } from "../../../api/projects";
 import { AsyncState } from "../../../components/AsyncState";
 import { useApi } from "../../../hooks/useApi";
 import { orderProjectSteps } from "./project-step-order";
@@ -9,15 +11,26 @@ import { isString, useTabDraft } from "../../../hooks/useTabDraft";
 
 export function ProjectPanel() {
   const { actorId } = useGovernor();
+  const [params, setParams] = useSearchParams();
+  const linkedId = params.get("project");
   const scope = `staff:${actorId}`;
   const [cursors,setCursors] = useState<(string|null)[]>([null]);
   const loadList = useCallback((signal:AbortSignal) => listProjects(cursors[cursors.length-1]!,signal),[cursors]);
   const list = useApi(loadList,10000);
-  const [selected,setSelected,selectedFailed] = useTabDraft(scope, "project-selected", "", isString);
+  const [storedSelected,setSelected,selectedFailed] = useTabDraft(scope, "project-selected", "", isString);
+  const selected = linkedId && /^[A-Za-z0-9_-]{1,120}$/.test(linkedId) ? linkedId : storedSelected;
+  function selectProject(id: string) {
+    setSelected(id);
+    if (linkedId) setParams((current) => { const next = new URLSearchParams(current); next.delete("project"); return next; }, { replace: true });
+  }
   const load = useCallback((signal:AbortSignal) => selected ? getProject(selected,signal) : Promise.resolve(null),[selected]);
   const detail = useApi(load,10000);
   const [name,setName,nameFailed] = useTabDraft(scope, "project-name", "", isString);
   const [module,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
+  const [type,setType,typeFailed] = useTabDraft(scope, "project-type", "standard", isString);
+  const [idea,setIdea,ideaFailed] = useTabDraft(scope, "project-discovery-idea", "", isString);
+  const [format,setFormat,formatFailed] = useTabDraft(scope, "project-discovery-format", "auto", isMaxLayerFormat);
+  const discoveryMode = module === "max-media" && type === "discovery";
   const [reason,setReason,reasonFailed] = useTabDraft(scope, "project-reason", "", isString);
   const [factoryName,setFactoryName,factoryNameFailed] = useTabDraft(scope, "project-factory-name", "", isString);
   const [factoryBrief,setFactoryBrief,factoryBriefFailed] = useTabDraft(scope, "project-factory-brief", "", isString);
@@ -34,25 +47,40 @@ export function ProjectPanel() {
     finally {setBusy(false);}
   }
   async function create(gamesPlan = false) {
-    if (!name.trim()) return;
+    if (!name.trim() || (discoveryMode && !idea.trim())) return;
     setCreateKey(createKey);
-    await perform(async()=>{ const created=gamesPlan ? await createGamesProject(name.trim(),createKey) : await createProject(name.trim(),module,createKey);setSelected(created.id);setFactoryName(created.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setCreateKey(crypto.randomUUID());setName(""); });
+    await perform(async()=>{ const created=discoveryMode ? await createMaxLayerProject(name.trim(),idea.trim(),format,createKey) : gamesPlan ? await createGamesProject(name.trim(),createKey) : await createProject(name.trim(),module,createKey);selectProject(created.id);setFactoryName(created.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setCreateKey(crypto.randomUUID());setName("");if(discoveryMode) setIdea(""); });
   }
-  return <section className="panel"><h2>Projects</h2>
+  return <section id="projects" className="panel"><h2>Projects</h2>
     <p>Coordinate research, analysis, writing and review as separate ICV steps. Each result needs Governor review before dependent work starts.</p>
     <label>Domain <select value={module} onChange={(e)=>{setModule(e.target.value);setCreateKey(crypto.randomUUID());}}><option value="max-sport">MAX-SPORT</option><option value="max-games">MAX-GAMES</option><option value="max-media">MAX-MEDIA</option></select></label>{" "}
-    <label>Project objective <input maxLength={150} value={name} onChange={(e)=>{setName(e.target.value);setCreateKey(crypto.randomUUID());}} /></label>{" "}
-    <button disabled={busy || !name.trim()} onClick={()=>void create()}>Create project</button>
+    {module === "max-media" && <label>Project type <select value={type} onChange={(e)=>{setType(e.target.value);setCreateKey(crypto.randomUUID());}}>
+      <option value="standard">Standard ICV project</option><option value="discovery">MAX-LAYER Discovery</option>
+    </select></label>}{" "}
+    <label>{discoveryMode ? "Working title " : "Project objective "} <input maxLength={150} value={name} onChange={(e)=>{setName(e.target.value);setCreateKey(crypto.randomUUID());}} /></label>{" "}
+    {discoveryMode && <div>
+      <p>Stage 1 discovers and assesses the idea. Stage 2 researches and plans the work after Governor review.</p>
+      <label>Raw idea <textarea rows={4} maxLength={maxLayerIdeaLimit} value={idea} onChange={(e)=>{setIdea(e.target.value);setCreateKey(crypto.randomUUID());}} /></label>{" "}
+      <label>Preferred format <select value={format} onChange={(e)=>{if(isMaxLayerFormat(e.target.value)) {setFormat(e.target.value);setCreateKey(crypto.randomUUID());}}}>
+        {maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}
+      </select></label>
+    </div>}
+    <button disabled={busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>
     {module === "max-games" && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
     <AsyncState {...list} retry={list.reload} />
-    {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{setSelected(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects recorded.</p>)}
+    {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects recorded.</p>)}
     <button disabled={cursors.length===1} onClick={()=>setCursors((items)=>items.slice(0,-1))}>Previous projects</button>{" "}
     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
     {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && <div>
       <h3>{detail.data.name} · {detail.data.status}</h3>
+      {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
       {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
       <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {step.status}{step.failureCode ? ` · ${step.failureCode}` : ""}
-        {step.summary && <p>{step.summary}</p>}{step.payload && <details><summary>Result</summary><pre>{JSON.stringify(step.payload,null,2)}</pre></details>}
+        {step.summary && <p>{step.summary}</p>}{step.payload && <details><summary>Result</summary>
+          {detail.data?.discovery && step.stepKey === "discovery" && step.payload.discovery
+            ? <DiscoveryResult result={step.payload.discovery as Record<string, unknown>} awaitingReview={step.status === "review"} />
+            : <pre>{JSON.stringify(step.payload,null,2)}</pre>}
+        </details>}
         {step.status === "review" && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await reviewProject(selected,step.id,reason.trim(),actionKey);setReason("");})}>Approve reviewed step</button>}
         {step.status === "review" && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await reviewProject(selected,step.id,reason.trim(),actionKey,"rejected");setReason("");})}>Reject step</button>}
         {detail.data?.status === "failed" && step.status === "failed" && !step.resultId && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await retryProjectStep(selected,step.id,reason.trim(),actionKey);setReason("");})}>Retry step</button>}
@@ -72,6 +100,6 @@ export function ProjectPanel() {
       <details><summary>Project events</summary><ol>{detail.data.events.map((event)=><li key={event.id}>{event.createdAt} · {event.eventType} · {event.actor}</li>)}</ol></details>
     </div>}</>}
     {error && <p role="alert">{error}</p>}
-    {(selectedFailed || nameFailed || moduleFailed || reasonFailed || factoryNameFailed || factoryBriefFailed || createKeyFailed || actionKeyFailed || handoffKeyFailed) && <p role="alert">Draft recovery is unavailable. Check the project before retrying after a reload.</p>}
+    {(selectedFailed || nameFailed || moduleFailed || typeFailed || ideaFailed || formatFailed || reasonFailed || factoryNameFailed || factoryBriefFailed || createKeyFailed || actionKeyFailed || handoffKeyFailed) && <p role="alert">Draft recovery is unavailable. Check the project before retrying after a reload.</p>}
   </section>;
 }

@@ -19,7 +19,8 @@ async function detail(env: Env, id: string) {
   const events = await env.DB.prepare(`SELECT id,step_id AS stepId,event_type AS eventType,actor,correlation_id AS correlationId,details,created_at AS createdAt
     FROM orchestration_events WHERE project_id=? ORDER BY rowid`).bind(id).all<Record<string, unknown>>();
   const handoff = await env.DB.prepare("SELECT product_id AS productId,created_at AS createdAt FROM project_factory_handoffs WHERE project_id=?").bind(id).first();
-  return { ...project, factoryHandoff: handoff ?? null, steps: steps.results.map((step) => ({ ...step, payload: step.payload ? JSON.parse(step.payload as string) : null })),
+  const discovery = await env.DB.prepare("SELECT template,raw_idea AS idea,preferred_format AS format FROM orchestration_max_layer WHERE project_id=?").bind(id).first();
+  return { ...project, ...(discovery ? { discovery } : {}), factoryHandoff: handoff ?? null, steps: steps.results.map((step) => ({ ...step, payload: step.payload ? JSON.parse(step.payload as string) : null })),
     dependencies: edges.results, events: events.results.map((event) => ({ ...event, details: JSON.parse(event.details as string) })) };
 }
 
@@ -65,6 +66,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
       const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
         VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+      if (plan.discovery) statements.push(env.DB.prepare(
+        "INSERT INTO orchestration_max_layer(project_id,template,raw_idea,preferred_format) VALUES(?,?,?,?)",
+      ).bind(projectId,plan.discovery.template,plan.discovery.idea,plan.discovery.format));
       for (const step of plan.steps) {
         const id = ids.get(step.key)!;
         const workflow = { workflowId: id.workflow, name: step.name, module: plan.module, status: "draft", progress: 0,
@@ -97,7 +101,10 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (production && (env.PROJECT_ORCHESTRATION_ENABLED !== "true" || !identity.sessionId)) return json({ error: "Project execution is not enabled for this session" }, 503);
       const requirements = await env.DB.prepare(`SELECT s.capability,s.icv_id,i.status FROM orchestration_steps s JOIN icv_registry i ON i.id=s.icv_id WHERE s.project_id=?`).bind(projectId).all<{ capability: string; icv_id: string; status: string }>();
       if (requirements.results.some((item) => item.status !== "active")) return json({ error: "All project ICVs must be active" }, 409);
-      if (requirements.results.some((item) => item.capability === "research") && !env.RESEARCH_SOURCE) return json({ error: "Research source service is not configured" }, 503);
+      const discoveryPending = await env.DB.prepare(`SELECT 1 FROM orchestration_max_layer m
+        JOIN orchestration_steps s ON s.project_id=m.project_id
+        WHERE m.project_id=? AND s.step_key='discovery' AND s.status!='completed'`).bind(projectId).first();
+      if (!discoveryPending && requirements.results.some((item) => item.capability === "research") && !env.RESEARCH_SOURCE) return json({ error: "Research source service is not configured" }, 503);
       if (requirements.results.some((item) => item.capability !== "research") && !env.PROJECT_ICV_EXECUTOR) return json({ error: "Project ICV executor is not configured" }, 503);
       try {
         await env.DB.prepare("INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at) VALUES(?,?,?,?,?,?)")
@@ -195,6 +202,10 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (prior) return prior.project_id === projectId && prior.step_id === stepId && prior.reason === body.reason.trim() && prior.decision === decision ? json({ ...(await detail(env,projectId))!, replayed:true }) : json({ error:"Idempotency key was used for another review" },409);
       const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
       if (production && (env.PROJECT_ORCHESTRATION_ENABLED !== "true" || !identity.sessionId)) return json({ error: "Project review is not enabled for this session" },503);
+      if (stepId && decision === "approved" && !env.RESEARCH_SOURCE && await env.DB.prepare(
+        `SELECT 1 FROM orchestration_steps s JOIN orchestration_max_layer m ON m.project_id=s.project_id
+         WHERE s.id=? AND s.project_id=? AND s.step_key='discovery' AND s.status='review'`,
+      ).bind(stepId,projectId).first()) return json({ error: "Configure the research source before approving the discovery handoff" },503);
       try { await env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(crypto.randomUUID(),projectId,stepId,identity.id,key,body.reason.trim(),decision,new Date().toISOString()).run(); }
       catch { const concurrent = await env.DB.prepare("SELECT project_id,step_id,reason,decision FROM orchestration_reviews WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string; step_id:string|null; reason:string; decision:string }>();

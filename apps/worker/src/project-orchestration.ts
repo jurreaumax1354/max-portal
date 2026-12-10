@@ -1,10 +1,11 @@
+import { parseDiscovery } from "./max-layer-discovery.js";
 import { staffStillConfigured } from "./access.js";
 import { boundedJson } from "./bemax/web/search.js";
 import { BoundResearchSourceAdapter, ResearchSourceError } from "./research-source.js";
 import type { Env } from "./types.js";
 
 type Project = { id: string; actor: string; session_id: string | null; status: string };
-type Step = { id: string; project_id: string; workflow_id: string; assignment_id: string; icv_id: string; capability: string; name: string; attempts: number; lease_owner: string };
+type Step = { id: string; project_id: string; workflow_id: string; assignment_id: string; icv_id: string; capability: string; step_key: string; name: string; attempts: number; lease_owner: string };
 const liveSession = `(p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessions session WHERE session.id=p.session_id AND session.user_id=p.actor
   AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))`;
 const readyDependencies = `NOT EXISTS (SELECT 1 FROM orchestration_dependencies d JOIN orchestration_steps dep ON dep.id=d.depends_on
@@ -27,10 +28,21 @@ async function failOwned(env: Env, step: Step, code: string): Promise<void> {
 
 /** A trusted adapter must deduplicate by step id. Its outputs remain unapproved until reviewed. */
 async function executeStep(env: Env, step: Step): Promise<{ summary: string; payload: unknown }> {
+  const discoveryProject = (step.step_key === "research" || step.step_key === "discovery") &&
+    await env.DB.prepare("SELECT 1 FROM orchestration_max_layer WHERE project_id=?").bind(step.project_id).first();
   if (step.capability === "research") {
     if (!env.RESEARCH_SOURCE) throw new ResearchSourceError("SOURCE_NOT_CONFIGURED", false);
-    const adapter = new BoundResearchSourceAdapter(env.RESEARCH_SOURCE, step.name);
-    const result = await adapter.summarize(await adapter.search(step.name));
+    let query = step.name;
+    if (discoveryProject) {
+      const parent = await env.DB.prepare(`SELECT r.payload FROM orchestration_dependencies d
+        JOIN orchestration_steps s ON s.id=d.depends_on JOIN orchestration_results r ON r.step_id=s.id
+        WHERE d.step_id=? AND s.step_key='discovery' AND s.status='completed'`).bind(step.id).first<{payload:string}>();
+      const discovery = parent && parseDiscovery(JSON.parse(parent.payload).discovery);
+      if (!discovery) throw new ResearchSourceError("INVALID_DISCOVERY_HANDOFF", false);
+      query = discovery.question;
+    }
+    const adapter = new BoundResearchSourceAdapter(env.RESEARCH_SOURCE, query);
+    const result = await adapter.summarize(await adapter.search(query));
     return { summary: result.summary, payload: result };
   }
   if (!env.PROJECT_ICV_EXECUTOR) throw new ResearchSourceError("EXECUTOR_NOT_CONFIGURED", false);
@@ -53,6 +65,8 @@ async function executeStep(env: Env, step: Step): Promise<{ summary: string; pay
   if (result.projectId !== step.project_id || result.stepId !== step.id || result.assignmentId !== step.assignment_id || result.icvId !== step.icv_id ||
       typeof result.summary !== "string" || !result.summary.trim() || result.summary.length > 4000 ||
       !result.payload || typeof result.payload !== "object" || Array.isArray(result.payload)) throw new ResearchSourceError("INVALID_EXECUTOR_RESPONSE", false);
+  if (step.step_key === "discovery" && discoveryProject && !parseDiscovery((result.payload as Record<string, unknown>).discovery))
+    throw new ResearchSourceError("INVALID_DISCOVERY_HANDOFF", false);
   return { summary: result.summary.trim(), payload: result.payload };
 }
 
@@ -79,7 +93,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
         WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')
       AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=s.workflow_id AND w.status IN ('queued','running'))
       AND NOT EXISTS (SELECT 1 FROM icv_assignments a WHERE a.workflow_id=s.workflow_id AND a.id!=s.assignment_id AND a.status!='failed') ORDER BY s.created_at,s.id LIMIT 1)
-      RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,name,attempts,lease_owner`)
+      RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,step_key,name,attempts,lease_owner`)
       .bind(token, new Date(now.getTime() + 120_000).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
     if (!step) {
       // A changed registry or externally modified child workflow must not leave the project silently pending.
