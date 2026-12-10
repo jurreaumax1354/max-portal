@@ -1,7 +1,7 @@
 import { useId } from "react";
 import "./sports-portal.css";
 
-export type LeagueFilterValue = "ALL" | "NFL" | "NBA" | "MLB" | "NHL";
+export type LeagueFilterValue = "ALL" | "NFL" | "NBA";
 
 export interface LeagueFilterBarProps {
   selectedLeague: LeagueFilterValue;
@@ -9,7 +9,7 @@ export interface LeagueFilterBarProps {
   counts?: Partial<Record<LeagueFilterValue, number>>;
 }
 
-const LEAGUES: LeagueFilterValue[] = ["ALL", "NFL", "NBA", "MLB", "NHL"];
+const LEAGUES: LeagueFilterValue[] = ["ALL", "NFL", "NBA"];
 
 export default function LeagueFilterBar({ selectedLeague, onSelectLeague, counts }: LeagueFilterBarProps) {
   const id = useId();

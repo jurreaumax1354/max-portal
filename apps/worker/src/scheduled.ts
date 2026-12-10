@@ -100,8 +100,8 @@ export async function runScheduledSportsJob(cron: string, env: ScheduledSportsEn
     requiredArrays: string[];
     ingest: (payload: Record<string, unknown>) => Promise<number>;
   }> = [
-    { league: "NFL", url: env.NFL_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { const result = await new NflDataProvider(writer).ingest(p as unknown as RawNflPayload); return p.games.length; } },
-    { league: "NBA", url: env.NBA_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { await new NbaDataProvider(writer).ingest(p as unknown as RawNbaPayload); return p.games.length; } },
+    { league: "NFL", url: env.NFL_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { const result = await new NflDataProvider(writer).ingest(p as unknown as RawNflPayload); return (p.games as unknown[]).length; } },
+    { league: "NBA", url: env.NBA_FEED_URL, requiredArrays: ["players", "standings", "injuries"], ingest: async (p) => { await new NbaDataProvider(writer).ingest(p as unknown as RawNbaPayload); return (p.games as unknown[]).length; } },
     { league: "MLB", url: env.MLB_FEED_URL, requiredArrays: [], ingest: async (p) => { const result = await new MlbDataProvider(writer).ingest(p as unknown as RawMlbFeed); return result.games.length; } },
     { league: "NHL", url: env.NHL_FEED_URL, requiredArrays: [], ingest: async (p) => { const result = await new NhlDataProvider(writer).ingest(p as unknown as RawNhlFeed); return result.games.length; } },
   ];
@@ -126,7 +126,7 @@ export async function runScheduledSportsJob(cron: string, env: ScheduledSportsEn
        INNER JOIN sports_predictions p ON p.game_id = g.id
        INNER JOIN sports_prediction_versions pv ON pv.prediction_id = p.id
        LEFT JOIN sports_accuracy a ON a.prediction_version_id = pv.id
-       WHERE g.status = 'final' AND g.home_score IS NOT NULL AND g.away_score IS NOT NULL AND a.id IS NULL`,
+       WHERE g.status = 'final' AND g.home_score IS NOT NULL AND g.away_score IS NOT NULL AND a.id IS NULL AND julianday(pv.created_at) < julianday(g.game_date)`,
     ).all<{ id: string }>();
     for (const { id } of pending.results) {
       try {

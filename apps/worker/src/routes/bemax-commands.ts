@@ -1,3 +1,5 @@
+import { parseSportsCommand, type SportsCommand } from "../../../../services/sports-orchestrator/commands.js";
+import { invokeSportsCommand, sportsGameSnapshot } from "../bemax/sports-orchestrator.js";
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
 import { routeApi } from "./api.js";
@@ -7,7 +9,7 @@ const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
 const now = () => new Date().toISOString();
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))), (b) => b.toString(16).padStart(2, "0")).join("");
 
-type ToolId = "read.dashboard" | "read.workflows" | "read.icvs" | "read.approvals" | "read.workflow" | "read.icv" |
+type ToolId = SportsCommand["toolId"] | "read.dashboard" | "read.workflows" | "read.icvs" | "read.approvals" | "read.workflow" | "read.icv" |
   "project.create" | "workflow.create" | "workflow.queue" | "workflow.cancel" | "workflow.requeue" |
   "icv.activate" | "icv.suspend" | "icv.archive" | "approval.approve" | "approval.reject" | "approval.override";
 type Intent = { toolId: ToolId; input: Record<string, string> };
@@ -16,6 +18,8 @@ const exact = (input: unknown, keys: string[]): input is Record<string, string> 
 /** Parse a deliberately bounded command grammar; model output is never accepted as executable intent. */
 export function parseGovernorCommand(text: unknown): Intent | null {
   if (typeof text !== "string" || !text.trim() || text.length > 1000) return null;
+  const sports = parseSportsCommand(text);
+  if (sports) return sports;
   const command = text.trim().replace(/[.!?]+$/, "").trim();
   const cases: Array<[RegExp, (m: RegExpMatchArray) => Intent]> = [
     [/^(?:show|open) dashboard$/i, () => ({ toolId: "read.dashboard", input: {} })],
@@ -44,7 +48,7 @@ function validateIntent(value: unknown): value is Intent {
   return !!parsed && raw.toolId === parsed.toolId && exact(raw.input, Object.keys(parsed.input)) && Object.entries(parsed.input).every(([key, item]) => (raw.input as Record<string, string>)[key] === item);
 }
 
-const writeTools = new Set<ToolId>(["project.create", "workflow.create", "workflow.queue", "workflow.cancel", "workflow.requeue", "icv.activate", "icv.suspend", "icv.archive", "approval.approve", "approval.reject", "approval.override"]);
+const writeTools = new Set<ToolId>(["sports.simulate", "sports.predict", "project.create", "workflow.create", "workflow.queue", "workflow.cancel", "workflow.requeue", "icv.activate", "icv.suspend", "icv.archive", "approval.approve", "approval.reject", "approval.override"]);
 function routeFor(intent: Intent): { path: string; method: string; body?: Record<string, unknown> } | null {
   const { toolId, input } = intent;
   if (toolId === "read.dashboard") return { path: "/api/dashboard", method: "GET" };
@@ -67,6 +71,7 @@ function routeFor(intent: Intent): { path: string; method: string; body?: Record
 }
 
 async function invoke(request: Request, env: Env, intent: Intent): Promise<Response> {
+  if (intent.toolId.startsWith("sports.")) return invokeSportsCommand(env, intent as SportsCommand);
   const route = routeFor(intent);
   if (!route) return json({ error: "Command is not allowlisted" }, 400);
   const headers = new Headers({ Accept: "application/json" });
@@ -80,6 +85,7 @@ async function invoke(request: Request, env: Env, intent: Intent): Promise<Respo
 }
 
 async function currentSnapshot(request: Request, env: Env, intent: Intent): Promise<string> {
+  if (intent.toolId === "sports.simulate" || intent.toolId === "sports.predict") return sportsGameSnapshot(env, intent as SportsCommand);
   if (intent.toolId.startsWith("workflow.") && intent.input.id) {
     const response = await invoke(request, env, { toolId: "read.workflow", input: { id: intent.input.id } });
     if (!response.ok) throw new Error("Workflow is unavailable for preview");
@@ -135,7 +141,7 @@ export async function bemaxCommandsApi(request: Request, env: Env): Promise<Resp
       await env.DB.prepare("INSERT INTO bemax_command_proposals(id,actor_id,tool_id,input_json,input_hash,snapshot_json,status,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'pending',?,?,?)")
         .bind(id, identity.id, parsed.toolId, inputJson, inputHash, snapshot, expires, created, created).run();
       await audit(env, identity.id, id, parsed.toolId, "proposed", { expiresAt: expires, snapshot });
-      return json({ proposalId: id, toolId: parsed.toolId, input: parsed.input, preview: "This action will use the existing Portal-OS1 operation. Confirm to proceed.", expiresAt: expires, snapshot }, 201);
+      return json({ proposalId: id, toolId: parsed.toolId, input: parsed.input, preview: parsed.toolId.startsWith("sports.") ? "This creates a stored, synthetic baseline result. Confirm to proceed." : "This action will use the existing Portal-OS1 operation. Confirm to proceed.", expiresAt: expires, snapshot }, 201);
     } catch (error) { return json({ error: error instanceof Error ? error.message : "Unable to preview command" }, 409); }
   }
 

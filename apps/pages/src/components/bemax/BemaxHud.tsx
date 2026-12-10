@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
+import { parseSportsCommand, type SportsCommand } from "../../../../../services/sports-orchestrator/commands";
+import { sportsResponse } from "../../bemax/routing/sports-response";
+import { previewBemaxCommand, executeBemaxCommand, type BemaxCommandPreview } from "../../api/bemax-commands";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
 import { projectCommand } from "../../bemax/routing/project-command";
@@ -54,6 +57,7 @@ export function BemaxHud() {
   const [memoryError, setMemoryError] = useState("");
   const [activeTools, setActiveTools] = useState<BemaxToolStatus>("idle");
   const [lastPrompt, setLastPrompt] = useState("");
+  const [pendingSports, setPendingSports] = useState<{ preview: BemaxCommandPreview; tool: SportsCommand["toolId"] } | null>(null);
   const [pendingProject, setPendingProject] = useState<{name:string;module:string} | null>(null);
   const [createdProjectId, setCreatedProjectId] = useState("");
   const projectRequestId = useRef("");
@@ -102,7 +106,7 @@ export function BemaxHud() {
       setLastConversation(nextId);
       setMessages(restoreMessages(history));
       setResponse(""); setConfidence(undefined); setWebSources(undefined); setMemories([]); setMemoryError("");
-      setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false); setLastPrompt(""); setActiveTools("idle");
+      setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false); setLastPrompt(""); setActiveTools("idle");
       await refreshConversations();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open the conversation."); setActionError(true);
@@ -111,7 +115,30 @@ export function BemaxHud() {
 
   const handlePrompt = useCallback(async (prompt: string) => {
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
-    setPendingResearch(null); setPendingProject(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    const sports = parseSportsCommand(prompt);
+    if (sports) {
+      setMemories([]); setMemoryError("");
+      if (role !== "Governor") { setError("Governor permission required for BEEMAX sports commands."); setActionError(true); return; }
+      setMessages(previous => [...previous, { role: "user", content: prompt }]);
+      setLoading(true); setActiveTools("running");
+      try {
+        const result: unknown = await previewBemaxCommand(prompt);
+        if (result && typeof result === "object" && "proposalId" in result) {
+          setPendingSports({ preview: result as BemaxCommandPreview, tool: sports.toolId });
+          setActiveTools("idle");
+        } else {
+          const message = sportsResponse(sports.toolId, result);
+          setResponse(message); setMessages(previous => [...previous, { role: "assistant", content: message }]); setActiveTools("completed");
+        }
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "Sports command failed."); setActionError(true); setActiveTools("failed"); }
+      finally { setLoading(false); }
+      return;
+    }
+    if (/\b(?:team twin|player twin|sportsbook|market lines)\b/i.test(prompt)) {
+      setResponse("That sports capability is planned for a later phase and is not available yet.");
+      return;
+    }
     if (simulationCommand(prompt)) {
       setMemories([]); setMemoryError(""); setActiveTools("idle"); setSimulationOpen(true);
       setMessages((previous) => [...previous, { role: "user", content: prompt }, { role: "assistant", content: "MAX-SIM is ready. Choose your assumptions and run a local comparison." }]);
@@ -203,6 +230,17 @@ export function BemaxHud() {
     } finally { setLoading(false); }
   }, [conversationId, navigate, role, webSearch, refreshConversations]);
 
+  const confirmSports = useCallback(async () => {
+    if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
+    workflowInFlight.current = true; setLoading(true); setError(""); setActiveTools("running");
+    try {
+      const result = await executeBemaxCommand(pendingSports.preview.proposalId);
+      const message = sportsResponse(pendingSports.tool, result.result?.body);
+      setPendingSports(null); setResponse(message); setMessages(previous => [...previous, { role: "assistant", content: message }]); setActiveTools("completed");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Sports command failed. Check the sports studio before retrying."); setActionError(true); setActiveTools("failed"); }
+    finally { workflowInFlight.current = false; setLoading(false); }
+  }, [pendingSports, role]);
+
   const confirmProject = useCallback(async () => {
     if (!pendingProject || workflowInFlight.current || role !== "Governor") return;
     workflowInFlight.current = true; setLoading(true); setActiveTools("running"); setError("");
@@ -258,6 +296,10 @@ export function BemaxHud() {
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
       <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
       {simulationOpen && <div id="bemax-simulation"><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
+      {pendingSports && <section className="panel" aria-label="Confirm sports command"><h3>Confirm sports command</h3>
+        <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>
+        {pendingSports.preview.input.runs && <p>{Number(pendingSports.preview.input.runs).toLocaleString()} simulations</p>}
+        <button type="button" disabled={loading} onClick={() => void confirmSports()}>Confirm and run</button>{" "}<button type="button" disabled={loading} onClick={() => setPendingSports(null)}>Cancel</button></section>}
       {pendingProject && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3>
         <p>{pendingProject.name} · {pendingProject.module}</p><p>Research, analysis, writing and review steps will be queued for supervision.</p>
         <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
@@ -276,7 +318,7 @@ export function BemaxHud() {
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError ? undefined : retryLast} />
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <footer className="bemax-hud__footer">Say “run MAX-SIM comparison” to try a local what-if model. Navigation opens Portal pages.</footer>
+      <footer className="bemax-hud__footer">Try “Show me my model accuracy”, “Predict Bills vs Chiefs”, or “Run 10,000 simulations for Bills vs Chiefs”.</footer>
     </section>
   );
 }

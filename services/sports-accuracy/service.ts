@@ -28,6 +28,7 @@ interface GameRow {
   home_score: number | null;
   away_score: number | null;
   status: string;
+  game_date: string;
 }
 
 interface PredictionVersionJoinRow {
@@ -47,7 +48,7 @@ export class SportsAccuracyService {
   async settleGame(gameId: string): Promise<SportsAccuracyRecord[]> {
     const game = await this.db
       .prepare(
-        `SELECT id, home_team_id, away_team_id, home_score, away_score, status
+        `SELECT id, home_team_id, away_team_id, home_score, away_score, status, game_date
          FROM sports_games WHERE id = ?`,
       )
       .bind(gameId)
@@ -69,9 +70,9 @@ export class SportsAccuracyService {
            pv.confidence
          FROM sports_predictions p
          INNER JOIN sports_prediction_versions pv ON pv.prediction_id = p.id
-         WHERE p.game_id = ?`,
+         WHERE p.game_id = ? AND julianday(pv.created_at) < julianday(?)`,
       )
-      .bind(gameId)
+      .bind(gameId, game.game_date)
       .all<PredictionVersionJoinRow>();
 
     const actualMarginHome = game.home_score - game.away_score;

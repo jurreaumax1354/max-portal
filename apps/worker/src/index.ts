@@ -112,7 +112,7 @@ export default {
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
       }
-      if (isGatewayPath(path)) {
+      if (isGatewayPath(path) && !(path === "/api/sports/games" && request.method === "GET")) {
         const response = await gatewayApi(request, env);
         headers.forEach((value, key) => response.headers.set(key, value));
         if (request.method !== "GET") ctx.waitUntil(auditAccess(env, request, access, response.status));

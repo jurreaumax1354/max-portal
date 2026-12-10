@@ -59,6 +59,7 @@ it("recognises direct research requests without treating negation as an action",
 
 it.each([
   ["Open Mission Control", "mission-control", "/portal/mission-control"],
+  ["Open sports mission control", "sports-mission-control", "/portal/domains/max-sports/suite/operations"],
   ["Show Security Center", "security-center", "/governor/security"],
   ["Show Governor Dashboard", "governor-dashboard", "/portal/governor"],
   ["Show ecosystem topology", "architect", "/beemax/architect"],
