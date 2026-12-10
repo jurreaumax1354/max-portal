@@ -55,7 +55,8 @@ export default function MaxChess() {
   function applyPositionFen(nextFen: string, label?: string) {
     try {
       game.load(nextFen);
-      game.setHeader("SetUp", "1", "FEN", nextFen);
+      game.setHeader("SetUp", "1");
+      game.setHeader("FEN", nextFen);
       setSelected(null);
       setMessage("");
       persistGame();
