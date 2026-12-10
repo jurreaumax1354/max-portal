@@ -24,3 +24,12 @@ migrations_dir = "apps/worker/d1/migrations"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+[env.staging]
+name = "marketplace-worker-staging"
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "portal-os1-staging-db"
+database_id = "2e9db6e8-593f-4417-9330-1064e34f2e38"
+migrations_dir = "apps/worker/d1/migrations"
