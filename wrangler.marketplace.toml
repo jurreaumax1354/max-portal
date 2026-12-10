@@ -29,7 +29,8 @@ migrations_dir = "apps/worker/d1/migrations"
 # No public endpoint accepts payment or execution success from a browser.
 
 [triggers]
-crons = ["*/5 * * * *"]
+# Temporarily paused before release; restore the schedule "*/5 * * * *" before launch.
+crons = []
 
 [env.staging]
 name = "marketplace-worker-staging"
