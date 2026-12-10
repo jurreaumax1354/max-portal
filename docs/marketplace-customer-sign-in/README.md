@@ -6,7 +6,13 @@ You need to create an **OIDC application with an identity provider**—for examp
 
 In your provider’s application settings, add this exact URL as an allowed redirect/callback URI:
 
-`https://marketplace.maxjurreau1350.workers.dev/account`
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:73303dea8f092182cf492ab354b30f0c2a488504c8d02ddf56039acf332fb87c -->
+
+`https://marketplace.maxjurrreau1350.workers.dev/account`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Use the hostname where your Marketplace is actually live. The callback must match exactly, including `https://` and `/account`.
 
@@ -20,16 +26,21 @@ From the provider’s application settings, copy:
 
 The provider must support authorization-code flow with PKCE (`S256`) and return an ID token containing a stable `sub` and a `name` claim.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:03d9a0ddd3e13fe495d03d2760301fe432eecbe94290ffe2cb1530f33fb80b0b -->
+
 ## 3. Configure and deploy
 
-Edit `wrangler.customer-identity.toml`: replace the placeholder values for `OIDC_ISSUER` and `OIDC_CLIENT_ID`. **Do not put the client secret in that file or commit it.** From the repository directory, run:
+In `wrangler.customer-identity.toml`, replace the placeholder `OIDC_ISSUER` and `OIDC_CLIENT_ID`. Set `MARKETPLACE_ORIGIN` in both Worker configs to the exact storefront origin from step 1. Deploy the private identity Worker first:
 
 ```sh
 npx wrangler secret put OIDC_CLIENT_SECRET --config wrangler.customer-identity.toml
 npx wrangler deploy --config wrangler.customer-identity.toml
-npx wrangler deploy --config wrangler.marketplace.toml
 ```
 
-When prompted, paste the client secret into Wrangler’s terminal prompt—not into chat or a commit. If you have not built the Marketplace assets since the last change, run `npm ci && npm run build:marketplace` before deploying the Marketplace Worker.
+Enter the secret at the Wrangler prompt. In the Marketplace configuration for the intended environment, add a service binding named `CUSTOMER_IDENTITY` targeting the deployed identity Worker. The base Marketplace configuration does not currently include this binding. Follow the [Marketplace deployment runbook](../09_MARKETPLACE_DEPLOYMENT.md) for staging and production.
 
-The implementation and deployment notes are in [`docs/09_MARKETPLACE_DEPLOYMENT.md`](../09_MARKETPLACE_DEPLOYMENT.md). Don’t deploy while the issuer or client ID still contains `REPLACE-WITH-...`. After the identity Worker is deployed, test sign-in from the Marketplace Account page; `/api/auth/start` should return a provider URL instead of “Customer sign-in is not configured yet.”
+In staging, open the Marketplace Account page and complete sign-in. Confirm that the callback returns you to the same storefront origin and that the signed-in account page and library load. Do not deploy the placeholder issuer or client ID.
+
+<!-- /coderabbit-ai-generated:v1 -->
