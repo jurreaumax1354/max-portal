@@ -1,0 +1,46 @@
+# Pilot rules proposed for future enforcement; not loaded by the runtime.
+workflow_validation:
+  stage_order:
+    - discovery
+    - governor_review
+    - research
+    - governor_review
+    - structure
+    - governor_review
+    - narrative
+    - governor_review
+    - package_review
+    - approved
+  invalid_transitions:
+    - discovery -> narrative
+    - discovery -> review
+    - research -> approved
+    - structure -> approved
+    - blocked -> complete
+  valid_block_states:
+    - WAITING_FOR_EXECUTOR
+    - WAITING_FOR_APPROVAL
+    - WAITING_FOR_SOURCE
+  recovery_required_states:
+    - EXECUTOR_UNAVAILABLE
+    - WORKER_TIMEOUT
+    - QUEUE_STALLED
+
+project_integrity:
+  required_fields:
+    - project_id
+    - project_name
+    - current_stage
+    - current_state
+    - created_at
+  preserve:
+    - approvals
+    - evidence
+    - citations
+    - architecture_reports
+    - research_reports
+    - narrative_outputs
+  never_delete:
+    - governor_decisions
+    - review_history
+    - audit_logs

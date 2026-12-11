@@ -1,0 +1,118 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: "BEEMAX Research Configuration"
+type: object
+required:
+  - research
+properties:
+  research:
+    type: object
+    required:
+      - enabled
+      - daily_limits
+      - source_catalog
+      - validation
+      - executor_policy
+    properties:
+      enabled:
+        type: boolean
+      daily_limits:
+        type: object
+        required:
+          - max_attempts_per_day
+          - governor_approval_threshold
+        properties:
+          max_attempts_per_day:
+            type: integer
+            minimum: 1
+            maximum: 10000
+          governor_approval_threshold:
+            type: integer
+            minimum: 1
+          admin_approval_threshold:
+            type: integer
+            minimum: 1
+      workflow:
+        type: object
+        properties:
+          require_governor_review:
+            type: boolean
+          pause_on_missing_sources:
+            type: boolean
+          block_unapproved_research:
+            type: boolean
+      source_catalog:
+        type: object
+        properties:
+          tier_1_primary:
+            $ref: "#/$defs/domainList"
+          tier_2_academic:
+            $ref: "#/$defs/domainList"
+          tier_3_industry:
+            $ref: "#/$defs/domainList"
+          tier_4_reference:
+            $ref: "#/$defs/domainList"
+      validation:
+        type: object
+        required:
+          - minimum_sources
+        properties:
+          minimum_sources:
+            type: integer
+            minimum: 1
+            maximum: 50
+          require_source_logging:
+            type: boolean
+          require_citation_storage:
+            type: boolean
+          reject_unapproved_domains:
+            type: boolean
+      executor_policy:
+        type: object
+        required:
+          - primary_executor
+          - retry_attempts
+        properties:
+          primary_executor:
+            type: string
+          fallback_enabled:
+            type: boolean
+          retry_attempts:
+            type: integer
+            minimum: 0
+            maximum: 20
+          retry_schedule_seconds:
+            type: array
+            items:
+              type: integer
+              minimum: 1
+          blocked_state:
+            type: string
+      governor:
+        type: object
+        properties:
+          allow_research_without_review:
+            type: boolean
+          approve_external_sources:
+            type: boolean
+          approve_budget_overrides:
+            type: boolean
+          approve_limit_overrides:
+            type: boolean
+      memory:
+        type: object
+        properties:
+          retain_queries:
+            type: boolean
+          retain_sources:
+            type: boolean
+          retain_citations:
+            type: boolean
+          retain_research_artifacts:
+            type: boolean
+    additionalProperties: false
+$defs:
+  domainList:
+    type: array
+    minItems: 1
+    items:
+      type: string

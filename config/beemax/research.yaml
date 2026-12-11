@@ -1,0 +1,77 @@
+# BEEMAX research pilot proposal. This file is not loaded by the runtime.
+research:
+  enabled: true
+
+  daily_limits:
+    max_attempts_per_day: 25
+    governor_approval_threshold: 25
+    admin_approval_threshold: 50
+
+  workflow:
+    require_governor_review: true
+    pause_on_missing_sources: true
+    block_unapproved_research: true
+
+  source_catalog:
+    tier_1_primary:
+      - ".gov"
+      - ".edu"
+      - "loc.gov"
+      - "archives.gov"
+      - "si.edu"
+      - "sec.gov"
+      - "nasa.gov"
+      - "nih.gov"
+      - "cdc.gov"
+
+    tier_2_academic:
+      - "jstor.org"
+      - "scholar.google.com"
+      - "pubmed.ncbi.nlm.nih.gov"
+      - "arxiv.org"
+      - "ssrn.com"
+
+    tier_3_industry:
+      - "reuters.com"
+      - "apnews.com"
+      - "bloomberg.com"
+      - "wsj.com"
+      - "ft.com"
+
+    tier_4_reference:
+      - "archive.org"
+      - "britannica.com"
+
+  validation:
+    minimum_sources: 2
+    require_source_logging: true
+    require_citation_storage: true
+    reject_unapproved_domains: true
+
+  executor_policy:
+    primary_executor: "research-icv"
+    fallback_enabled: true
+    retry_attempts: 3
+    retry_schedule_seconds:
+      - 15
+      - 60
+      - 300
+    blocked_state: "WAITING_FOR_EXECUTOR"
+
+  governor:
+    allow_research_without_review: false
+    approve_external_sources: true
+    approve_budget_overrides: true
+    approve_limit_overrides: true
+
+  memory:
+    retain_queries: true
+    retain_sources: true
+    retain_citations: true
+    retain_research_artifacts: true
+
+# Operating rule: Discovery may proceed automatically. Research requires an
+# approved source catalog, daily quota availability, and Governor approval.
+# Projects are never marked failed due to executor unavailability.
+# Pilot states: CREATED, QUEUED, RUNNING, WAITING_FOR_EXECUTOR, RETRYING,
+# UNDER_GOVERNOR_REVIEW, APPROVED, REJECTED, COMPLETE.

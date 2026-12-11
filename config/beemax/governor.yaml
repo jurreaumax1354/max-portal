@@ -1,0 +1,22 @@
+# Pilot rules proposed for future enforcement; not loaded by the runtime.
+governor_rules:
+  - id: GOV-001
+    rule: Discovery must complete before research begins
+  - id: GOV-002
+    rule: Research must complete before structure generation
+  - id: GOV-003
+    rule: Structure must complete before narrative generation
+  - id: GOV-004
+    rule: Narrative must complete before package review
+  - id: GOV-005
+    rule: No stage may advance without required Governor approval
+  - id: GOV-006
+    rule: Failed executor does not fail project
+  - id: GOV-007
+    rule: Project state must be preserved during recovery
+  - id: GOV-008
+    rule: Research source must belong to approved catalog
+  - id: GOV-009
+    rule: All citations must be stored
+  - id: GOV-010
+    rule: Every development package requires review

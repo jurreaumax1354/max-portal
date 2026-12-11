@@ -1,0 +1,15 @@
+# Pilot checks proposed for future enforcement; not loaded by the runtime.
+executor_validation:
+  startup_checks:
+    - executor_registered
+    - workflow_registered
+    - route_registered
+  runtime_checks:
+    - heartbeat_active
+    - queue_accessible
+    - database_accessible
+  failure_response:
+    - retry
+    - reroute
+    - governor_escalation
+  max_retries: 3
