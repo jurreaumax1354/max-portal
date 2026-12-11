@@ -50,3 +50,29 @@ binding = "DB"
 database_name = "portal--staging-db"
 database_id = "9ab2c845-08a7-4f34-9c00-92f38ec8b4f3"
 migrations_dir = "apps/worker/d1/migrations"
+
+# Preserve the namespaces provisioned by the previous Portal staging deployment.
+# These declarations keep the classes live without adding Marketplace bindings.
+[env.staging.exports.ExaSearchQuota]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.InstantSpaceDurableObject]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.MicrokernelProcessActor]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.ProductFactoryActor]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.ResearchReaderQuota]
+type = "durable-object"
+storage = "sqlite"
+
+[env.staging.exports.WebDomainReader]
+type = "durable-object"
+storage = "sqlite"
