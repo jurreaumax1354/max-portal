@@ -3,6 +3,7 @@ import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { handleProjectICV } from "../../apps/worker/src/project-icv-gateway";
+import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import type { Env } from "../../apps/worker/src/types";
 import { discoverySections, MAX_LAYER } from "../../icvs/max-layer";
 
@@ -38,6 +39,16 @@ async function call(path:string, options: Partial<Env> = {}, body?: unknown, key
 }
 const plan = { template: MAX_LAYER, name:"The Sound of Home", idea, format:"Documentary" };
 const view = async (id:string) => await (await call(`/api/projects/${id}`)).json() as View;
+it("filters cancelled projects from a conversation only when requested", async () => {
+  const conversation = await new ConversationRepository(bindings.DB).create({ownerId:"governor"});
+  const created = await call("/api/projects", {}, {...plan, conversationId:conversation.id});
+  expect(created.status).toBe(201);
+  const project = await created.json() as View;
+  expect((await call(`/api/projects/${project.id}/cancel`, {}, {reason:"Starting fresh"})).status).toBe(200);
+  const scoped = `/api/projects?conversationId=${encodeURIComponent(conversation.id)}`;
+  expect(await (await call(scoped)).json()).toMatchObject({items:[{id:project.id,status:"cancelled"}]});
+  expect(await (await call(`${scoped}&excludeCancelled=true`)).json()).toMatchObject({items:[],hasMore:false});
+});
 function executor(infer: Parameters<typeof handleProjectICV>[3]): Fetcher {
   return { fetch: async (url:string,init:RequestInit) => {
     const context = createExecutionContext();
@@ -61,12 +72,24 @@ it("runs discovery before any research and carries the Governor-approved package
   });
   const fullRuntime = {...projectRuntime,RESEARCH_SOURCE:{fetch:search} as unknown as Fetcher};
   const key=crypto.randomUUID();
-  const creation = await call("/api/projects",fullRuntime,plan,key);
+  const conversations = new ConversationRepository(bindings.DB);
+  const owned = await conversations.create({ownerId:"governor"});
+  const separate = await conversations.create({ownerId:"governor"});
+  const otherOwner = await conversations.create({ownerId:"different-governor"});
+  const linkedPlan = { ...plan, conversationId: owned.id };
+  const scoped=(conversationId:string) => `/api/projects?conversationId=${encodeURIComponent(conversationId)}`;
+  const creation = await call("/api/projects",fullRuntime,linkedPlan,key);
   expect(creation.status).toBe(201);
   const project=await creation.json() as View;
   expect(project).toMatchObject({module:"max-media",status:"queued",discovery:{idea,format:"Documentary"}});
-  expect((await call("/api/projects",fullRuntime,plan,key)).status).toBe(200);
-  expect((await call("/api/projects",fullRuntime,{...plan,idea:"Different"},key)).status).toBe(409);
+  expect((await call("/api/projects",fullRuntime,linkedPlan,key)).status).toBe(200);
+  expect((await call("/api/projects",fullRuntime,{...linkedPlan,idea:"Different"},key)).status).toBe(409);
+  expect((await call("/api/projects",fullRuntime,{...linkedPlan,conversationId:separate.id},key)).status).toBe(409);
+  expect((await call("/api/projects",fullRuntime,{...plan,conversationId:otherOwner.id})).status).toBe(404);
+  expect((await call(scoped(otherOwner.id))).status).toBe(404);
+  expect((await call(scoped(owned.id),{},undefined,crypto.randomUUID(),"synthetic-operator-token")).status).toBe(403);
+  expect(await (await call(scoped(separate.id))).json()).toMatchObject({items:[]});
+  expect(await (await call(scoped(owned.id))).json()).toMatchObject({items:[{id:project.id,name:plan.name,status:"queued"}],hasMore:false});
   expect((await call("/api/projects",fullRuntime,{...plan,steps:[]})).status).toBe(400);
   expect((await call("/api/projects",fullRuntime,plan,crypto.randomUUID(),"synthetic-operator-token")).status).toBe(403);
   const path=`/api/projects/${project.id}`;
@@ -91,13 +114,19 @@ it("runs discovery before any research and carries the Governor-approved package
   expect((await view(project.id)).status).toBe("review");
   expect((await call(`${path}/review`,fullRuntime,{reason:"Reviewed development plan"})).status).toBe(200);
   expect((await view(project.id)).status).toBe("completed");
+  expect(await (await call(scoped(owned.id))).json()).toMatchObject({items:[{id:project.id,status:"completed"}]});
 });
 
 it("does not hand off an incomplete discovery package", async()=>{
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {
   const runtime = {PROJECT_ICV_EXECUTOR:executor(async()=>({providerId:"workers-ai",output:{text:JSON.stringify({question})}}))};
   const project = await (await call("/api/projects",runtime,plan)).json() as View;
   expect((await call(`/api/projects/${project.id}/start`,runtime,{})).status).toBe(202);
   const current = await view(project.id);
   expect(current.steps.find(step=>step.stepKey==="discovery")?.payload).toBeNull();
   expect(current.steps.find(step=>step.stepKey==="research")?.status).toBe("pending");
+  expect(log).toHaveBeenCalledWith("Project ICV execution failed", {stepId:current.steps.find(step=>step.stepKey==="discovery")!.id,stage:"discovery_validation"});
+  expect(JSON.stringify(log.mock.calls)).not.toContain(question);
+  } finally { log.mockRestore(); }
 });

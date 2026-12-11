@@ -11,7 +11,7 @@ test("keeps BEEMAX commands accessible without runtime status inside the HUD", a
   await expect(page.getByRole("heading", { name: "See the play unfold." })).toBeVisible();
 });
 
-test("keeps project questions in the HUD after a comparison and opens MAX-MEDIA on request", async ({ page, baseURL }) => {
+test("keeps questions in the HUD and handles MAX-MEDIA commands directly", async ({ page, baseURL }) => {
   const prompts: string[] = [];
   await page.route("**/api/bemax/chat", async (route) => {
     prompts.push(route.request().postDataJSON().message);
@@ -34,7 +34,8 @@ test("keeps project questions in the HUD after a comparison and opens MAX-MEDIA 
   expect(prompts).toEqual([question]);
   await expect(hud.getByRole("link", { name: "Open portfolio" })).toHaveAttribute("href", "/portal/portfolio");
   await expect(hud.getByRole("link", { name: "Open analytics" })).toHaveAttribute("href", "/portal/analytics");
-  await prompt.fill("max-media");
+  await expect(hud.getByRole("link", { name: "Open MAX-MEDIA", exact: true })).toHaveAttribute("href", "/portal/mission-control?domain=max-media#projects");
+  await prompt.fill("open max media");
   await send.click();
   await expect(page).toHaveURL(/\/portal\/mission-control\?domain=max-media#projects$/);
   await expect(page.getByLabel("Domain")).toHaveValue("max-media");

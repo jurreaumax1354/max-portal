@@ -46,6 +46,29 @@ async function createProject():Promise<View> { const response=await call("/api/p
 async function view(id:string):Promise<View> { return (await call(`/api/projects/${id}`)).json() as Promise<View>; }
 
 describe("project orchestration", () => {
+  it("filters cancelled projects before pagination while preserving the default list and history", async () => {
+    const projects = await Promise.all([createProject(), createProject(), createProject()]);
+    projects.sort((a, b) => a.id.localeCompare(b.id));
+    const cancelled = projects[1]!;
+    expect((await call(`/api/projects/${cancelled.id}/cancel`, { reason: "Starting fresh" })).status).toBe(200);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const response = await call(`/api/projects?excludeCancelled=true&limit=1${cursor ? `&cursor=${cursor}` : ""}`);
+      expect(response.status).toBe(200);
+      const page = await response.json() as { items: { id: string; status: string }[]; nextCursor: string | null };
+      expect(page.items.every(item => item.status !== "cancelled")).toBe(true);
+      seen.push(...page.items.map(item => item.id));
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(seen).toEqual(expect.arrayContaining([projects[0]!.id, projects[2]!.id]));
+    expect(seen).not.toContain(cancelled.id);
+    expect((await view(cancelled.id)).status).toBe("cancelled");
+    const all = await (await call("/api/projects?limit=100")).json() as { items: { id: string }[] };
+    expect(all.items.map(item => item.id)).toContain(cancelled.id);
+    expect((await call("/api/projects?excludeCancelled=maybe")).status).toBe(400);
+  });
   it("runs two ICVs in dependency order, requires reviews and retains workflow lineage", async () => {
     const project=await createProject();
     const started=await call(`/api/projects/${project.id}/start`,{});

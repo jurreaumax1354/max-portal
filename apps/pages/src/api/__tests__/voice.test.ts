@@ -23,6 +23,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("voice commands", () => {
   it("executes only exact safe navigation phrases", () => {
     expect(spokenNavigation("Open MAX-SPORTS.")).toBe("max-sports");
+    expect(spokenNavigation("Open MAX-MEDIA.")).toBe("max-media");
+    expect(spokenNavigation("Create MAX-MEDIA discovery: A new idea")).toBeUndefined();
     expect(spokenNavigation("show topology")).toBe("topology");
     expect(spokenNavigation("show runtime")).toBe("runtime");
     expect(spokenNavigation("don't open max sports")).toBeUndefined();

@@ -3,18 +3,22 @@ import { MAX_LAYER, isMaxLayerFormat, maxLayerIdeaLimit, maxLayerSteps, type Max
 export const capabilityTargets = { research: "research-icv", analysis: "analysis-icv", writing: "writer-icv", review: "review-icv" } as const;
 export type ProjectCapability = keyof typeof capabilityTargets;
 export type ProjectStepInput = { key: string; name: string; capability: ProjectCapability; dependsOn: string[] };
-export type ProjectPlan = { name: string; module: string; steps: ProjectStepInput[]; discovery?: { template: typeof MAX_LAYER; idea: string; format: MaxLayerFormat } };
+export type ProjectPlan = { name: string; module: string; steps: ProjectStepInput[]; discovery?: { template: typeof MAX_LAYER; idea: string; format: MaxLayerFormat }; conversationId?: string };
+
+export const validProjectRef = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
 
 /** Validate an explicit, bounded dependency graph without granting execution authority. */
 export function parseProjectPlan(input: Record<string, unknown>): ProjectPlan | null {
   if ("template" in input) {
-    if (Object.keys(input).some((key) => !["template", "name", "idea", "format"].includes(key)) ||
+    if (Object.keys(input).some((key) => !["template", "name", "idea", "format", "conversationId"].includes(key)) ||
+        ("conversationId" in input && !validProjectRef(input.conversationId)) ||
         input.template !== MAX_LAYER || typeof input.name !== "string" ||
         !input.name.trim() || input.name.length > 160 || typeof input.idea !== "string" ||
         !input.idea.trim() || input.idea.length > maxLayerIdeaLimit || !isMaxLayerFormat(input.format)) return null;
     return { name: input.name.trim(), module: "max-media",
       steps: maxLayerSteps.map((step) => ({ ...step, dependsOn: [...step.dependsOn] })),
-      discovery: { template: MAX_LAYER, idea: input.idea.trim(), format: input.format } };
+      discovery: { template: MAX_LAYER, idea: input.idea.trim(), format: input.format },
+      ...(validProjectRef(input.conversationId) ? { conversationId: input.conversationId } : {}) };
   }
   if (Object.keys(input).some((key) => !["name", "module", "steps"].includes(key)) ||
       typeof input.name !== "string" || !input.name.trim() || input.name.length > 160 ||

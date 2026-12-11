@@ -2,7 +2,7 @@
 projects:
   get:
     summary: List projects
-    description: List projects.
+    description: List projects. With conversationId, list only the requesting Governor's projects linked to that owned conversation.
     operationId: listProjects
     tags: [Projects]
     security:
@@ -15,6 +15,14 @@ projects:
     parameters:
     - $ref: ../openapi.yaml#/components/parameters/CursorParam
     - $ref: ../openapi.yaml#/components/parameters/LimitParam
+    - name: conversationId
+      in: query
+      description: Filter by an owned BEEMAX conversation.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,120}$' }
+    - name: excludeCancelled
+      in: query
+      description: Exclude cancelled projects before pagination. By default cancelled projects are included.
+      schema: { type: boolean, default: false }
     responses:
       '200':
         description: Success

@@ -1,4 +1,7 @@
 import type { Env } from "../../types.js";
+import { publicWebUrl } from "../../../../../services/security/public-web-url.js";
+
+export { publicWebUrl };
 
 export interface WebSource { id: string; title: string; url: string; snippet: string; pageStatus?: "read" | "unavailable" | "not_attempted"; pageText?: string; truncated?: boolean;
   contentSha256?: string; fetchedAt?: string; contentWarning?: "instruction-like content omitted"; }
@@ -28,19 +31,6 @@ export function retryAfterSeconds(value: string | null): number | undefined {
   }
   const timestamp = Date.parse(trimmed);
   return Number.isFinite(timestamp) ? Math.max(0, Math.ceil((timestamp - Date.now()) / 1000)) : undefined;
-}
-
-/** Only public HTTPS links are returned; the Worker never fetches arbitrary result URLs. */
-export function publicWebUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.length > 2048) return undefined;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "https:" || url.username || url.password || url.port ||
-        !url.hostname.includes(".") || url.hostname.endsWith(".") ||
-        /^(?:\d+\.)*\d+$/.test(url.hostname) ||
-        /(^|\.)(?:localhost|local|internal|test|invalid|example)$/.test(url.hostname)) return undefined;
-    return url.href;
-  } catch { return undefined; }
 }
 
 export async function boundedJson(response: Response, limit = 262144): Promise<unknown> {

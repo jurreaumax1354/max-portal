@@ -77,6 +77,10 @@ ProjectPage:
     hasMore: { type: boolean }
     nextCursor: { type: [string, 'null'] }
 ProjectRequest:
+  oneOf:
+    - $ref: '#/ExplicitProjectRequest'
+    - $ref: '#/MaxLayerProjectRequest'
+ExplicitProjectRequest:
   type: object
   required: [name, module, steps]
   additionalProperties: false
@@ -100,6 +104,21 @@ ProjectRequest:
             maxItems: 7
             uniqueItems: true
             items: { type: string }
+MaxLayerProjectRequest:
+  type: object
+  additionalProperties: false
+  required: [template, name, idea, format]
+  properties:
+    template: { type: string, const: max-layer-discovery-v1 }
+    name: { type: string, minLength: 1, maxLength: 160 }
+    idea: { type: string, minLength: 1, maxLength: 2000 }
+    format:
+      type: string
+      enum: [auto, Book, Documentary, Essay Series, Research Project, Curriculum, Manifesto, Framework]
+    conversationId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,120}$'
+      description: Link this MAX-LAYER project to a BEEMAX conversation owned by the requesting Governor.
 ProjectReviewRequest:
   type: object
   additionalProperties: false

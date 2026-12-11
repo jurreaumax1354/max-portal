@@ -29,7 +29,7 @@ export function BemaxPromptInput({ onSubmit, loading, conversationId }: Props) {
       {voice.supported && <button type="button" className="bemax-prompt__voice" onClick={voice.listening ? voice.stop : voice.start} disabled={loading} aria-pressed={voice.listening}>{voice.listening ? "Stop listening" : "Speak"}</button>}
     </div>
     {!voice.supported && <p className="bemax-voice-note">Voice input is unavailable in this browser. Type a command instead.</p>}
-    {voice.supported && <p className="bemax-voice-note">{voice.listening ? "Listening…" : "Say “open MAX-SPORTS”, “open MAX-GAMES”, “show runtime” or “show topology” to navigate. Review other speech before sending. Voice is processed by your browser’s speech service."}</p>}
+    {voice.supported && <p className="bemax-voice-note">{voice.listening ? "Listening…" : "Say “open MAX-SPORTS”, “open MAX-GAMES”, “open MAX-MEDIA”, “show runtime” or “show topology” to navigate. Review other speech before sending. Voice is processed by your browser’s speech service."}</p>}
     {voice.listening && voice.transcript && <p className="bemax-voice-transcript" aria-live="polite">{voice.transcript}</p>}
     {voice.error && <p className="bemax-voice-error" role="alert">{voice.error}</p>}
     {storageFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}

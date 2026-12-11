@@ -15,7 +15,7 @@ export function ProjectPanel() {
   const linkedId = params.get("project");
   const scope = `staff:${actorId}`;
   const [cursors,setCursors] = useState<(string|null)[]>([null]);
-  const loadList = useCallback((signal:AbortSignal) => listProjects(cursors[cursors.length-1]!,signal),[cursors]);
+  const loadList = useCallback((signal:AbortSignal) => listProjects(cursors[cursors.length-1]!,signal,undefined,true),[cursors]);
   const list = useApi(loadList,10000);
   const [storedSelected,setSelected,selectedFailed] = useTabDraft(scope, "project-selected", "", isString);
   const selected = linkedId && /^[A-Za-z0-9_-]{1,120}$/.test(linkedId) ? linkedId : storedSelected;
@@ -71,10 +71,10 @@ export function ProjectPanel() {
     <button disabled={busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>
     {module === "max-games" && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
     <AsyncState {...list} retry={list.reload} />
-    {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects recorded.</p>)}
+    {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects to display.</p>)}
     <button disabled={cursors.length===1} onClick={()=>setCursors((items)=>items.slice(0,-1))}>Previous projects</button>{" "}
     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
-    {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && <div>
+    {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
       <h3>{detail.data.name} · {detail.data.status}</h3>
       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
       {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
@@ -91,7 +91,7 @@ export function ProjectPanel() {
       {(["queued","running","paused","review","failed"].includes(detail.data.status) || detail.data.steps.some((step)=>step.status === "review")) && <label>Review, retry or cancellation note <input maxLength={500} value={reason} onChange={(e)=>{setReason(e.target.value);setActionKey(crypto.randomUUID());}} /></label>}
       {detail.data.status === "review" && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await reviewProject(selected,null,reason.trim(),actionKey);setReason("");})}>Complete reviewed project</button>}
       {detail.data.status === "review" && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await reviewProject(selected,null,reason.trim(),actionKey,"rejected");setReason("");})}>Reject project</button>}
-      {["queued","running","paused","review"].includes(detail.data.status) && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await cancelProject(selected,reason.trim(),actionKey);setReason("");})}>Cancel project</button>}
+      {["queued","running","paused","review"].includes(detail.data.status) && <button disabled={busy || !reason.trim()} onClick={()=>void perform(async()=>{await cancelProject(selected,reason.trim(),actionKey);setReason("");selectProject("");setCursors([null]);})}>Cancel project</button>}
       {detail.data.module === "max-games" && detail.data.status === "completed" && (detail.data.factoryHandoff ?
         <p>Factory intake linked: <Link to={`/portal/products/${encodeURIComponent(detail.data.factoryHandoff.productId)}`}>Open product</Link></p> :
         <section aria-label="Factory handoff"><h4>Send reviewed project to Product Factory</h4>
