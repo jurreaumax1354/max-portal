@@ -26,6 +26,10 @@ BEEMAX_HIDE_COST_ESTIMATES_IN_UI = "true"
 ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://portal-os1.pages.dev,https://portal-os1-969.pages.dev,https://max-games.pages.dev,https://beemax.maxjurrreau1350.workers.dev,https://max-portal.maxjurrreau1350.workers.dev"
 EXA_SEARCH_ENABLED = "true"
 ICVS_ENABLED = "true"
+CLOUDFLARE_ACCOUNT_ID = "99960cd7f2ea8da54f2a37fa3d8beda3"
+PROJECT_ICV_EMBEDDED_ENABLED = "true"
+PROJECT_ICV_EXECUTOR_ENABLED = "true"
+PROJECT_ORCHESTRATION_ENABLED = "true"
 MAX_PROCESS_HEAP_BYTES = 2097152 # 2MB Hard Cap
 # Keep research disabled until a source, cost controls, and release checks are approved.
 RESEARCH_SOURCE_EMBEDDED_ENABLED = "false"
