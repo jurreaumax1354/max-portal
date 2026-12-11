@@ -5,7 +5,7 @@ import worker from "../../apps/worker/src/index";
 import { handleProjectICV } from "../../apps/worker/src/project-icv-gateway";
 import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import type { Env } from "../../apps/worker/src/types";
-import { discoverySections, MAX_LAYER } from "../../icvs/max-layer";
+import { discoverySections, maxLayerSteps, MAX_LAYER } from "../../icvs/max-layer";
 import { discoveryPrompt, parseDiscovery } from "../../apps/worker/src/max-layer-discovery";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
@@ -90,6 +90,8 @@ it("runs discovery before any research and carries the Governor-approved package
   expect(creation.status).toBe(201);
   const project=await creation.json() as View;
   expect(project).toMatchObject({module:"max-media",status:"queued",discovery:{idea,format:"Documentary"}});
+  expect(project.steps.map(step=>step.stepKey)).toEqual(["discovery"]);
+  expect((await bindings.DB.prepare(`SELECT COUNT(*) AS count FROM workflows WHERE json_extract(payload,'$.projectStep.projectId')=?`).bind(project.id).first<{count:number}>())?.count).toBe(1);
   expect((await call("/api/projects",fullRuntime,linkedPlan,key)).status).toBe(200);
   expect((await call("/api/projects",fullRuntime,{...linkedPlan,idea:"Different"},key)).status).toBe(409);
   expect((await call("/api/projects",fullRuntime,{...linkedPlan,conversationId:separate.id},key)).status).toBe(409);
@@ -104,12 +106,17 @@ it("runs discovery before any research and carries the Governor-approved package
   expect((await call(`${path}/start`,projectRuntime,{})).status).toBe(202);
   const discovery=(await view(project.id)).steps.find(step=>step.stepKey==="discovery")!;
   expect(discovery).toMatchObject({status:"review",payload:{discovery:packageDraft,requiresReview:true}});
+  expect((await view(project.id)).steps.map(step=>step.stepKey)).toEqual(["discovery"]);
   expect(JSON.stringify(inference.mock.calls[0]?.[2])).toContain(idea);
   expect(inference).toHaveBeenCalledTimes(1);
   expect(search).not.toHaveBeenCalled();
   const approval=`${path}/steps/${discovery.id}/review`;
   expect((await call(approval,projectRuntime,{reason:"Synthetic review"})).status).toBe(503);
-  expect((await call(approval,fullRuntime,{reason:"Approved research question"})).status).toBe(200);
+  const reviewKey = crypto.randomUUID();
+  expect((await call(approval,fullRuntime,{reason:"Approved research question"},reviewKey)).status).toBe(200);
+  expect(await (await call(approval,fullRuntime,{reason:"Approved research question"},reviewKey)).json()).toMatchObject({replayed:true});
+  expect((await view(project.id)).steps.map(step=>step.stepKey).sort()).toEqual(["discovery","research"]);
+  expect((await bindings.DB.prepare(`SELECT COUNT(*) AS count FROM workflows WHERE json_extract(payload,'$.projectStep.projectId')=?`).bind(project.id).first<{count:number}>())?.count).toBe(2);
   expect(search).toHaveBeenCalledTimes(1);
   expect(inference).toHaveBeenCalledTimes(1);
   for (const stepKey of ["research","structure","narrative","review"]) {
@@ -133,8 +140,48 @@ it("does not hand off an incomplete discovery package", async()=>{
   expect((await call(`/api/projects/${project.id}/start`,runtime,{})).status).toBe(202);
   const current = await view(project.id);
   expect(current.steps.find(step=>step.stepKey==="discovery")?.payload).toBeNull();
-  expect(current.steps.find(step=>step.stepKey==="research")?.status).toBe("pending");
+  expect(current.steps.map(step=>step.stepKey)).toEqual(["discovery"]);
+  expect((await bindings.DB.prepare(`SELECT COUNT(*) AS count FROM workflows WHERE json_extract(payload,'$.projectStep.projectId')=?`).bind(project.id).first<{count:number}>())?.count).toBe(1);
   expect(log).toHaveBeenCalledWith("Project ICV execution failed", {stepId:current.steps.find(step=>step.stepKey==="discovery")!.id,stage:"discovery_validation"});
   expect(JSON.stringify(log.mock.calls)).not.toContain(question);
   } finally { log.mockRestore(); }
+});
+
+it("does not create the next stage when a discovery is rejected", async () => {
+  const projectRuntime = {PROJECT_ICV_EXECUTOR:executor(async()=>({providerId:"workers-ai",output:{text:JSON.stringify(packageDraft)}}))};
+  const project = await (await call("/api/projects",projectRuntime,plan)).json() as View;
+  await call(`/api/projects/${project.id}/start`,projectRuntime,{});
+  const discovery = (await view(project.id)).steps[0]!;
+  expect(discovery.status).toBe("review");
+  expect((await call(`/api/projects/${project.id}/steps/${discovery.id}/review`,projectRuntime,{reason:"Needs more evidence",decision:"rejected"})).status).toBe(200);
+  expect((await view(project.id)).steps.map(step=>step.stepKey)).toEqual(["discovery"]);
+});
+
+it("preserves already-created workflows for legacy MAX-LAYER projects", async () => {
+  const projectRuntime = {PROJECT_ICV_EXECUTOR:executor(async()=>({providerId:"workers-ai",output:{text:JSON.stringify(packageDraft)}}))};
+  const project = await (await call("/api/projects",projectRuntime,plan)).json() as View;
+  await bindings.DB.prepare("DELETE FROM max_layer_sequential_projects WHERE project_id=?").bind(project.id).run();
+  const info = await bindings.DB.prepare("SELECT actor,correlation_id FROM orchestration_projects WHERE id=?").bind(project.id).first<{actor:string;correlation_id:string}>();
+  const now = new Date().toISOString();
+  const ids = new Map([["discovery",project.steps[0]!.id]]);
+  for (const step of maxLayerSteps.slice(1)) {
+    const id=crypto.randomUUID(), workflowId=crypto.randomUUID();
+    ids.set(step.key,id);
+    const payload = JSON.stringify({workflowId,name:step.name,module:"max-media",status:"draft",progress:0,assignedIcvs:[],steps:[],createdAt:now,createdBy:info!.actor,correlationId:info!.correlation_id,projectStep:{projectId:project.id,stepId:id,capability:step.capability}});
+    await bindings.DB.batch([
+      bindings.DB.prepare("INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload) VALUES(?,?,?,'draft',0,?,?,?,?,?,1,?)").bind(workflowId,step.name,"max-media",info!.correlation_id,info!.actor,now,now,info!.actor,payload),
+      bindings.DB.prepare("UPDATE workflows SET status='queued',payload=json_set(payload,'$.status','queued') WHERE workflow_id=?").bind(workflowId),
+      bindings.DB.prepare("INSERT INTO orchestration_steps(id,project_id,workflow_id,assignment_id,step_key,name,capability,icv_id,status,next_attempt_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?)").bind(id,project.id,workflowId,crypto.randomUUID(),step.key,step.name,step.capability,step.capability === "writing" ? "writer-icv" : `${step.capability}-icv`,now,now,now),
+      ...step.dependsOn.map(key=>bindings.DB.prepare("INSERT INTO orchestration_dependencies(project_id,step_id,depends_on) VALUES(?,?,?)").bind(project.id,id,ids.get(key))),
+    ]);
+  }
+  await call(`/api/projects/${project.id}/start`,projectRuntime,{});
+  const before = await view(project.id);
+  const discovery = before.steps.find(step=>step.stepKey==="discovery")!;
+  expect(discovery.status).toBe("review");
+  const researchSource = {fetch:async()=>Response.json({results:[]})} as unknown as Fetcher;
+  expect((await call(`/api/projects/${project.id}/steps/${discovery.id}/review`,{...projectRuntime,RESEARCH_SOURCE:researchSource},{reason:"Approved"})).status).toBe(200);
+  const after = await view(project.id);
+  expect(after.steps).toHaveLength(5);
+  expect(after.steps.find(step=>step.stepKey==="research")?.id).toBe(ids.get("research"));
 });

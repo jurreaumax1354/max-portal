@@ -44,6 +44,7 @@ Project:
                 createdAt: { type: string, format: date-time }
         steps:
           type: array
+          description: Created steps. New MAX-LAYER projects add each subsequent step after its predecessor is approved; existing projects retain their original steps.
           items: { $ref: '#/ProjectStep' }
         dependencies:
           type: array
