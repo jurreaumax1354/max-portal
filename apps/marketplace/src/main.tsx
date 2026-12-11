@@ -7,6 +7,7 @@ import {
   Route,
   Routes,
   useParams,
+  useNavigate,
   useSearchParams,
 } from "react-router-dom";
 import { useApi } from "../../pages/src/hooks/useApi";
@@ -266,7 +267,7 @@ function Product() {
                     : "Add to library"}
               </button>
               <p>
-                <Link to="/account">Sign in</Link> to purchase or download. {" "}
+                <Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}>Sign in</Link> to purchase or download. {" "}
                 <Link to="/library">Open library →</Link>
               </p>
               {message && (
@@ -339,6 +340,7 @@ const ordersLoad = (signal: AbortSignal) =>
 function Account() {
   const state = useApi(accountLoad);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const completing = useRef(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -351,6 +353,12 @@ function Account() {
     setBusy(true);
     post("/api/auth/complete", { code, state: authState })
       .then(() => {
+        const destination = sessionStorage.getItem("marketplace-signin-return");
+        sessionStorage.removeItem("marketplace-signin-return");
+        if (destination && /^\/product\/[A-Za-z0-9_-]+$/.test(destination)) {
+          navigate(destination, { replace: true });
+          return;
+        }
         setParams({}, { replace: true });
         state.reload();
       })
@@ -397,6 +405,9 @@ function Account() {
               setBusy(true);
               setMessage("");
               try {
+                const destination = params.get("returnTo");
+                if (destination && /^\/product\/[A-Za-z0-9_-]+$/.test(destination)) sessionStorage.setItem("marketplace-signin-return", destination);
+                else sessionStorage.removeItem("marketplace-signin-return");
                 const result = await post<{ url: string }>("/api/auth/start");
                 window.location.assign(result.url);
               } catch (e) {

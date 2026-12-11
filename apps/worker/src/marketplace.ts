@@ -51,9 +51,10 @@ export async function settleOrder(env: Env, userId: string, order: Order) {
     .bind(Date.now(), order.id).run();
   if (!res.ok) return order;
   const evidence = await res.json() as {
-    orderId?: unknown; amount?: unknown; currency?: unknown; status?: unknown;
+    orderId?: unknown; amount?: unknown; currency?: unknown; status?: unknown; testMode?: unknown;
   };
   if (
+    (evidence.testMode === true && env.ENVIRONMENT !== "staging") ||
     evidence.orderId !== order.id || evidence.amount !== order.price_minor ||
     evidence.currency !== order.currency ||
     !["pending", "paid", "failed", "refunded"].includes(String(evidence.status))
@@ -178,7 +179,8 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
         signal: AbortSignal.timeout(10_000),
       });
       if (!result.ok) return json({ error: "Checkout is temporarily unavailable" }, 503);
-      const checkout = await result.json() as { id?: unknown; url?: unknown };
+      const checkout = await result.json() as { id?: unknown; url?: unknown; testMode?: unknown };
+      if (checkout.testMode === true && env.ENVIRONMENT !== "staging") return json({ error: "Test checkout is available only in staging" }, 503);
       if (typeof checkout.id !== "string" || checkout.id.length > 200 || typeof checkout.url !== "string" || !/^https:\/\//.test(checkout.url)) throw new Error("Invalid checkout response");
       await env.DB.prepare("UPDATE marketplace_orders SET provider_ref=? WHERE id=? AND status='pending'").bind(checkout.id, order.id).run();
       return json({ id: order.id, status: "pending", url: checkout.url });
