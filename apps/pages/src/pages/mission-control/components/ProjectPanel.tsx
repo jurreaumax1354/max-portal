@@ -78,6 +78,7 @@ export function ProjectPanel() {
     {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
       <h3>{detail.data.name} · {projectStatus(detail.data)}</h3>
       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
+      {detail.data.discovery && detail.data.steps.length < 5 && <p>Each next stage is created after the Governor approves the current result.</p>}
       {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
       <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {projectStepStatus(step).label}
         {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}

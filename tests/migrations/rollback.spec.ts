@@ -5,6 +5,18 @@ const bindings = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migratio
 beforeEach(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 const exists = async (name: string) => !!await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
 describe("guarded D1 rollbacks", () => {
+  it("refuses to roll back a sequential MAX-LAYER project", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO orchestration_projects
+      (id,name,module,status,actor,correlation_id,request_key,request_hash,created_at,updated_at)
+      VALUES('sequential-test','Test','max-media','queued','governor','test','sequential-key','hash',?,?)`).bind(now,now).run();
+    await bindings.DB.prepare("INSERT INTO max_layer_sequential_projects VALUES('sequential-test')").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0050_max_layer_sequential_workflows"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT project_id FROM max_layer_sequential_projects WHERE project_id='sequential-test'").first()).not.toBeNull();
+    await bindings.DB.prepare("DELETE FROM max_layer_sequential_projects WHERE project_id='sequential-test'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_events WHERE project_id='sequential-test'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_projects WHERE id='sequential-test'").run();
+  });
   it("preserves BEEMAX command proposals and events before rolling back an empty schema", async () => {
     await bindings.DB.prepare(`INSERT INTO bemax_command_proposals(id,actor_id,tool_id,input_json,input_hash,snapshot_json,status,expires_at,created_at,updated_at)
       VALUES('rollback-command','governor','tool','{}','hash','{}','pending','2099-01-01','2026-01-01','2026-01-01')`).run();
@@ -90,6 +102,7 @@ describe("guarded D1 rollbacks", () => {
     expect(await exists("bemax_conversation_projects")).toBe(true);
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0050_max_layer_sequential_workflows"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0041_chess_reviews"]!);

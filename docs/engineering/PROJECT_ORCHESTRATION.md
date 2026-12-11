@@ -2,7 +2,13 @@
 
 # Multi-ICV project orchestration
 
-The project API accepts an explicit dependency graph of up to eight steps using the registered research, analysis, writing and review capabilities. It rejects cycles and unknown dependencies. Each step has a separate queued workflow, and a claimed step receives an ICV assignment. The existing single-research-workflow tables and their one-result contract are unchanged; project step results and reviews are held in the project tables.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:cd5532861e46959d745d820c39dc92e4f68d96106de7f8e0b7593b6504c465dc -->
+
+The project API accepts an explicit dependency graph of up to eight steps using the registered research, analysis, writing and review capabilities. It rejects cycles and unknown dependencies. Standard projects create a queued workflow for each step. New MAX-LAYER projects create only the discovery workflow initially; each approved step creates the next workflow in the same transaction as its review. Existing projects retain their original workflows. The project detail API returns created steps only, so callers must not assume all five MAX-LAYER steps exist from creation. A claimed step receives an ICV assignment. The existing single-research-workflow tables and their one-result contract are unchanged; project step results and reviews are held in the project tables.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 A Governor may create a plan and start it. Each result enters review. A Governor must record a review note before a dependent step can run. After every step is reviewed, the project enters review and requires a final Governor review. Completion records execution and review; it does not by itself authorize publication or other production use. The existing Institute research, AI and publication policies remain in force.
 

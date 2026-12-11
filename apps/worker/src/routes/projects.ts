@@ -3,6 +3,7 @@ import { readObject } from "../customer-auth.js";
 import { capabilityTargets, parseProjectPlan, validProjectRef as idValid } from "../project-plan.js";
 import { processProject } from "../project-orchestration.js";
 import { ConversationRepository } from "../bemax/conversation/repository.js";
+import { maxLayerSteps } from "../../../../icvs/max-layer.js";
 import type { Env } from "../types.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -78,10 +79,12 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (plan.discovery) statements.push(env.DB.prepare(
         "INSERT INTO orchestration_max_layer(project_id,template,raw_idea,preferred_format) VALUES(?,?,?,?)",
       ).bind(projectId,plan.discovery.template,plan.discovery.idea,plan.discovery.format));
+      if (plan.discovery) statements.push(env.DB.prepare("INSERT INTO max_layer_sequential_projects(project_id) VALUES(?)").bind(projectId));
       if (plan.conversationId) statements.push(env.DB.prepare(
         "INSERT INTO bemax_conversation_projects(project_id,conversation_id) VALUES(?,?)",
       ).bind(projectId,plan.conversationId));
-      for (const step of plan.steps) {
+      const initialSteps = plan.discovery ? plan.steps.slice(0, 1) : plan.steps;
+      for (const step of initialSteps) {
         const id = ids.get(step.key)!;
         const workflow = { workflowId: id.workflow, name: step.name, module: plan.module, status: "draft", progress: 0,
           assignedIcvs: [], steps: [], createdAt: now, createdBy: identity.id, correlationId,
@@ -92,7 +95,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         statements.push(env.DB.prepare(`INSERT INTO orchestration_steps(id,project_id,workflow_id,assignment_id,step_key,name,capability,icv_id,status,next_attempt_at,created_at,updated_at)
           VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?)`).bind(id.step,projectId,id.workflow,id.assignment,step.key,step.name,step.capability,capabilityTargets[step.capability],now,now,now));
       }
-      for (const step of plan.steps) for (const dependency of step.dependsOn) statements.push(env.DB.prepare("INSERT INTO orchestration_dependencies(project_id,step_id,depends_on) VALUES(?,?,?)").bind(projectId,ids.get(step.key)!.step,ids.get(dependency)!.step));
+      for (const step of initialSteps) for (const dependency of step.dependsOn) statements.push(env.DB.prepare("INSERT INTO orchestration_dependencies(project_id,step_id,depends_on) VALUES(?,?,?)").bind(projectId,ids.get(step.key)!.step,ids.get(dependency)!.step));
       try { await env.DB.batch(statements); } catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
       return json({ ...(await detail(env, projectId))!, replayed: false }, 201);
     }
@@ -113,6 +116,13 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (production && (env.PROJECT_ORCHESTRATION_ENABLED !== "true" || !identity.sessionId)) return json({ error: "Project execution is not enabled for this session" }, 503);
       const requirements = await env.DB.prepare(`SELECT s.capability,s.icv_id,i.status FROM orchestration_steps s JOIN icv_registry i ON i.id=s.icv_id WHERE s.project_id=?`).bind(projectId).all<{ capability: string; icv_id: string; status: string }>();
       if (requirements.results.some((item) => item.status !== "active")) return json({ error: "All project ICVs must be active" }, 409);
+      if (await env.DB.prepare("SELECT 1 FROM max_layer_sequential_projects WHERE project_id=?").bind(projectId).first()) {
+        for (const capability of new Set(maxLayerSteps.map(step => step.capability))) {
+          if (!await env.DB.prepare(`SELECT 1 FROM icv_registry i JOIN capability_registry c ON c.default_icv_id=i.id
+            WHERE i.id=? AND i.role=? AND i.status='active' AND c.capability_name=?`).bind(capabilityTargets[capability],capability,capability).first())
+            return json({ error: "All project ICVs must be active" }, 409);
+        }
+      }
       const discoveryPending = await env.DB.prepare(`SELECT 1 FROM orchestration_max_layer m
         JOIN orchestration_steps s ON s.project_id=m.project_id
         WHERE m.project_id=? AND s.step_key='discovery' AND s.status!='completed'`).bind(projectId).first();
@@ -218,8 +228,36 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         `SELECT 1 FROM orchestration_steps s JOIN orchestration_max_layer m ON m.project_id=s.project_id
          WHERE s.id=? AND s.project_id=? AND s.step_key='discovery' AND s.status='review'`,
       ).bind(stepId,projectId).first()) return json({ error: "Configure the research source before approving the discovery handoff" },503);
-      try { await env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at) VALUES(?,?,?,?,?,?,?,?)`)
-        .bind(crypto.randomUUID(),projectId,stepId,identity.id,key,body.reason.trim(),decision,new Date().toISOString()).run(); }
+      const reviewedAt = new Date().toISOString();
+      const statements = [env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at) VALUES(?,?,?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(),projectId,stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
+      if (stepId && decision === "approved") {
+        const sequential = await env.DB.prepare(`SELECT p.module,p.actor,p.correlation_id,s.step_key FROM max_layer_sequential_projects m
+          JOIN orchestration_projects p ON p.id=m.project_id JOIN orchestration_steps s ON s.project_id=p.id
+          WHERE p.id=? AND s.id=?`).bind(projectId,stepId).first<{module:string;actor:string;correlation_id:string;step_key:string}>();
+        if (sequential) {
+          const index = maxLayerSteps.findIndex(step => step.key === sequential.step_key);
+          if (index < 0) return json({ error:"Unknown project stage" },409);
+          const next = maxLayerSteps[index + 1];
+          if (next) {
+            const nextStepId = crypto.randomUUID(), workflowId = crypto.randomUUID(), assignmentId = crypto.randomUUID();
+            const workflow = { workflowId, name:next.name, module:sequential.module, status:"draft", progress:0,
+              assignedIcvs:[], steps:[], createdAt:reviewedAt, createdBy:sequential.actor, correlationId:sequential.correlation_id,
+              projectStep:{projectId,stepId:nextStepId,capability:next.capability} };
+            statements.push(env.DB.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload)
+              VALUES(?,?,?,'draft',0,?,?,?,?,?,1,?)`).bind(workflowId,next.name,sequential.module,sequential.correlation_id,sequential.actor,reviewedAt,reviewedAt,sequential.actor,JSON.stringify(workflow)));
+            statements.push(env.DB.prepare(`UPDATE workflows SET status='queued',updated_at=?,revision=revision+1,payload=json_set(payload,'$.status','queued') WHERE workflow_id=?`).bind(reviewedAt,workflowId));
+            statements.push(env.DB.prepare(`INSERT INTO orchestration_steps(id,project_id,workflow_id,assignment_id,step_key,name,capability,icv_id,status,next_attempt_at,created_at,updated_at)
+              VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?)`).bind(nextStepId,projectId,workflowId,assignmentId,next.key,next.name,next.capability,capabilityTargets[next.capability],reviewedAt,reviewedAt,reviewedAt));
+            for (const dependency of next.dependsOn) statements.push(env.DB.prepare(`INSERT INTO orchestration_dependencies(project_id,step_id,depends_on)
+              VALUES(?,?,(SELECT id FROM orchestration_steps WHERE project_id=? AND step_key=? AND status='completed'))`).bind(projectId,nextStepId,projectId,dependency));
+            statements.push(env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
+              VALUES(?,?,?,'step_created',?,?,json_object('stepKey',?,'workflowId',?),?)`)
+              .bind(crypto.randomUUID(),projectId,nextStepId,identity.id,sequential.correlation_id,next.key,workflowId,reviewedAt));
+          }
+        }
+      }
+      try { await env.DB.batch(statements); }
       catch { const concurrent = await env.DB.prepare("SELECT project_id,step_id,reason,decision FROM orchestration_reviews WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string; step_id:string|null; reason:string; decision:string }>();
         if (concurrent && concurrent.project_id === projectId && concurrent.step_id === stepId && concurrent.reason === body.reason.trim() && concurrent.decision === decision) return json({ ...(await detail(env,projectId))!, replayed:true });
         return json({ error: "Review is not available or key conflicts" },409); }

@@ -61,6 +61,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
     {(cancelable || project.status === "failed") && <label>
       Review, retry or cancellation note <textarea rows={2} maxLength={500} value={note} disabled={busy} onChange={event => setNote(event.target.value)} />
     </label>}
+    {project.discovery && project.steps.length < 5 && <p>Each next stage is created after the Governor approves the current result.</p>}
     <ol>{orderProjectSteps(project.steps, project.dependencies).map(step => <li key={step.id}>
       <strong>{step.name}</strong>{step.icvId && <> · {step.icvId}</>} · {projectStepStatus(step).label}
       {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
