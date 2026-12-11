@@ -1,0 +1,100 @@
+import { expect, test } from "./fixtures";
+import { discoverySections, maxLayerSteps } from "../../icvs/max-layer";
+
+test("works through a MAX-MEDIA discovery in the conversation with explicit Governor approvals", async ({ page, baseURL }) => {
+  const idea = "Why do people return to familiar radio programs after relocating?";
+  const question = "How does familiar radio sustain a sense of belonging?";
+  const projectId = "synthetic-beemax-project";
+  const discovery = {
+    ...Object.fromEntries(discoverySections.map(([key, label]) => [key, `Synthetic ${label}`])), question,
+    handoff: { titles: ["The Sound of Home"], bestFormat: "Documentary", recommendation: "proceed", rationale: "Compare listening diaries.", book: 7, documentary: 8, research: 9, framework: 5 },
+  };
+  const writes: Array<{ path: string; key: string | undefined }> = [];
+  let conversationId = "";
+  let stage = -1;
+  let canResearch = false;
+  const view = () => ({
+    id: projectId, name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" },
+    status: stage < 0 ? "queued" : stage < maxLayerSteps.length ? "running" : stage === maxLayerSteps.length ? "review" : "completed",
+    steps: maxLayerSteps.map((s, i) => ({
+      id: s.key, stepKey: s.key, name: s.name, status: i < stage ? "completed" : i === stage ? "review" : "pending",
+      payload: i <= stage ? i === 0 ? { discovery } : { draft: "Synthetic development evidence" } : null,
+    })),
+    dependencies: maxLayerSteps.flatMap(step => step.dependsOn.map(dependsOn => ({ stepKey: step.key, dependsOn }))),
+  });
+
+  await page.route("**/api/projects**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (request.method() === "GET") {
+      if (path === "/api/projects") return route.fulfill({ json: {
+        items: conversationId && url.searchParams.get("conversationId") === conversationId ? [view()] : [], hasMore: false, nextCursor: null,
+      } });
+      if (path === `/api/projects/${projectId}`) return route.fulfill({ json: view() });
+      return route.continue();
+    }
+    writes.push({ path, key: request.headers()["idempotency-key"] });
+    if (path === "/api/projects") {
+      const body = request.postDataJSON();
+      expect(body).toMatchObject({ template: "max-layer-discovery-v1", idea, format: "Documentary", conversationId: expect.any(String) });
+      conversationId = body.conversationId;
+      expect(conversationId).not.toBe("");
+      return route.fulfill({ status: 201, json: view() });
+    }
+    if (path === `/api/projects/${projectId}/start`) {
+      expect(stage).toBe(-1);
+      stage = 0;
+      return route.fulfill({ status: 202, json: view() });
+    }
+    expect(request.postDataJSON()).toMatchObject({ reason: "Synthetic Governor approval", decision: "approved" });
+    if (stage === 0 && !canResearch) return route.fulfill({ status: 503, json: { error: "Configure the research source before approving the discovery handoff" } });
+    if (stage < maxLayerSteps.length) expect(path).toBe(`/api/projects/${projectId}/steps/${maxLayerSteps[stage].key}/review`);
+    else expect(path).toBe(`/api/projects/${projectId}/review`);
+    stage++;
+    return route.fulfill({ json: view() });
+  });
+
+  await page.goto(new URL("/portal/bemax", baseURL).toString());
+  const hud = page.getByRole("region", { name: "BEEMAX command surface" });
+  await expect(hud.getByText("Conversation ready")).toBeVisible();
+  await hud.getByLabel("Ask BEEMAX").fill(`Create MAX-MEDIA discovery: ${idea}`);
+  await hud.getByRole("button", { name: "Send", exact: true }).click();
+  const confirmation = hud.getByRole("region", { name: "Confirm project" });
+  await expect(confirmation.getByText(idea, { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await confirmation.getByLabel("Preferred format").selectOption("Documentary");
+  await confirmation.getByRole("button", { name: "Create project" }).click();
+  const tracker = hud.getByRole("region", { name: "MAX-MEDIA projects in this conversation" });
+  const start = tracker.getByRole("button", { name: "Start discovery" });
+  await expect(start).toBeVisible();
+  expect(writes).toHaveLength(1);
+  await start.click();
+  await expect(tracker.getByText(question, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(tracker.getByText(question, { exact: true })).toBeVisible();
+
+  const approve = tracker.getByRole("button", { name: "Approve reviewed step" });
+  const note = tracker.getByLabel("Review, retry or cancellation note");
+  await expect(approve).toBeDisabled();
+  await note.fill("Synthetic Governor approval");
+  await approve.click();
+  await expect(tracker.getByRole("alert").filter({ hasText: "Configure the research source" })).toBeVisible();
+  expect(stage).toBe(0);
+  canResearch = true;
+  await approve.click();
+  await expect(tracker.getByText(maxLayerSteps[1].name, { exact: true })).toBeVisible();
+  await expect.poll(() => stage).toBe(1);
+  expect(writes[2].key).toBeTruthy();
+  expect(writes[3].key).toBe(writes[2].key);
+  for (let i = 1; i < maxLayerSteps.length; i++) {
+    const step = tracker.getByRole("listitem").filter({ hasText: maxLayerSteps[i].name });
+    await expect(step.getByRole("button", { name: "Approve reviewed step" })).toBeVisible();
+    await note.fill("Synthetic Governor approval");
+    await step.getByRole("button", { name: "Approve reviewed step" }).click();
+  }
+  await note.fill("Synthetic Governor approval");
+  await tracker.getByRole("button", { name: "Approve development package" }).click();
+  await expect(tracker.getByText("The development package is approved.", { exact: false })).toBeVisible();
+  await expect(page).toHaveURL(/\/portal\/bemax$/);
+});

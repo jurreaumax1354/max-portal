@@ -68,7 +68,29 @@ describe("guarded D1 rollbacks", () => {
     await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
     expect(await exists("orchestration_max_layer")).toBe(true);
   });
+  it("preserves conversation project links and reapplies an empty link migration", async () => {
+    const now = new Date().toISOString();
+    await bindings.DB.prepare(`INSERT INTO orchestration_projects
+      (id,name,module,status,actor,correlation_id,request_key,request_hash,created_at,updated_at)
+      VALUES('link-project','Test','max-media','queued','governor','test','link-key','hash',?,?)`).bind(now,now).run();
+    await bindings.DB.prepare("INSERT INTO orchestration_max_layer VALUES('link-project','max-layer-discovery-v1','Synthetic idea','auto')").run();
+    await bindings.DB.prepare("INSERT INTO bemax_conversations VALUES('link-chat','governor','Test',?,?)").bind(now,now).run();
+    await bindings.DB.prepare("INSERT INTO bemax_conversation_projects VALUES('link-project','link-chat')").run();
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!)).rejects.toThrow(/CHECK/);
+    expect(await bindings.DB.prepare("SELECT conversation_id FROM bemax_conversation_projects WHERE project_id='link-project'").first()).toEqual({conversation_id:"link-chat"});
+    await bindings.DB.prepare("DELETE FROM bemax_conversation_projects WHERE project_id='link-project'").run();
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!);
+    expect(await exists("bemax_conversation_projects")).toBe(false);
+    expect(await bindings.DB.prepare("SELECT id FROM bemax_conversations WHERE id='link-chat'").first()).not.toBeNull();
+    await bindings.DB.prepare("DELETE FROM orchestration_max_layer WHERE project_id='link-project'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_events WHERE project_id='link-project'").run();
+    await bindings.DB.prepare("DELETE FROM orchestration_projects WHERE id='link-project'").run();
+    await bindings.DB.prepare("DELETE FROM bemax_conversations WHERE id='link-chat'").run();
+    await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+    expect(await exists("bemax_conversation_projects")).toBe(true);
+  });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0041_chess_reviews"]!);
     expect(await exists("chess_reviews")).toBe(false);

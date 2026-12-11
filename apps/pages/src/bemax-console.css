@@ -120,6 +120,12 @@
 .bemax-response-panel a,.bemax-side-panel a,.bemax-hud__message a,.bemax-media-shortcut a { color:#345e9b; text-decoration:underline; }
 .bemax-response-panel__text { white-space:pre-wrap; }
 .bemax-media-shortcut { font-size:12px; overflow-wrap:anywhere; }
+.bemax-projects { margin:12px; padding:12px; background:#f5f8fc; border:1px solid #dbe3ef; border-radius:10px; color:#283b52; }
+.bemax-projects h3 { margin:0 0 8px; font-size:14px; }
+.bemax-projects label { display:grid; gap:4px; margin:8px 0; }
+.bemax-projects textarea,.bemax-projects select { width:100%; }
+.bemax-projects pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.bemax-projects li { margin-bottom:6px; overflow-wrap:anywhere; }
 .bemax-hud__support-panels { min-height:120px; max-height:260px; border-color:#e8edf4; }
 .bemax-side-panel + .bemax-side-panel { border-color:#e8edf4; }
 .bemax-side-panel li strong { color:#344b67; }

@@ -1,12 +1,12 @@
 import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
-import { capabilityTargets, parseProjectPlan } from "../project-plan.js";
+import { capabilityTargets, parseProjectPlan, validProjectRef as idValid } from "../project-plan.js";
 import { processProject } from "../project-orchestration.js";
+import { ConversationRepository } from "../bemax/conversation/repository.js";
 import type { Env } from "../types.js";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const keyValid = (value: string | null): value is string => !!value && /^[\x21-\x7e]{8,255}$/.test(value);
-const idValid = (value: string) => /^[A-Za-z0-9_-]{1,120}$/.test(value);
 async function detail(env: Env, id: string) {
   const project = await env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
     FROM orchestration_projects WHERE id=?`).bind(id).first();
@@ -37,12 +37,18 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
   try {
     if (path === "/api/projects" && request.method === "GET") {
       const params = new URL(request.url).searchParams;
-      if (params.getAll("limit").length > 1 || params.getAll("cursor").length > 1) return json({ error:"Invalid project query" },400);
-      const rawLimit = params.get("limit"), cursor = params.get("cursor");
-      if ((rawLimit !== null && (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit)<1 || Number(rawLimit)>100)) || (cursor !== null && !idValid(cursor))) return json({ error:"Invalid project query" },400);
+      if (["limit", "cursor", "conversationId"].some(name => params.getAll(name).length > 1)) return json({ error:"Invalid project query" },400);
+      const rawLimit = params.get("limit"), cursor = params.get("cursor"), conversationId = params.get("conversationId");
+      if ((rawLimit !== null && (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit)<1 || Number(rawLimit)>100)) ||
+          (cursor !== null && !idValid(cursor)) || (conversationId !== null && !idValid(conversationId))) return json({ error:"Invalid project query" },400);
       const limit = rawLimit === null ? 25 : Number(rawLimit);
-      const rows = await env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
-        FROM orchestration_projects WHERE id>? ORDER BY id LIMIT ?`).bind(cursor ?? "",limit+1).all<{id:string}>();
+      if (conversationId && !await new ConversationRepository(env.DB).get(conversationId, identity.id)) return json({ error: "Conversation not found" }, 404);
+      const rows = await (conversationId
+        ? env.DB.prepare(`SELECT p.id,p.name,p.module,p.status,p.actor,p.correlation_id AS correlationId,p.created_at AS createdAt,p.updated_at AS updatedAt
+            FROM bemax_conversation_projects b JOIN orchestration_projects p ON p.id=b.project_id
+            WHERE b.conversation_id=? AND p.actor=? AND b.project_id>? ORDER BY b.project_id LIMIT ?`).bind(conversationId, identity.id, cursor ?? "", limit+1)
+        : env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
+            FROM orchestration_projects WHERE id>? ORDER BY id LIMIT ?`).bind(cursor ?? "", limit+1)).all<{id:string}>();
       const items=rows.results.slice(0,limit), hasMore=rows.results.length>limit;
       return json({items,hasMore,nextCursor:hasMore ? items[items.length-1]!.id : null});
     }
@@ -51,6 +57,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       try { body = await readObject(request); } catch { return json({ error: "Invalid request" }, 400); }
       const plan = parseProjectPlan(body);
       if (!plan) return json({ error: "Invalid project plan or dependency graph" }, 400);
+      if (plan.conversationId && !await new ConversationRepository(env.DB).get(plan.conversationId, identity.id)) return json({ error: "Conversation not found" }, 404);
       const hash = await sha256(JSON.stringify(plan));
       const replay = async () => {
         const prior = await env.DB.prepare("SELECT id,request_hash FROM orchestration_projects WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ id: string; request_hash: string }>();
@@ -69,6 +76,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (plan.discovery) statements.push(env.DB.prepare(
         "INSERT INTO orchestration_max_layer(project_id,template,raw_idea,preferred_format) VALUES(?,?,?,?)",
       ).bind(projectId,plan.discovery.template,plan.discovery.idea,plan.discovery.format));
+      if (plan.conversationId) statements.push(env.DB.prepare(
+        "INSERT INTO bemax_conversation_projects(project_id,conversation_id) VALUES(?,?)",
+      ).bind(projectId,plan.conversationId));
       for (const step of plan.steps) {
         const id = ids.get(step.key)!;
         const workflow = { workflowId: id.workflow, name: step.name, module: plan.module, status: "draft", progress: 0,

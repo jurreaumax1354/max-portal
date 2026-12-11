@@ -54,6 +54,9 @@ describe("Workers AI BEEMAX chat", () => {
     expect((await call("/api/bemax/chat", { conversationId: id, message: "Would you like to play a game?" })).status).toBe(200);
     expect((await call("/api/bemax/chat", { conversationId: id, message: "Let's play" })).status).toBe(200);
     expect(prompts[0]).toContain("Greetings, conversation and games do not require retrieved context");
+    expect(prompts[0]).toContain("BEEMAX Orchestrator v1.");
+    expect(prompts[0]).toContain("don't turn them into projects");
+    expect(prompts[0]).toContain("A recommendation is not an action or approval.");
     expect(prompts[1]).toContain("Would you like to play a game?");
     expect(prompts[1]).toContain("A synthetic reply");
     expect(prompts[1]).not.toContain("another owner's private message");
@@ -82,6 +85,21 @@ describe("Workers AI BEEMAX chat", () => {
     expect((await call("/api/bemax/chat", { conversationId: id, message: "Hi" }, {}, false)).status).toBe(401);
     expect((await call("/api/bemax/chat", { conversationId: "not-owned", message: "Hi" })).status).toBe(404);
     expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("recommends a project candidate in chat without performing an orchestration write", async () => {
+    const projectName = "Synthetic Radio Idea";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      const { messages } = JSON.parse(String(init?.body));
+      expect(messages[0].content).toContain("PROJECT STATUS with Current Stage");
+      expect(messages[0].content).toContain(`Book idea: ${projectName}`);
+      return Response.json({ model, choices: [{ message: { content: `PROJECT STATUS: Proposed. Create MAX-MEDIA discovery: ${projectName}` } }] });
+    });
+    const { id } = await (await call("/api/bemax/conversations", {})).json() as { id: string };
+    const response = await call("/api/bemax/chat", { conversationId: id, message: `Book idea: ${projectName}` });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ response: expect.stringContaining("PROJECT STATUS: Proposed") });
+    expect(await bindings.DB.prepare("SELECT id FROM orchestration_projects WHERE name LIKE ?").bind(`%${projectName}%`).first()).toBeNull();
   });
 
   it("retains the reservation when the provider omits usage", async () => {
