@@ -37,18 +37,20 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
   try {
     if (path === "/api/projects" && request.method === "GET") {
       const params = new URL(request.url).searchParams;
-      if (["limit", "cursor", "conversationId"].some(name => params.getAll(name).length > 1)) return json({ error:"Invalid project query" },400);
-      const rawLimit = params.get("limit"), cursor = params.get("cursor"), conversationId = params.get("conversationId");
+      if (["limit", "cursor", "conversationId", "excludeCancelled"].some(name => params.getAll(name).length > 1)) return json({ error:"Invalid project query" },400);
+      const rawLimit = params.get("limit"), cursor = params.get("cursor"), conversationId = params.get("conversationId"), excludeCancelled = params.get("excludeCancelled");
       if ((rawLimit !== null && (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit)<1 || Number(rawLimit)>100)) ||
-          (cursor !== null && !idValid(cursor)) || (conversationId !== null && !idValid(conversationId))) return json({ error:"Invalid project query" },400);
+          (cursor !== null && !idValid(cursor)) || (conversationId !== null && !idValid(conversationId)) ||
+          (excludeCancelled !== null && excludeCancelled !== "true" && excludeCancelled !== "false")) return json({ error:"Invalid project query" },400);
       const limit = rawLimit === null ? 25 : Number(rawLimit);
+      const statusFilter = excludeCancelled === "true" ? " AND p.status != 'cancelled'" : "";
       if (conversationId && !await new ConversationRepository(env.DB).get(conversationId, identity.id)) return json({ error: "Conversation not found" }, 404);
       const rows = await (conversationId
         ? env.DB.prepare(`SELECT p.id,p.name,p.module,p.status,p.actor,p.correlation_id AS correlationId,p.created_at AS createdAt,p.updated_at AS updatedAt
             FROM bemax_conversation_projects b JOIN orchestration_projects p ON p.id=b.project_id
-            WHERE b.conversation_id=? AND p.actor=? AND b.project_id>? ORDER BY b.project_id LIMIT ?`).bind(conversationId, identity.id, cursor ?? "", limit+1)
-        : env.DB.prepare(`SELECT id,name,module,status,actor,correlation_id AS correlationId,created_at AS createdAt,updated_at AS updatedAt
-            FROM orchestration_projects WHERE id>? ORDER BY id LIMIT ?`).bind(cursor ?? "", limit+1)).all<{id:string}>();
+            WHERE b.conversation_id=? AND p.actor=? AND b.project_id>?${statusFilter} ORDER BY b.project_id LIMIT ?`).bind(conversationId, identity.id, cursor ?? "", limit+1)
+        : env.DB.prepare(`SELECT p.id,p.name,p.module,p.status,p.actor,p.correlation_id AS correlationId,p.created_at AS createdAt,p.updated_at AS updatedAt
+            FROM orchestration_projects p WHERE p.id>?${statusFilter} ORDER BY p.id LIMIT ?`).bind(cursor ?? "", limit+1)).all<{id:string}>();
       const items=rows.results.slice(0,limit), hasMore=rows.results.length>limit;
       return json({items,hasMore,nextCursor:hasMore ? items[items.length-1]!.id : null});
     }

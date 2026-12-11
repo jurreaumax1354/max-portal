@@ -90,11 +90,16 @@ describe("project ICV executor",()=>{
   it("rejects fabricated inputs and leaves unknown provider outcomes fenced",async()=>{
     const {step,body}=await claim();let calls=0;
     expect((await handleProjectICV(request({...body,reviewedInputs:[{summary:"fabricated"}]}),runtime,createExecutionContext(),successful)).status).toBe(409);
-    const bad=async()=>{calls++;throw new Error("synthetic timeout");};const ctx=createExecutionContext();
-    expect((await handleProjectICV(request(body),runtime,ctx,bad)).status).toBe(503);await waitOnExecutionContext(ctx);
-    expect((await handleProjectICV(request(body),runtime,createExecutionContext(),bad)).status).toBe(409);expect(calls).toBe(1);
-    expect(await bindings.DB.prepare("SELECT status FROM project_icv_operations WHERE step_id=?").bind(step.id).first()).toEqual({status:"uncertain"});
-    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0035_project_icv_executor"]!)).rejects.toThrow(/CHECK/);
+    const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+    try {
+      const bad=async()=>{calls++;throw new Error("synthetic private provider detail");};const ctx=createExecutionContext();
+      expect((await handleProjectICV(request(body),runtime,ctx,bad)).status).toBe(503);await waitOnExecutionContext(ctx);
+      expect((await handleProjectICV(request(body),runtime,createExecutionContext(),bad)).status).toBe(409);expect(calls).toBe(1);
+      expect(log).toHaveBeenCalledWith("Project ICV execution failed",{stepId:step.id,stage:"provider"});
+      expect(JSON.stringify(log.mock.calls)).not.toContain("synthetic private provider detail");
+      expect(await bindings.DB.prepare("SELECT status FROM project_icv_operations WHERE step_id=?").bind(step.id).first()).toEqual({status:"uncertain"});
+      await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0035_project_icv_executor"]!)).rejects.toThrow(/CHECK/);
+    } finally {log.mockRestore();}
   });
   it("refuses execution unless enabled and the assignment is running",async()=>{
     const {body}=await claim();

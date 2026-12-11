@@ -29,5 +29,8 @@ test("BEEMAX queues a project and Mission Control reports missing execution serv
   await expect(page.getByRole("heading",{name:`${name} · queued`})).toBeVisible();
   await page.getByLabel("Review, retry or cancellation note").fill("Synthetic project cancellation");
   await page.getByRole("button",{name:"Cancel project"}).click();
-  await expect(page.getByRole("heading",{name:`${name} · cancelled`})).toBeVisible();
+  await expect(page.getByRole("heading",{name:`${name} · queued`})).toHaveCount(0);
+  await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
 });

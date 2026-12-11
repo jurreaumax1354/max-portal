@@ -39,6 +39,16 @@ async function call(path:string, options: Partial<Env> = {}, body?: unknown, key
 }
 const plan = { template: MAX_LAYER, name:"The Sound of Home", idea, format:"Documentary" };
 const view = async (id:string) => await (await call(`/api/projects/${id}`)).json() as View;
+it("filters cancelled projects from a conversation only when requested", async () => {
+  const conversation = await new ConversationRepository(bindings.DB).create({ownerId:"governor"});
+  const created = await call("/api/projects", {}, {...plan, conversationId:conversation.id});
+  expect(created.status).toBe(201);
+  const project = await created.json() as View;
+  expect((await call(`/api/projects/${project.id}/cancel`, {}, {reason:"Starting fresh"})).status).toBe(200);
+  const scoped = `/api/projects?conversationId=${encodeURIComponent(conversation.id)}`;
+  expect(await (await call(scoped)).json()).toMatchObject({items:[{id:project.id,status:"cancelled"}]});
+  expect(await (await call(`${scoped}&excludeCancelled=true`)).json()).toMatchObject({items:[],hasMore:false});
+});
 function executor(infer: Parameters<typeof handleProjectICV>[3]): Fetcher {
   return { fetch: async (url:string,init:RequestInit) => {
     const context = createExecutionContext();
@@ -108,10 +118,15 @@ it("runs discovery before any research and carries the Governor-approved package
 });
 
 it("does not hand off an incomplete discovery package", async()=>{
+  const log=vi.spyOn(console,"error").mockImplementation(()=>{});
+  try {
   const runtime = {PROJECT_ICV_EXECUTOR:executor(async()=>({providerId:"workers-ai",output:{text:JSON.stringify({question})}}))};
   const project = await (await call("/api/projects",runtime,plan)).json() as View;
   expect((await call(`/api/projects/${project.id}/start`,runtime,{})).status).toBe(202);
   const current = await view(project.id);
   expect(current.steps.find(step=>step.stepKey==="discovery")?.payload).toBeNull();
   expect(current.steps.find(step=>step.stepKey==="research")?.status).toBe("pending");
+  expect(log).toHaveBeenCalledWith("Project ICV execution failed", {stepId:current.steps.find(step=>step.stepKey==="discovery")!.id,stage:"discovery_validation"});
+  expect(JSON.stringify(log.mock.calls)).not.toContain(question);
+  } finally { log.mockRestore(); }
 });
