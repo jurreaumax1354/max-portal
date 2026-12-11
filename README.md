@@ -1,5 +1,5 @@
 # Portal-OS1!!
-
+Production Portal deployments use Cloudflare Workers Builds.
 The operating environment for MAX Universe.
 
 Portal-OS1 is the GitHub-native home of the MAX Institute ecosystem and the Portal-OS1 operating system. It provides the runtime coordination layer for identity continuity, simulation and replay, governance enforcement, provider abstraction, and production readiness validation across the MAX ecosystem.
