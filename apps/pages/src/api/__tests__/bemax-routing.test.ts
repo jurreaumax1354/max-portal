@@ -24,6 +24,18 @@ describe("BEEMAX intent routing", () => {
     expect(parseIntent("Open forecasting").target).toBe("forecasting");
     expect(parseIntent("Forecast Revenue").type).toBe("simulate");
   });
+  it.each([
+    "How do I start my MAX-MEDIA project?",
+    "Tell me about future publishing projects.",
+    "What does a simulation prove?",
+    "What should I show in the portfolio?",
+  ])("keeps %s in chat", (query) => {
+    expect(parseIntent(query)).toMatchObject({ type: "query" });
+  });
+  it.each(["max-media", "Open MAX-MEDIA"])("opens publishing projects for %s", (query) => {
+    expect(parseIntent(query)).toMatchObject({ type: "navigate", target: "max-media" });
+    expect(PortalRegistry["max-media"].path).toBe("/portal/mission-control?domain=max-media#projects");
+  });
   it("opens the topology page from a command", () => {
     expect(parseIntent("Show topology")).toMatchObject({ type: "navigate", target: "topology" });
     expect(PortalRegistry.topology.path).toBe("/portal/twin");

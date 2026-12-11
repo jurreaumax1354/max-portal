@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
+const READ_TIMEOUT_MS = 15_000;
+
 export function useApi<T>(
   load: (signal: AbortSignal) => Promise<T>,
   refreshMs = 0,
@@ -28,6 +30,16 @@ export function useApi<T>(
       loading: previous.source !== load || previous.data === undefined,
       refreshing: previous.source === load && previous.data !== undefined,
     }));
+    const deadline = window.setTimeout(() => {
+      controller.abort();
+      active.current = false;
+      setState((previous) => ({
+        ...previous,
+        error: "The Portal API did not respond in time.",
+        loading: false,
+        refreshing: false,
+      }));
+    }, READ_TIMEOUT_MS);
     load(controller.signal)
       .then((data) => {
         if (!controller.signal.aborted)
@@ -50,9 +62,11 @@ export function useApi<T>(
           }));
       })
       .finally(() => {
+        window.clearTimeout(deadline);
         if (!controller.signal.aborted) active.current = false;
       });
     return () => {
+      window.clearTimeout(deadline);
       controller.abort();
       active.current = false;
     };

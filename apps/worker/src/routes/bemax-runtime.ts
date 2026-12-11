@@ -56,7 +56,9 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
   if (!configured || !configured.enabled || !configured.credentialConfigured ||
     !(configured.capabilities.includes("reasoning") || configured.capabilities.includes("chat")) ||
     (configured.type === "workers-ai" ? false : configured.type === "beemax" ? !env.BEEMAX_MODEL : !env.INTELLIGENCE_GATEWAY))
-    return json({ error: "No reasoning provider is configured" }, 503);
+    return json({ error: configured?.type === "workers-ai" && !configured.credentialConfigured
+      ? "Workers AI is missing its account ID or API token on this Portal deployment."
+      : "No reasoning provider is configured" }, 503);
 
   try {
     const conversationRepository = new ConversationRepository(env.DB);

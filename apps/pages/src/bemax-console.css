@@ -138,3 +138,17 @@
   .bemax-side-panel + .bemax-side-panel { border-left:0; border-top:1px solid #e8edf4; }
   .bemax-workspace > .bemax-hud { height:auto; }
 }
+
+/* The response and tools share a scroll area; the composer stays available. */
+.bemax-hud__body { flex: 1; min-height: 0; overflow-y: auto; }
+.bemax-hud__body > p { margin-inline: 12px; }
+.bemax-workspace > .bemax-hud { height: clamp(490px, 72dvh, 740px); }
+.bemax-spatial-panel .bemax-hud__body { min-height: 110px; overscroll-behavior-y: contain; }
+.bemax-spatial-panel .bemax-conversations { padding: 6px 12px 0; }
+.bemax-spatial-panel .bemax-conversations ul { max-height: 75px; }
+.bemax-spatial-panel .bemax-prompt { padding-block: 4px; }
+.bemax-spatial-panel .bemax-web-option { margin: 4px 12px; }
+.bemax-console > .bemax-command-operations { margin-top: 14px; }
+@media (max-width: 700px) {
+  .bemax-spatial-panel { height: min(76dvh, calc(100dvh - 120px), 500px); }
+}

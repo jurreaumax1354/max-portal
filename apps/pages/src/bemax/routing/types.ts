@@ -14,6 +14,7 @@ export type PortalTarget =
   | "sports-mission-control"
   | "max-sports"
   | "max-games"
+  | "max-media"
   | "topology"
   | "mission-control"
   | "security-center"

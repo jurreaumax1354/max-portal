@@ -1,15 +1,28 @@
 import { Link } from "react-router-dom";
-import { api } from "../../api/client";
+import { api, type ApiError } from "../../api/client";
 import type { Graph } from "../../api/universe";
 import type { SystemHealth } from "../../types";
 import { useApi } from "../../hooks/useApi";
+import { useGovernor } from "../../layouts/GovernorLayout";
 import type { ModuleManifest } from "../../types/module";
 
 const getTopology = (signal: AbortSignal) => api<Graph>("/api/topology", { signal });
 const getRuntimeHealth = (signal: AbortSignal) => api<SystemHealth>("/api/runtime/health", { signal });
-const getIcvs = (signal: AbortSignal) => api<{ id: string; name: string; state: string }[]>("/api/icvs", { signal });
+type IcvRow = { id: string; name: string; state: string };
+type ProviderStatus = { id: string; name: string; status: string; reason: string; capabilities: string[] };
+const getProviders = (signal: AbortSignal) => api<{ providers: ProviderStatus[] }>("/api/providers/health", { signal });
+async function optionalRuntime<T>(path: string, signal: AbortSignal): Promise<T | null> {
+  try { return await api<T>(path, { signal }); }
+  catch (error) { if ((error as ApiError).status === 503) return null; throw error; }
+}
+const getIcvs = (signal: AbortSignal) => optionalRuntime<IcvRow[]>("/api/icvs", signal);
+const getRegisteredIcvs = async (signal: AbortSignal): Promise<IcvRow[] | null> => {
+  const registry = await api<{ items: {id: string; name: string; status: string}[] }>("/api/registry/icvs?limit=10", { signal });
+  return registry.items.map(({id,name,status}) => ({id,name,state:status}));
+};
+const skipRegistry = async () => null;
 const getModules = (signal: AbortSignal) => api<ModuleManifest[]>("/api/modules", { signal });
-const getProvenance = (signal: AbortSignal) => api<{ id: string; type: string; entityId: string }[]>("/api/provenance", { signal });
+const getProvenance = (signal: AbortSignal) => optionalRuntime<{ id: string; type: string; entityId: string }[]>("/api/provenance", signal);
 
 function statusTone(status: string): string {
   const value = status.trim().toUpperCase();
@@ -19,12 +32,25 @@ function statusTone(status: string): string {
 }
 
 export function BemaxOperations() {
+  const { role } = useGovernor();
+  const providerHealth = useApi(getProviders, 30000);
   const topology = useApi(getTopology, 15000);
   const health = useApi(getRuntimeHealth, 15000);
   const icvs = useApi(getIcvs, 15000);
+  const registry = useApi(role === "Governor" && icvs.data === null ? getRegisteredIcvs : skipRegistry, 15000);
   const modules = useApi(getModules, 30000);
   const provenance = useApi(getProvenance, 15000);
+  const reasoning = providerHealth.data?.providers.filter(provider => provider.capabilities.some(item => item === "reasoning" || item === "chat"));
   return <aside className="bemax-operations" aria-label="Runtime and topology">
+    <section className="bemax-operation-panel">
+      <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh</button></div>
+      {providerHealth.loading && <p role="status">Checking provider…</p>}
+      {providerHealth.error && <p role="alert">Provider status unavailable. {providerHealth.error}</p>}
+      {reasoning && (reasoning.length ? <ul>{reasoning.map(provider => <li key={provider.id}>
+        <div><strong>{provider.name}</strong><p>{provider.reason}</p></div>
+        <span className={statusTone(provider.status)}>{provider.status}</span>
+      </li>)}</ul> : <p>No reasoning provider is configured. Workspace links and supported commands are still available.</p>)}
+    </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Runtime</h2><Link to="/runtime">Open runtime</Link></div>
       {health.loading && <p role="status">Loading runtime…</p>}
@@ -39,6 +65,14 @@ export function BemaxOperations() {
       <div className="bemax-operation-title"><h2>ICV runtime</h2></div>
       {icvs.loading && <p role="status">Loading ICVs…</p>}
       {icvs.error && <div role="alert"><p>{icvs.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {icvs.error}</p><button type="button" onClick={icvs.reload}>Retry</button></div>}
+      {icvs.data === null && <><p>Live ICV runtime status is unavailable.</p>
+        {role === "Governor" && <>
+          <Link to="/portal/mission-control">Open Mission Control</Link>
+          {registry.loading && <p role="status">Loading registered ICVs…</p>}
+          {registry.error && <p role="alert">{registry.error}</p>}
+          {registry.data && (registry.data.length ? <><p>Registry status</p><ul>{registry.data.map(icv => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul></> : <p>No registered ICVs reported.</p>)}
+        </>}
+      </>}
       {icvs.data && (icvs.data.length ? <ul>{icvs.data.map((icv) => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul> : <p>No ICVs reported.</p>)}
     </section>
     <section className="bemax-operation-panel">
@@ -51,6 +85,7 @@ export function BemaxOperations() {
       <div className="bemax-operation-title"><h2>Provenance</h2></div>
       {provenance.loading && <p role="status">Loading provenance…</p>}
       {provenance.error && <div role="alert"><p>{provenance.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {provenance.error}</p><button type="button" onClick={provenance.reload}>Retry</button></div>}
+      {provenance.data === null && <p>Live provenance is unavailable.</p>}
       {provenance.data && (provenance.data.length ? <ul>{provenance.data.slice(-5).reverse().map((event) => <li key={event.id}><strong>{event.type}</strong><span>{event.entityId}</span></li>)}</ul> : <p>No provenance events recorded.</p>)}
     </section>
     <section className="bemax-operation-panel">

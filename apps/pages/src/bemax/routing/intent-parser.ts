@@ -18,7 +18,10 @@ export function parseIntent(query: string): PortalIntent {
   const normalized = query.trim();
   if (/^create (?:a )?(?:football|sports) game[.!?]?$/i.test(normalized))
     return { type: "tool", target: "max-sports", confidence: 1, originalQuery: query };
-  const explicitNavigation = /\b(open|show|view|go to|navigate to)\b/i.test(normalized);
+  const explicitNavigation = /^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+/i.test(normalized);
+
+  if (/^(?:(?:please\s+)?(?:open|show|view|go to|navigate to)\s+)?max[ -]media[.!?]*$/i.test(normalized))
+    return { type: "navigate", target: "max-media", confidence: 1, originalQuery: query };
 
   if (/^(?:please\s+)?(?:open|show|view|go to|navigate to)\s+(?:the\s+)?sports mission control[.!?]*$/i.test(normalized))
     return { type: "navigate", target: "sports-mission-control", confidence: 0.95, originalQuery: query };
@@ -39,7 +42,10 @@ export function parseIntent(query: string): PortalIntent {
     return { type: "navigate", target: "max-sports", confidence: 0.95, originalQuery: query };
   if (explicitNavigation && /\bmax[ -]games\b/i.test(normalized))
     return { type: "navigate", target: "max-games", confidence: 0.95, originalQuery: query };
-  if (/\b(forecast|simulate|simulation|projection|project|future)\b/i.test(normalized)) {
+  // Preserve explicit simulation commands without diverting questions about
+  // projects, simulations or the future away from the assistant.
+  if (/^(?:please\s+)?(?:simulate|forecast|(?:run|start)\s+(?:a\s+)?(?:forecast|projection|simulation))\b/i.test(normalized) ||
+      /^future marketplace growth[.!?]*$/i.test(normalized)) {
     return { type: "simulate", target: "max-sim", confidence: 0.95, originalQuery: query };
   }
   if (explicitNavigation) {
