@@ -26,10 +26,12 @@ export function ProjectPanel() {
   const load = useCallback((signal:AbortSignal) => selected ? getProject(selected,signal) : Promise.resolve(null),[selected]);
   const detail = useApi(load,10000);
   const [name,setName,nameFailed] = useTabDraft(scope, "project-name", "", isString);
-  const [module,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
+  const [draftModule,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
   const [type,setType,typeFailed] = useTabDraft(scope, "project-type", "standard", isString);
   const [idea,setIdea,ideaFailed] = useTabDraft(scope, "project-discovery-idea", "", isString);
   const [format,setFormat,formatFailed] = useTabDraft(scope, "project-discovery-format", "auto", isMaxLayerFormat);
+  const mediaLink = params.get("domain") === "max-media";
+  const module = mediaLink ? "max-media" : draftModule;
   const discoveryMode = module === "max-media" && type === "discovery";
   const [reason,setReason,reasonFailed] = useTabDraft(scope, "project-reason", "", isString);
   const [factoryName,setFactoryName,factoryNameFailed] = useTabDraft(scope, "project-factory-name", "", isString);
@@ -53,7 +55,8 @@ export function ProjectPanel() {
   }
   return <section id="projects" className="panel"><h2>Projects</h2>
     <p>Coordinate research, analysis, writing and review as separate ICV steps. Each result needs Governor review before dependent work starts.</p>
-    <label>Domain <select value={module} onChange={(e)=>{setModule(e.target.value);setCreateKey(crypto.randomUUID());}}><option value="max-sport">MAX-SPORT</option><option value="max-games">MAX-GAMES</option><option value="max-media">MAX-MEDIA</option></select></label>{" "}
+    <label>Domain <select value={module} onChange={(e)=>{setModule(e.target.value);setCreateKey(crypto.randomUUID());
+      if (mediaLink) setParams((current) => { const next = new URLSearchParams(current); next.delete("domain"); return next; }, { replace: true });}}><option value="max-sport">MAX-SPORT</option><option value="max-games">MAX-GAMES</option><option value="max-media">MAX-MEDIA</option></select></label>{" "}
     {module === "max-media" && <label>Project type <select value={type} onChange={(e)=>{setType(e.target.value);setCreateKey(crypto.randomUUID());}}>
       <option value="standard">Standard ICV project</option><option value="discovery">MAX-LAYER Discovery</option>
     </select></label>}{" "}

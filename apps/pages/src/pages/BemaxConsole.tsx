@@ -7,7 +7,8 @@ import { rolePolicy } from "../security/RolePolicy";
 
 export default function BemaxConsole() {
   const navigate = useNavigate();
-  const policy = rolePolicy(useGovernor().role);
+  const { role } = useGovernor();
+  const policy = rolePolicy(role);
   return (
     <section className="page-shell bemax-console">
       <div className="page-heading">
@@ -18,13 +19,14 @@ export default function BemaxConsole() {
       <nav className="bemax-domain-rail" aria-label="BEEMAX workspaces">
         <Link to="/portal/domains/max-sports">MAX-SPORTS <span>Recorded scenarios</span></Link>
         <Link to="/portal/domains/max-games">MAX-GAMES <span>Games workspace</span></Link>
+        {role === "Governor" && <Link to="/portal/mission-control?domain=max-media#projects">MAX-MEDIA <span>Publishing projects</span></Link>}
         <Link to="/beemax/modules">Modules <span>Explore catalog</span></Link>
         <Link to="/beemax/universe">Universe-MAX <span>Workspace</span></Link>
         {policy.canUseArchitect && <Link to="/beemax/architect">Architect <span>Kernel visibility</span></Link>}
         <Link to="/runtime">Runtime <span>Stored process states</span></Link>
       </nav>
-      <BemaxCommandOperations />
       <div className="bemax-workspace"><BemaxHud /><BemaxOperations /></div>
+      <BemaxCommandOperations />
     </section>
   );
 }

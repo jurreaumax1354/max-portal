@@ -20,6 +20,6 @@ export function BemaxToolPanel({ onStatus }: { onStatus?: (status: BemaxToolStat
     <ul className="bemax-tool-list"><li><strong>MAX-SIM</strong><span className={`bemax-tool-status is-${status}`}>{status}</span>
       <form onSubmit={runMaxSim}><label htmlFor="bemax-game-id">Game ID</label><input id="bemax-game-id" value={gameId} maxLength={120} onChange={(event) => setGameId(event.target.value)} placeholder="Recorded game ID" /><button disabled={status === "running" || !gameId.trim()}>{status === "running" ? "Loading…" : "Load latest"}</button></form>
       {message && <p role={status === "failed" ? "alert" : "status"}>{message}</p>}</li>
-      <li><strong>Portfolio Tool</strong><span>Portal workspace</span></li><li><strong>Analytics Tool</strong><span>Portal workspace</span></li><li><strong>Marketplace Tool</strong><Link to="/portal/marketplace">Open Marketplace operations</Link></li>
+      <li><strong>Portfolio Tool</strong><Link to="/portal/portfolio">Open portfolio</Link></li><li><strong>Analytics Tool</strong><Link to="/portal/analytics">Open analytics</Link></li><li><strong>Marketplace Tool</strong><Link to="/portal/marketplace">Open Marketplace operations</Link></li>
     </ul>{gameIdFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}</section>;
 }

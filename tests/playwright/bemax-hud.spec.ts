@@ -10,3 +10,33 @@ test("keeps BEEMAX commands accessible without runtime status inside the HUD", a
   await expect(page).toHaveURL(/\/portal\/domains\/max-sports$/);
   await expect(page.getByRole("heading", { name: "See the play unfold." })).toBeVisible();
 });
+
+test("keeps project questions in the HUD after a comparison and opens MAX-MEDIA on request", async ({ page, baseURL }) => {
+  const prompts: string[] = [];
+  await page.route("**/api/bemax/chat", async (route) => {
+    prompts.push(route.request().postDataJSON().message);
+    await route.fulfill({ json: { response: "Synthetic discovery answer", confidence: 0.5, memoriesUsed: [] } });
+  });
+  await page.goto(new URL("/portal/bemax", baseURL).toString());
+  const hud = page.getByRole("region", { name: "BEEMAX command surface" });
+  const response = hud.getByRole("region", { name: "BEEMAX response" });
+  const prompt = hud.getByLabel("Ask BEEMAX");
+  const send = hud.getByRole("button", { name: "Send", exact: true });
+  await expect(hud.getByText("Conversation ready")).toBeVisible();
+  await hud.getByRole("button", { name: "Try a MAX-SIM comparison" }).click();
+  await expect(hud.getByRole("region", { name: "What-if lab" })).toBeVisible();
+  const question = "How do I start a MAX-MEDIA project?";
+  await prompt.fill(question);
+  await send.click();
+  await expect(response.getByText("Synthetic discovery answer")).toBeVisible();
+  await expect(hud.getByRole("region", { name: "What-if lab" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/portal\/bemax$/);
+  expect(prompts).toEqual([question]);
+  await expect(hud.getByRole("link", { name: "Open portfolio" })).toHaveAttribute("href", "/portal/portfolio");
+  await expect(hud.getByRole("link", { name: "Open analytics" })).toHaveAttribute("href", "/portal/analytics");
+  await prompt.fill("max-media");
+  await send.click();
+  await expect(page).toHaveURL(/\/portal\/mission-control\?domain=max-media#projects$/);
+  await expect(page.getByLabel("Domain")).toHaveValue("max-media");
+  expect(prompts).toEqual([question]);
+});

@@ -41,7 +41,9 @@ export function BemaxHud() {
   const { role, actorId } = useGovernor();
   const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
   const [sportsForm, setSportsForm] = useTabDraft(`staff:${actorId}`, "bemax-sports-form-open", false, isBoolean);
-  const [simulationOpen, setSimulationOpen] = useTabDraft(`staff:${actorId}`, "bemax-simulation-open", false, isBoolean);
+  const [simulationOpen, setSimulationOpen] = useState(false);
+  const scrollBody = useRef<HTMLDivElement>(null);
+  const toolStart = useRef<HTMLDivElement>(null);
   const [conversationId, setConversationId] = useState("");
   const [conversations, setConversations] = useState<BemaxConversation[]>([]);
   const [conversationBusy, setConversationBusy] = useState(true);
@@ -116,6 +118,7 @@ export function BemaxHud() {
   }, [conversationId, conversationBusy, loading, refreshConversations, setLastConversation]);
 
   const handlePrompt = useCallback(async (prompt: string) => {
+    scrollBody.current?.scrollTo(0, 0);
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
     const sports = parseSportsCommand(prompt);
@@ -196,6 +199,7 @@ export function BemaxHud() {
       return;
     }
     const intent = parseIntent(prompt);
+    setSimulationOpen(false);
     if (intent.type === "tool" && intent.target === "max-sports") {
       if (role === "Governor") setSportsForm(true);
       else setError("Governor permission required to create a sports game.");
@@ -280,6 +284,14 @@ export function BemaxHud() {
     } finally { workflowInFlight.current = false; setLoading(false); }
   }, [pendingResearch, role]);
 
+  useEffect(() => {
+    const body = scrollBody.current;
+    const target = toolStart.current;
+    if (simulationOpen && body && target) {
+      body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    }
+  }, [simulationOpen]);
+
   const retryLast = useCallback(() => { if (lastPrompt && !loading) void handlePrompt(lastPrompt); }, [handlePrompt, lastPrompt, loading]);
 
   return (
@@ -301,8 +313,8 @@ export function BemaxHud() {
       </div>
       <BemaxPromptInput key={conversationId} conversationId={conversationId} onSubmit={handlePrompt} loading={loading || conversationBusy} />
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
-      <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
-      {simulationOpen && <div id="bemax-simulation"><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
+      <div className="bemax-hud__body" ref={scrollBody}>
+      <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError || !lastPrompt ? undefined : retryLast} />
       {pendingSports && <section className="panel" aria-label="Confirm sports command"><h3>Confirm sports command</h3>
         <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>
         {pendingSports.preview.input.runs && <p>{Number(pendingSports.preview.input.runs).toLocaleString()} simulations</p>}
@@ -328,10 +340,12 @@ export function BemaxHud() {
         {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
         {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p>{message.webSources && <details><summary>Sources for this answer</summary><BemaxWebSources sources={message.webSources} /></details>}</article>)}
       </div>
-      <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError ? undefined : retryLast} />
+      <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
+      {simulationOpen && <div id="bemax-simulation" ref={toolStart}><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <footer className="bemax-hud__footer">Try “Show me my model accuracy”, “Predict Bills vs Chiefs”, or “Run 10,000 simulations for Bills vs Chiefs”.</footer>
+      <footer className="bemax-hud__footer">Ask a question, or try “Open MAX-MEDIA” or “Show me my model accuracy”.</footer>
+      </div>
     </section>
   );
 }

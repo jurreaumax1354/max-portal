@@ -24,6 +24,18 @@ const config = JSON.stringify([
 ]);
 
 describe("owned model and opt-in web search", () => {
+  it("explains incomplete Workers AI configuration before sending a request", async () => {
+    const upstream = vi.fn();
+    vi.stubGlobal("fetch", upstream);
+    const response = await call("/api/bemax/chat", { conversationId: "synthetic-id", message: "How does this project work?" }, {
+      BEEMAX_REASONING_PROVIDER: "workers-ai",
+      CLOUDFLARE_ACCOUNT_ID: undefined,
+      CLOUDFLARE_API_TOKEN: "synthetic-token",
+    });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: expect.stringContaining("Workers AI is missing its account ID or API token") });
+    expect(upstream).not.toHaveBeenCalled();
+  });
   it("uses Exa inside the Portal Worker only when explicitly enabled and requested", async () => {
     const upstream = vi.fn(async () => Response.json({ results: [{ url: "https://agency.gov/rules", title: "Synthetic source", highlights: ["Synthetic cached passage"] }] }));
     vi.stubGlobal("fetch", upstream);

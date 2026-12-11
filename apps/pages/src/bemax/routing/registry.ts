@@ -21,6 +21,7 @@ export const PortalRegistry = {
   "max-sim": { key: "max-sim", path: "/portal/max-sim", title: "MAX-SIM scenarios" },
   "sports-mission-control": { key: "sports-mission-control", path: "/portal/domains/max-sports/suite/operations", title: "Sports Mission Control" },
   "max-sports": { key: "max-sports", path: "/portal/domains/max-sports", title: "MAX-SPORTS" },
+  "max-media": { key: "max-media", path: "/portal/mission-control?domain=max-media#projects", title: "MAX-MEDIA projects" },
   "max-games": { key: "max-games", path: "/portal/domains/max-games", title: "MAX-GAMES" },
   topology: { key: "topology", path: "/portal/twin", title: "Ecosystem topology" },
   "mission-control": { key: "mission-control", path: "/portal/mission-control", title: "Mission Control" },

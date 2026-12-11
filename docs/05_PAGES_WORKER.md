@@ -44,10 +44,16 @@ The new API allows browser origins listed in comma-separated `ALLOWED_ORIGINS`. 
 2. Add the exact deployed Pages/custom origins to `ALLOWED_ORIGINS` in `wrangler.toml`. Add individual preview origins when needed; wildcard subdomains are not interpreted.
 3. Apply migrations with `npx wrangler d1 migrations apply DB --remote`. Migration 0001 uses the existing kernel schema with `IF NOT EXISTS`; 0002 adds products and approvals. Existing kernel rows remain intact. Do not run the demo seed remotely.
 4. Set the Worker secret with `npx wrangler secret put GOVERNOR_API_TOKEN` and deploy with `npm run deploy:worker`.
-5. Create a Cloudflare Pages project connected to this monorepo. Set root directory to the repository root, build command `npm ci && npm run build`, output directory `apps/pages/dist`, and Node version 24 (or 22.12+).
-6. Set **Pages build variable** `VITE_API_URL=https://portal-os1.maxjurreau.workers.dev` for production and the intended API origin for previews. Rebuild after changing it. No secrets belong in Pages `VITE_` variables.
-7. Alternatively run `npm run deploy:pages` after authenticating Wrangler and configuring the build variable in the local build environment. Pages' default SPA fallback handles direct links; no top-level `404.html` is emitted.
-8. Populate real product and approval data through trusted backend integrations. Empty production tables display empty states. The optional seed is synthetic local data only.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ada9c0d598c5d3c2bbe0befb92798acfbec9bb50c85bd5a348ec03afa4aae983 -->
+
+5. Use the Portal Worker for the same-origin deployment: `https://max-portal.maxjurrreau1350.workers.dev/portal/bemax` for chat and `/portal/mission-control` for projects and runtime status. Leave `VITE_API_URL` unset when building assets for this Worker.
+6. If hosting the UI separately on Cloudflare Pages, set the root to the repository root, build command to `npm ci && npm run build`, output directory to `apps/pages/dist`, and Node version to 24 (or 22.12+). Set the **Pages build variable** `VITE_API_URL=https://max-portal.maxjurrreau1350.workers.dev` for production, set the intended API origin for previews, and rebuild. `VITE_API_URL` is built into the browser bundle; keep secrets in Worker runtime settings.
+7. Verify the connection from the deployed site: a signed-out `GET /api/session` on the configured Worker returns 401 with JSON. An HTML response from the Pages host means the request reached the SPA fallback instead of the Worker. Sign in and check that Mission Control loads registries and projects. Tracked workflow pagination also needs the Worker secret `WORKFLOW_CURSOR_SIGNING_KEY` (at least 32 bytes).
+8. Populate production rows through trusted backend integrations. Empty production tables display empty states. The optional seed is synthetic local data only.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The pre-existing workflow under `github/workflows/` is not an active GitHub Actions path. This implementation documents explicit deployment commands rather than enabling automatic production deployment. Run type checks, tests and build before deployment. Cloudflare pricing and account quotas must be checked against actual usage; this structure cannot guarantee a zero-dollar bill.
 
