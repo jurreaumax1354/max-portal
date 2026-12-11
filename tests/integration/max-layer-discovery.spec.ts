@@ -6,6 +6,7 @@ import { handleProjectICV } from "../../apps/worker/src/project-icv-gateway";
 import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import type { Env } from "../../apps/worker/src/types";
 import { discoverySections, MAX_LAYER } from "../../icvs/max-layer";
+import { discoveryPrompt, parseDiscovery } from "../../apps/worker/src/max-layer-discovery";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
 const runtime = { ...bindings, ENV:"test", ENVIRONMENT:"test", PROJECT_ICV_EXECUTOR_ENABLED:"true" };
@@ -38,6 +39,13 @@ async function call(path:string, options: Partial<Env> = {}, body?: unknown, key
   return response;
 }
 const plan = { template: MAX_LAYER, name:"The Sound of Home", idea, format:"Documentary" };
+it("uses a handoff example that satisfies the discovery validation contract", () => {
+  const example = discoveryPrompt(idea, "auto").match(/Example shape: handoff: (\{[^\n]+?\})\./)?.[1];
+  expect(example).toBeTruthy();
+  const handoff = JSON.parse(example!);
+  const sections = Object.fromEntries(discoverySections.map(([key]) => [key, "Synthetic concise section"]));
+  expect(parseDiscovery({ ...sections, handoff })).not.toBeNull();
+});
 const view = async (id:string) => await (await call(`/api/projects/${id}`)).json() as View;
 it("filters cancelled projects from a conversation only when requested", async () => {
   const conversation = await new ConversationRepository(bindings.DB).create({ownerId:"governor"});
