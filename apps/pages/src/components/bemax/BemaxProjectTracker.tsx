@@ -6,6 +6,7 @@ import { isString, useTabDraft } from "../../hooks/useTabDraft";
 import { DiscoveryResult } from "../../pages/mission-control/components/DiscoveryResult";
 import { orderProjectSteps } from "../../pages/mission-control/components/project-step-order";
 import { AsyncState } from "../AsyncState";
+import { projectStatus, projectStepStatus } from "../project-status";
 
 type SavedAction = { signature: string; key: string };
 const noAction = { signature: "", key: "" };
@@ -51,7 +52,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
   const reviewDisabled = disabled || !note.trim();
   const cancelable = ["queued", "running", "paused", "review"].includes(project.status);
   return <div className="bemax-project-run">
-    <p role="status"><strong>{project.name}</strong> · {project.status}</p>
+    <p role="status"><strong>{project.name}</strong> · {projectStatus(project)}</p>
     <AsyncState {...detail} retry={detail.reload} />
     {project.discovery && <p><strong>Raw idea:</strong> {project.discovery.idea}</p>}
     {project.status === "completed" && <p>The development package is approved. Publishing is a separate release.</p>}
@@ -61,7 +62,9 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
       Review, retry or cancellation note <textarea rows={2} maxLength={500} value={note} disabled={busy} onChange={event => setNote(event.target.value)} />
     </label>}
     <ol>{orderProjectSteps(project.steps, project.dependencies).map(step => <li key={step.id}>
-      <strong>{step.name}</strong> · {step.status}{step.failureCode && ` · ${step.failureCode}`}
+      <strong>{step.name}</strong>{step.icvId && <> · {step.icvId}</>} · {projectStepStatus(step).label}
+      {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
+      {projectStepStatus(step).guidance && <p>{projectStepStatus(step).guidance}</p>}
       {step.summary && <p>{step.summary}</p>}
       {step.payload && <details open={step.status === "review" ? true : undefined}><summary>Result</summary>
         {step.stepKey === "discovery" && step.payload.discovery

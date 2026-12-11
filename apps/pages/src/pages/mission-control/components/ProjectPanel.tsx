@@ -8,6 +8,7 @@ import { useApi } from "../../../hooks/useApi";
 import { orderProjectSteps } from "./project-step-order";
 import { useGovernor } from "../../../layouts/GovernorLayout";
 import { isString, useTabDraft } from "../../../hooks/useTabDraft";
+import { projectStatus, projectStepStatus } from "../../../components/project-status";
 
 export function ProjectPanel() {
   const { actorId } = useGovernor();
@@ -75,10 +76,12 @@ export function ProjectPanel() {
     <button disabled={cursors.length===1} onClick={()=>setCursors((items)=>items.slice(0,-1))}>Previous projects</button>{" "}
     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
     {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
-      <h3>{detail.data.name} · {detail.data.status}</h3>
+      <h3>{detail.data.name} · {projectStatus(detail.data)}</h3>
       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
       {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
-      <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {step.status}{step.failureCode ? ` · ${step.failureCode}` : ""}
+      <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {projectStepStatus(step).label}
+        {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
+        {projectStepStatus(step).guidance && <p>{projectStepStatus(step).guidance}</p>}
         {step.summary && <p>{step.summary}</p>}{step.payload && <details><summary>Result</summary>
           {detail.data?.discovery && step.stepKey === "discovery" && step.payload.discovery
             ? <DiscoveryResult result={step.payload.discovery as Record<string, unknown>} awaitingReview={step.status === "review"} />
