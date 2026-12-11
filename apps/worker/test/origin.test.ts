@@ -5,7 +5,7 @@ import worker from "../src/index";
 import type { Env } from "../src/types";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
-const origin = "https://https-github-com-maxorion1-beemax1.maxjurrreau1350.workers.dev";
+const origin = "https://max-portal.maxjurrreau1350.workers.dev";
 
 beforeAll(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);

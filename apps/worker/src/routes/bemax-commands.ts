@@ -80,7 +80,8 @@ async function invoke(request: Request, env: Env, intent: Intent, proposalId?: s
   const key = request.headers.get("Idempotency-Key") ?? (proposalId ? `bemax-command-${proposalId}` : null);
   if (key) headers.set("Idempotency-Key", key);
   if (route.body) { headers.set("Content-Type", "application/json"); }
-  const internal = new Request(`https://portal.internal${route.path}`, { method: route.method, headers, ...(route.body ? { body: JSON.stringify(route.body) } : {}) });
+  // Dispatch in-process while preserving the hostname used by the outer staff check.
+  const internal = new Request(new URL(route.path, request.url), { method: route.method, headers, ...(route.body ? { body: JSON.stringify(route.body) } : {}) });
   return routeApi(internal, env, { waitUntil(promise: Promise<unknown>) { void promise.catch(() => undefined); } } as ExecutionContext);
 }
 
