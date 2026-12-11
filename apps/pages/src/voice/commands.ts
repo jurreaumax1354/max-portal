@@ -3,6 +3,7 @@ import type { PortalTarget } from "../bemax/routing/types";
 const commands: Record<string, PortalTarget> = {
   "open max sports": "max-sports",
   "open max games": "max-games",
+  "open max media": "max-media",
   "show runtime": "runtime",
   "show topology": "topology",
 };

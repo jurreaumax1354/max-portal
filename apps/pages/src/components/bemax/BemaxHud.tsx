@@ -6,6 +6,7 @@ import { parseSportsCommand, type SportsCommand } from "../../../../../services/
 import { sportsResponse } from "../../bemax/routing/sports-response";
 import { previewBemaxCommand, executeBemaxCommand, type BemaxCommandPreview } from "../../api/bemax-commands";
 import { parseIntent } from "../../bemax/routing/intent-parser";
+import { PortalRegistry } from "../../bemax/routing/registry";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
 import { projectCommand, type ProjectCommand } from "../../bemax/routing/project-command";
 import { createMaxLayerProject, createProject } from "../../api/projects";
@@ -18,6 +19,7 @@ import { useGovernor } from "../../layouts/GovernorLayout";
 import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
 import { BemaxPromptInput } from "./BemaxPromptInput";
 import { BemaxResponsePanel, BemaxWebSources } from "./BemaxResponsePanel";
+import { BemaxLinkedText } from "./BemaxLinkedText";
 import { BemaxToolPanel, type BemaxToolStatus } from "./BemaxToolPanel";
 import { ScenarioLab } from "../max-sim/ScenarioLab";
 import "../max-sim/max-sim.css";
@@ -315,6 +317,7 @@ export function BemaxHud() {
       <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>
       <div className="bemax-hud__body" ref={scrollBody}>
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError || !lastPrompt ? undefined : retryLast} />
+      {role === "Governor" && <p className="bemax-media-shortcut"><Link to={PortalRegistry["max-media"].path}>Open MAX-MEDIA</Link>{" · "}To queue a discovery, type <code>Create MAX-MEDIA discovery: your idea</code>.</p>}
       {pendingSports && <section className="panel" aria-label="Confirm sports command"><h3>Confirm sports command</h3>
         <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>
         {pendingSports.preview.input.runs && <p>{Number(pendingSports.preview.input.runs).toLocaleString()} simulations</p>}
@@ -338,13 +341,13 @@ export function BemaxHud() {
       {sportsForm && role === "Governor" && <SportsGameForm onClose={() => setSportsForm(false)} />}
       <div className="bemax-hud__messages" role="log" aria-live="polite" aria-relevant="additions">
         {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
-        {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p>{message.content}</p>{message.webSources && <details><summary>Sources for this answer</summary><BemaxWebSources sources={message.webSources} /></details>}</article>)}
+        {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p><BemaxLinkedText text={message.content} sources={message.webSources} /></p>{message.webSources && <details><summary>Sources for this answer</summary><BemaxWebSources sources={message.webSources} /></details>}</article>)}
       </div>
       <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
       {simulationOpen && <div id="bemax-simulation" ref={toolStart}><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Tool activity: {activeTools}</p>
-      <footer className="bemax-hud__footer">Ask a question, or try “Open MAX-MEDIA” or “Show me my model accuracy”.</footer>
+      <footer className="bemax-hud__footer">Ask a question, or try “Show me my model accuracy”.</footer>
       </div>
     </section>
   );

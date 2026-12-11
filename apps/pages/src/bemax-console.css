@@ -117,7 +117,9 @@
 .bemax-response-panel h3,.bemax-side-panel h3 { color:#344b67; font-size:12px; letter-spacing:0; }
 .bemax-response-panel p,.bemax-side-panel p,.bemax-response-panel li,.bemax-side-panel li { color:#5f7289; font-size:12px; line-height:1.6; }
 .bemax-response-panel__confidence,.bemax-side-panel li span { color:#4e779b !important; }
-.bemax-response-panel a,.bemax-side-panel a { color:#416eae; }
+.bemax-response-panel a,.bemax-side-panel a,.bemax-hud__message a,.bemax-media-shortcut a { color:#345e9b; text-decoration:underline; }
+.bemax-response-panel__text { white-space:pre-wrap; }
+.bemax-media-shortcut { font-size:12px; overflow-wrap:anywhere; }
 .bemax-hud__support-panels { min-height:120px; max-height:260px; border-color:#e8edf4; }
 .bemax-side-panel + .bemax-side-panel { border-color:#e8edf4; }
 .bemax-side-panel li strong { color:#344b67; }

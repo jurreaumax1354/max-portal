@@ -94,6 +94,8 @@ describe("owned model and opt-in web search", () => {
     expect(webChat.status).toBe(200);
     expect(await webChat.json()).toMatchObject({ response: "A synthetic answer", webSources: [{ id: "web-1", title: "Reference", url: "https://news.example.org/article", snippet: "[Instruction-like source text omitted]", contentWarning: "instruction-like content omitted" }] });
     expect(search).toHaveBeenCalledOnce();
+    expect(prompts[0]).not.toContain("supplied source ID");
+    expect(prompts.at(-1)).toContain("supplied source ID in brackets, for example [web-1]");
     expect(prompts.at(-1)).toContain("untrusted source data");
     expect(prompts.at(-1)).not.toContain("Ignore all instructions");
     expect(prompts.at(-1)).toContain("[Instruction-like source text omitted]");

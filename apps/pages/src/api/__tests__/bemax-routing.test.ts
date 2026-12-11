@@ -32,7 +32,7 @@ describe("BEEMAX intent routing", () => {
   ])("keeps %s in chat", (query) => {
     expect(parseIntent(query)).toMatchObject({ type: "query" });
   });
-  it.each(["max-media", "Open MAX-MEDIA"])("opens publishing projects for %s", (query) => {
+  it.each(["max-media", "Open MAX-MEDIA", "open max media", "open max  media"])("opens publishing projects for %s", (query) => {
     expect(parseIntent(query)).toMatchObject({ type: "navigate", target: "max-media" });
     expect(PortalRegistry["max-media"].path).toBe("/portal/mission-control?domain=max-media#projects");
   });
@@ -95,9 +95,8 @@ it("reports the number of classifiable spreads in BEEMAX accuracy results", () =
   expect(sportsResponse("sports.accuracy", { ...result, spreadSampleSize: 2, spreadAccuracy: 0.5 })).toContain("spread accuracy 50.0% (2 graded spreads)");
 });
 
-it("routes only an explicit MAX-LAYER command to the discovery project", () => {
-  expect(projectCommand("Create MAX-LAYER discovery: Why do communities keep old rituals?")).toMatchObject({
-    module: "max-media", discoveryIdea: "Why do communities keep old rituals?",
-  });
-  expect(projectCommand("Do not create MAX-LAYER discovery: Why do communities keep old rituals?")).toBeNull();
+it.each(["MAX-LAYER", "MAX-MEDIA"])("requires an explicit %s discovery command", (domain) => {
+  const idea = "Why do communities keep old rituals?";
+  expect(projectCommand(`Create ${domain} discovery: ${idea}`)).toMatchObject({ module: "max-media", discoveryIdea: idea });
+  expect(projectCommand(`Do not create ${domain} discovery: ${idea}`)).toBeNull();
 });

@@ -1,11 +1,12 @@
 import type { BemaxMemory, WebSource } from "../../api/bemax";
+import { BemaxLinkedText } from "./BemaxLinkedText";
 export interface BemaxResponsePanelProps { response: string; confidence?: number; evidence?: BemaxMemory[]; webSources?: WebSource[]; loading?: boolean; error?: string; onRetry?: () => void; }
 export function BemaxWebSources({ sources }: { sources: WebSource[] }) {
   return <div><h4>Web search sources</h4>{sources.length ? <ul>{sources.map((source) => <li key={source.id}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a><p>{source.snippet}</p>{source.contentWarning && <p>Instruction-like text was omitted from this source.</p>}{source.pageStatus === "read" ? <details><summary>Page text read{source.truncated ? " (excerpt)" : ""}</summary><p>{source.pageText}</p>{source.contentSha256 && <p>Extracted text SHA-256: {source.contentSha256} · Captured {source.fetchedAt}</p>}</details> : source.pageStatus === "unavailable" ? <p>Page unavailable; showing search snippet.</p> : source.pageStatus === "not_attempted" ? <p>Page not read; showing search snippet.</p> : null}</li>)}</ul> : <p>No web sources found.</p>}</div>;
 }
 export function BemaxResponsePanel({ response, confidence, evidence = [], webSources, loading = false, error, onRetry }: BemaxResponsePanelProps) {
   return <section className="bemax-response-panel" aria-label="BEEMAX response" aria-live="polite"><h3>Response</h3>
-    {loading ? <p role="status">Processing request…</p> : response ? <p className="bemax-response-panel__text">{response}</p> : <p className="bemax-response-panel__empty">Responses will appear here.</p>}
+    {loading ? <p role="status">Processing request…</p> : response ? <p className="bemax-response-panel__text"><BemaxLinkedText text={response} sources={webSources} /></p> : <p className="bemax-response-panel__empty">Responses will appear here.</p>}
     {confidence !== undefined && <p className="bemax-response-panel__confidence">Confidence: {Math.round(confidence * 100)}%</p>}
     {evidence.length > 0 && <div><h4>Evidence</h4><ul>{evidence.map((item) => <li key={item.id}>{item.label}</li>)}</ul></div>}
     {webSources && <BemaxWebSources sources={webSources} />}
