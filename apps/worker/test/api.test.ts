@@ -402,6 +402,23 @@ describe("Marketplace customer ownership and commerce", () => {
       ).json(),
     ).toHaveLength(1);
   });
+  it("does not accept test-mode checkout or settlement outside staging", async () => {
+    await releaseFixture(1299);
+    const user = await customerFixture();
+    let orderId = "";
+    const payments = { fetch: async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/checkout")) {
+        orderId = JSON.parse(init!.body as string).orderId;
+        return Response.json({ id: "test-ref", url: "https://checkout.stripe.com/test", testMode: true });
+      }
+      return Response.json({ orderId, amount: 1299, currency: "USD", status: "paid", testMode: true });
+    } } as unknown as Fetcher;
+    const init = { method: "POST", headers: user.headers, body: JSON.stringify({ releaseId: "release" }) };
+    expect((await market("/api/orders", init, { PAYMENTS: payments, ENVIRONMENT: "production" })).status).toBe(503);
+    expect((await market("/api/orders", init, { PAYMENTS: payments, ENVIRONMENT: "staging" })).status).toBe(200);
+    expect((await market(`/api/orders/${orderId}`, { headers: user.headers }, { PAYMENTS: payments, ENVIRONMENT: "production" })).status).toBe(503);
+    expect(await (await market(`/api/orders/${orderId}`, { headers: user.headers }, { PAYMENTS: payments, ENVIRONMENT: "staging" })).json()).toMatchObject({ status: "paid" });
+  });
   it("accepts only correlated provider payment evidence and revokes refunded download access", async () => {
     await releaseFixture(1999);
     const user = await customerFixture(),

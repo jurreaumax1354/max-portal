@@ -1,0 +1,14 @@
+name = "customer-payments-test"
+main = "apps/customer-payments/src/index.ts"
+compatibility_date = "2026-10-26"
+workers_dev = false
+
+[vars]
+MARKETPLACE_ORIGIN = "https://marketplace-worker-staging2.maxjurrreau1350.workers.dev"
+# Set STRIPE_SECRET_KEY as a Wrangler secret. Only sk_test_ keys are accepted.
+
+[[d1_databases]]
+binding = "DB"
+database_name = "customer-payments-test"
+database_id = "REPLACE-WITH-TEST-DATABASE-ID"
+migrations_dir = "apps/customer-payments/migrations"
