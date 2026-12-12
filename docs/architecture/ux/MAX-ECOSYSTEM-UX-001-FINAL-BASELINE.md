@@ -10,7 +10,14 @@
 
 **Evidence snapshot:** 2026-12-12 19:35 UTC
 
-**Phase 0 disposition: blocked.** All five original corrections are on `main`, and the corrected merge has three passing Workers Builds receipts. The earlier failures have no accessible provider logs. The local independent audit review below is not GitHub approval; the closure PR still needs independent review and the Governor's CI disposition.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:92391f6987df71ca62c987191b87ddf1c75a20bb05dff2d99948200e178ef00e -->
+
+**Phase 0 at this evidence snapshot: blocked.** All five original corrections are on `main`, and the corrected merge has three passing Workers Builds receipts. The earlier failures have no accessible provider logs. The local audit review is not GitHub approval. See [Scope and gate](#scope-and-gate) for the later implementation direction and residual items.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 
@@ -81,6 +88,13 @@ The audit covers the implementations and contracts found **inside `max-portal`**
 
 <!-- coderabbit-ai-generated-section:v1:5f1abbb91ca019a51cfc55f1a2fa442efb348017f2c85f71cb54781a07c6c83e -->
 
-The corrected baseline and the original five corrections are verified. To close Phase 0, record independent review of the actual corrected audit in the closure workflow and resolve or explicitly accept the historical Workers Builds dispositions using authorized evidence. Confirm any administrative check policy outside the visible GitHub rules; do not infer a waiver from the merge or the cancelled review. UX-002 remains approved but implementation-blocked. This closure update changes the baseline report only.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8f714826c2f13fca3c1749defbe352a08dddcfa180ce89ae0c46b3f8cf5fb3ad -->
+
+The corrected baseline and the original five corrections are verified. To close Phase 0, record independent review of the actual corrected audit and resolve or explicitly accept the historical Workers Builds dispositions using authorized evidence. Confirm any administrative policy outside the visible GitHub rules. The 12 December 2026 Governor direction allowed UX-002 implementation despite those residual items. See the [UX-002 integration assessment](MAX-CROSS-PROJECT-INTEGRATION-ASSESSMENT.md) for the subsequent record. The direction did not retroactively close Phase 0, establish deployment authorization or authorize a new deployment.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->

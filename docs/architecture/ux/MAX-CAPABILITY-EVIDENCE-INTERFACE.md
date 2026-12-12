@@ -18,12 +18,18 @@ This presentation contract describes the existing [service paths](MAX-INTEROPERA
 
 ## Bounded capability register
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:15173878560df8da7f81851ab17b23c39b3ffde2ea3b7e44cf84e93bcc732d7e -->
+
 | Owner and responsible component | Permission, input and output | Evidence, failure and approval |
 | --- | --- | --- |
-| MAX-MEDIA via [Worker projects](../../../apps/worker/src/routes/projects.ts) | Governor read `GET /api/projects/{id}` → project record including module, status, steps and events. | Match ID and module. Local read time is not an execution receipt. Clear on failure, refresh on expiry. No publish or start authority follows from a read. |
-| MAX-SIM [local lab](../../../apps/pages/src/components/max-sim/scenario-lab.ts) and [recorded run reader](../../../apps/worker/src/max-sim.ts) | Staff UI: local scenario parameters → computed comparison. Existing Worker access gate for `GET /api/max-sim/games/{id}/latest` → `{run, rootNode}`. | Local result is an estimate. Use stored run ID, game and creation time for recorded evidence. Null means no record; invalid tree is failure. Correct the ID or reload. Neither read requires Governor execution confirmation. |
+| MAX-MEDIA via [Worker projects](../../../apps/worker/src/routes/projects.ts) | Governor read `GET /api/projects/{id}` scoped to the requesting actor → project record including module, status, steps and events. | Both an absent record and an actor-scope mismatch return 404; the UI cannot tell them apart. Match ID and module and withhold failed project context. A local read is neither a publishing nor an execution receipt. |
+| MAX-SIM [local lab](../../../apps/pages/src/components/max-sim/scenario-lab.ts) and [recorded run reader](../../../apps/worker/src/max-sim.ts) | Staff UI: local parameters → comparison. Staff `GET /api/max-sim/games/{id}/latest` → `{run, rootNode}`. The existing BE-MAX tool wraps the same read. | A null run means no completed run was returned, even if a pending run exists. A completed run with a null root is valid run metadata with no nodes. Keep its ID and time. An invalid tree fails. Neither the estimate nor the read proves live telemetry or independent verification. |
 | BE-MAX [conversation](../../../apps/worker/src/routes/bemax-console.ts) | Existing staff conversation scope and write checks; conversation ID, message and existing options → reply with optional source information. | Keep sources with the response. Missing provenance stays unknown. On error preserve draft or reconcile conversation history. No command approval is implied by chat. |
 | BE-MAX [command handler](../../../apps/worker/src/routes/bemax-commands.ts) and owning tool | Governor-only POST preview with `command` returns read data or a proposal with tool, input, snapshot and expiry. Existing execute requires same actor, proposal ID and explicit confirmation. | Five-minute proposal; changed inputs or expiry require re-preview. Check returned result status/body and replay flag against proposal and audit events. Do not retry an uncertain action as a new proposal without reconciliation. |
 | ICVS [capability resolver](../../../apps/worker/src/icvs/capability-resolver.ts) and [project orchestration](../../../apps/worker/src/project-orchestration.ts) | Internal registration lookup takes capability and registry → capability and ICV ID. Project start remains a separate requesting-Governor operation with existing session and lifecycle checks. | Mapping is administrative only. Inactive, archived or mismatched targets block assignment; recheck atomically. Execution needs separate workflow, step and result evidence. Never promote registration to a receipt. |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 For each evidence item preserve the source service, subject, operation or correlation ID, time, applicable version, outcome and any limitations the owner supplies. Omit protected fields and label missing provenance unknown. A shared discovery or receipt transport would need separate service-owner and Governor review.

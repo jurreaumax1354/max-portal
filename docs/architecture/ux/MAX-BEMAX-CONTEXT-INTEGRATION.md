@@ -1,0 +1,11 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# BE-MAX context integration
+
+The [workspace resolver](../../../apps/pages/src/routes/workspace-context.ts) matches the role-filtered route, retains a typed URL hint for local display, and accepts an actor-authorized projection from [ProjectPanel](../../../apps/pages/src/pages/mission-control/components/ProjectPanel.tsx). A matching MAX-MEDIA module is required on the media workspace. Only a loaded, current object qualifies. An inaccessible hint is still a reference, never proof of a project or grant. MAX-SIM takes its workspace identity from navigation, with no inherited project. [MainLayout](../../../apps/pages/src/layouts/MainLayout.tsx) maintains one companion through expansion and navigation, keyed by staff actor.
+
+[BemaxHud](../../../apps/pages/src/components/bemax/BemaxHud.tsx) imports `portableContext` and `workspaceMessage` from the existing context module at runtime. The resolver depends on the route table and role type; it imports neither the HUD nor a transport. The data direction is project read → publisher → resolver → HUD. This is a host-local dependency, not a framework or authority dependency for another MAX project.
+
+Consent is a local preference; effective sharing may be private while consent is on. Revocation stops the next message from including the label. It does not alter chat history or an already sent request. A 30-second deadline applies to observed objects and is rechecked when formatting each message. The [chat client](../../../apps/pages/src/api/bemax.ts) continues to send the existing conversation ID, message, and optional search setting. It does not send role, route, URL hint, selected project name/ID, observation or capability grants. Conversation continuity can therefore retain previously sent text, but does not implicitly retain or share a new project's data.
+
+The [module capability catalog](../../../services/api-gateway/src/routes/modules.ts) is declarative. HUD routing and allowlisted tools are code paths; authorization and readiness come from the owning service. Explicit command previews and confirmation stay with the existing Worker paths. No automatic capability execution is triggered by selecting a workspace.
