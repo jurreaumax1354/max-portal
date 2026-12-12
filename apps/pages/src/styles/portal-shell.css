@@ -13,9 +13,19 @@
   --portal-amber: #f3d39f;
   --portal-error: #ffc0c6;
   --portal-radius: 12px;
+  --portal-font: "DM Sans", system-ui, sans-serif;
+  --portal-heading-font: Manrope, var(--portal-font);
+  --portal-type-small: .86rem;
+  --portal-step: 4px;
+  --portal-nav-width: clamp(176px, 15vw, 224px);
+  --portal-companion-width: clamp(290px, 25vw, 410px);
+  --portal-control-hover: #303b52;
+  --portal-alert-bg: #391e2d;
+  --portal-elevation: 0 12px 40px #080b1450;
   --portal-space: clamp(14px, 1.75vw, 28px);
   background: var(--portal-canvas);
   color: var(--portal-text);
+  font-family: var(--portal-font);
 }
 
 .portal-shell .portal-nav {
@@ -23,7 +33,7 @@
   top: 0;
   bottom: auto;
   z-index: 2;
-  flex: 0 0 clamp(184px, 15vw, 224px);
+  flex: 0 0 var(--portal-nav-width);
   width: auto;
   height: 100dvh;
   padding: 20px 13px;
@@ -32,7 +42,8 @@
   color: var(--portal-muted);
   scrollbar-width: thin;
 }
-.portal-nav .brand { margin-bottom: 20px; padding-inline: 6px; }
+.portal-nav .brand { margin-bottom: 22px; padding: 4px 6px; border-bottom: 1px solid var(--portal-border); padding-bottom: 16px; }
+.portal-nav .brand-os { color: var(--portal-blue); }
 .portal-nav__disclosure > summary { display: none; }
 .portal-nav .portal-nav__disclosure nav { display: grid; gap: 12px; margin: 0; }
 .portal-nav__group h2 {
@@ -46,7 +57,7 @@
 .portal-nav__group[data-tone="violet"] { --group-tone: var(--portal-violet); }
 .portal-nav__group[data-tone="mint"] { --group-tone: var(--portal-mint); }
 .portal-nav__group[data-tone="amber"] { --group-tone: var(--portal-amber); }
-.portal-nav nav a { font-size: .94rem; padding: 6px 8px; min-height: 32px; color: var(--portal-muted); }
+.portal-nav nav a { font-size: .94rem; padding: 6px 8px; min-height: 34px; color: var(--portal-muted); }
 .portal-nav nav a svg { flex: 0 0 auto; color: var(--group-tone, var(--portal-blue)); }
 .portal-nav nav a:hover, .portal-nav nav a.active {
   background: var(--portal-raised);
@@ -67,12 +78,12 @@
   border-color: var(--portal-border);
 }
 .portal-header .breadcrumb, .portal-header .header-actions { min-width: 0; gap: 10px; }
-.portal-header .breadcrumb { overflow-wrap: anywhere; }
+.portal-header .breadcrumb { overflow-wrap: anywhere; font-size: var(--portal-type-small); }
 .portal-header .header-actions { flex-wrap: wrap; }
 .portal-header .breadcrumb :is(strong, span, svg), .portal-header .notification-link { color: var(--portal-text); }
 .portal-shell .portal-header .global-search { display: flex; min-width: 0; padding-inline: 8px; border: 1px solid var(--portal-border); border-radius: 8px; }
 .portal-header .global-search input { width: min(135px, 33vw); border: 0; background: transparent; }
-.portal-companion-toggle { color: var(--portal-violet); }
+.portal-shell .portal-companion-toggle { color: var(--portal-violet); }
 
 .portal-content {
   display: grid;
@@ -92,6 +103,7 @@
   max-width: none;
   container-type: inline-size;
 }
+.portal-shell :is(.portal-companion, .portal-outlet)[hidden] { display: none !important; }
 .portal-companion { grid-area: companion; min-width: 0; }
 .portal-companion__actions {
   display: flex;
@@ -100,16 +112,21 @@
   gap: 6px;
   margin-bottom: 8px;
 }
+.portal-companion__actions > button:first-child { flex: 1 1 auto; }
+.portal-companion__actions > button { padding-inline: 10px; gap: 8px; }
 .portal-shell .portal-companion .bemax-hud {
   background: var(--portal-surface);
   border: 1px solid var(--portal-border);
   box-shadow: none;
   min-height: 0;
   height: auto;
+  backdrop-filter: none;
+  border-radius: var(--portal-radius);
 }
 .portal-companion .bemax-hud__body { max-block-size: 64dvh; overscroll-behavior-y: contain; }
 .portal-companion :is(.bemax-hud__heading, .bemax-conversations, .bemax-context, .bemax-prompt) { padding: 12px; }
-.portal-companion .bemax-hud__heading { flex-wrap: wrap; }
+.portal-companion .bemax-hud__heading { flex-wrap: wrap; gap: 8px; }
+.portal-companion .bemax-hud__mark { background: var(--portal-violet); color: #1b1432; }
 .portal-companion .bemax-prompt__row { flex-wrap: wrap; }
 .portal-companion .bemax-prompt__row input { flex-basis: 100%; }
 .portal-companion .bemax-web-option { margin: 0 12px 8px; }
@@ -119,7 +136,14 @@
   .bemax-response-panel p, .bemax-side-panel :is(h3, p, strong, li), .bemax-hud__tool-status, .bemax-hud__footer) { color: var(--portal-muted); }
 .portal-companion :is(.bemax-hud__heading, .bemax-response-panel, .bemax-side-panel, .bemax-hud__support-panels, .bemax-context) { border-color: var(--portal-border); }
 .bemax-context { border-bottom: 1px solid; overflow-wrap: anywhere; }
-.bemax-context p { margin: 0 0 4px; }
+.bemax-context p { margin: 0 0 var(--portal-step); }
+.bemax-context strong { color: var(--portal-text); }
+.bemax-context details { margin-block: 8px; }
+.bemax-context summary { cursor: pointer; color: var(--portal-blue); }
+.bemax-context dl { display: grid; grid-template-columns: 1fr 2fr; gap: var(--portal-step) 8px; margin-block: 8px; }
+.bemax-context dd { color: var(--portal-text); font-size: inherit; }
+.portal-companion .bemax-hud__body :is(.bemax-hud__empty, .bemax-hud__footer, .bemax-hud__tool-status),
+.portal-companion .bemax-web-option { font-size: var(--portal-type-small); }
 .bemax-context label { display: inline-flex; align-items: center; gap: 5px; }
 .portal-companion .bemax-hud__message { background: var(--portal-raised); border-color: var(--portal-border); }
 .portal-companion .bemax-hud__message.is-user { border-inline-start: 3px solid var(--portal-violet); }
@@ -129,7 +153,7 @@
 .portal-companion .bemax-prompt__voice { background: var(--portal-raised) !important; color: var(--portal-text) !important; }
 .portal-companion .bemax-hud__connection { background: var(--portal-raised); color: var(--portal-amber); }
 .portal-companion .bemax-hud__connection.is-ready { color: var(--portal-mint); }
-.portal-companion .bemax-hud__error { background: #391e2d; color: var(--portal-error); }
+.portal-companion .bemax-hud__error { background: var(--portal-alert-bg); color: var(--portal-error); }
 .portal-shell .bemax-projects { background: var(--portal-raised); color: var(--portal-text); border-color: var(--portal-border); }
 .bemax-action-state { font-size: .9rem; font-weight: 650; }
 .portal-shell .bemax-action-state { color: var(--portal-amber); }
@@ -142,7 +166,7 @@
   color-scheme: dark;
 }
 .portal-shell :is(button, .button) { white-space: normal; box-shadow: none; }
-.portal-shell :is(button, .button):hover { border-color: var(--portal-blue); background: #303b52; }
+.portal-shell :is(button, .button):hover { border-color: var(--portal-blue); background: var(--portal-control-hover); }
 .portal-shell :is(button, .button).primary { color: #1b1432; background: var(--portal-violet); border-color: var(--portal-violet); }
 .portal-shell :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--portal-blue); outline-offset: 2px; }
 .portal-shell :is(.panel, .bemax-operation-panel, .platform-overview, .command-metric, .decision-preview, .division-card, dialog) {
@@ -157,14 +181,14 @@
 .portal-shell :is(.page-heading, .section-heading) :is(h1, h2) { color: var(--portal-text); }
 .portal-shell :is(.eyebrow, .page-heading p, .section-heading p, .panel > p.muted, .panel > .empty-copy, .live-label) { color: var(--portal-muted); }
 .portal-shell .page-heading { align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.portal-shell .page-heading h1 { font-size: clamp(1.75rem, 3vw, 2.6rem); margin-block: 0; }
+.portal-shell .page-heading h1 { font-family: var(--portal-heading-font); font-size: clamp(1.75rem, 3vw, 2.6rem); margin-block: 0; }
 .portal-shell .table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--portal-border); border-radius: var(--portal-radius); }
 .portal-shell table { background: var(--portal-surface); color: var(--portal-text); }
 .portal-shell :is(th, td) { border-color: var(--portal-border); }
 .portal-shell th { background: var(--portal-raised); color: var(--portal-text); }
 .portal-shell table :is(a, button) { color: var(--portal-blue); }
 .portal-shell .notice { background: var(--portal-raised); border-color: var(--portal-border); color: var(--portal-text); }
-.portal-shell .notice.error { background: #391e2d; border-color: #935664; color: var(--portal-error); }
+.portal-shell .notice.error { background: var(--portal-alert-bg); border-color: #935664; color: var(--portal-error); }
 .portal-shell .bemax-operation-panel .is-healthy { color: var(--portal-mint); }
 .portal-shell .bemax-operation-panel .is-attention { color: var(--portal-amber); }
 .portal-shell .bemax-operation-panel .is-unknown { color: var(--portal-muted); }
@@ -174,33 +198,39 @@
 .portal-shell .portal-diagnostics { margin-top: 16px; }
 .portal-diagnostics .telemetry-grid { grid-template-columns: minmax(0, 1fr); }
 
-@media (min-width: 1200px) {
+@media (min-width: 1120px) {
   .portal-content[data-companion="open"] {
     grid-template-areas: "workspace companion";
-    grid-template-columns: minmax(0, 1fr) minmax(290px, 25vw);
+    grid-template-columns: minmax(0, 1fr) var(--portal-companion-width);
   }
   .portal-content[data-companion="full"] {
     grid-template-areas: "workspace companion";
-    grid-template-columns: minmax(0, 2fr) minmax(360px, 3fr);
+    grid-template-columns: minmax(0, 5fr) minmax(360px, 6fr);
   }
   .portal-companion { position: sticky; top: 12px; }
   .portal-companion .bemax-hud { max-height: calc(100dvh - 72px); overflow: auto; }
 }
-@media (max-width: 1199px) {
+@media (width < 1120px) {
   .portal-content[data-companion="open"],
   .portal-content[data-companion="full"] {
     grid-template-areas: "companion" "workspace";
     reading-flow: grid-rows;
   }
-  .portal-companion .bemax-hud__body { max-block-size: 52dvh; }
+  .portal-shell .portal-companion .bemax-hud { max-block-size: min(58dvh, 600px); overflow: auto; overscroll-behavior-y: contain; }
+  .portal-companion .bemax-hud__body { flex: none; max-block-size: none; overflow: visible; }
 }
-@media (max-width: 760px) {
+@media (width < 960px) {
+  .portal-shell { display: block; }
   .portal-shell .portal-nav { position: relative; height: auto; padding: 12px var(--portal-space); border: 0; }
-  .portal-nav .brand { margin: 0 0 8px; padding: 0; }
+  .portal-nav .brand { margin: 0 0 4px; padding: 0; border: 0; }
   .portal-nav__disclosure > summary { display: list-item; padding-block: 7px; cursor: pointer; }
   .portal-nav .portal-nav__disclosure nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr)); }
-  .portal-nav nav a { white-space: normal; }
+  .portal-nav nav a { white-space: normal; min-height: 40px; }
   .portal-header .header-actions { gap: 6px; }
+  .portal-shell .portal-main main#main-content { padding: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-shell .portal-nav a { transition: none; }
 }
 @container (max-width: 780px) {
   .portal-shell :is(.command-grid, .mission-grid, .analytics-grid, .detail-grid, .approval-workspace, .governance-grid, .universe-divisions) {
@@ -240,3 +270,25 @@
 .portal-shell .bemax-operation-title button,
 .portal-shell .bemax-console .page-heading > .button { white-space: nowrap; }
 .portal-shell .bemax-operation-panel li span { text-align: start; }
+
+/* Shared surfaces used by the expanded intelligence mode and domain workspaces. */
+.portal-shell dialog { box-shadow: var(--portal-elevation); }
+.portal-shell dialog::backdrop { background: #080b14b3; }
+.portal-shell :is(.bemax-work-areas, .bemax-command-operations) a { color: var(--portal-blue); text-decoration: underline; }
+.portal-shell .bemax-work-areas { margin-bottom: calc(var(--portal-step) * 3); }
+.bemax-work-areas h2 { margin-top: 0; }
+.bemax-work-areas ul { list-style: none; padding: 0; margin: 0; display: grid; gap: calc(var(--portal-step) * 2); }
+.bemax-work-areas li { border-top: 1px solid var(--portal-border); padding-block: 8px 0; }
+.bemax-work-areas p { margin: 4px 0; color: var(--portal-muted); }
+.portal-shell .bemax-command-operations { margin-top: calc(var(--portal-step) * 3); }
+.portal-shell :is(.scenario-lab__heading p, .scenario-lab__inputs label, .scenario-lab__note, .max-sim-search label, .max-sim-run-meta) { color: var(--portal-muted); }
+.portal-shell .scenario-lab__badge { color: var(--portal-mint); background: var(--portal-raised); }
+.portal-shell .scenario-lab__results { color: var(--portal-text); background: var(--portal-raised); }
+.portal-shell .scenario-lab__results p { color: var(--portal-muted); }
+@container (max-width: 560px) {
+  .portal-shell .scenario-lab__heading { flex-wrap: wrap; }
+}
+
+.portal-shell .scenario-lab h2 { color: var(--portal-text); }
+.portal-companion .bemax-hud__message summary { color: var(--portal-blue); }
+.portal-companion .bemax-hud__body :is(.bemax-sim-result, .bemax-tool-status) { color: var(--portal-text); background: var(--portal-raised); }

@@ -36,7 +36,7 @@ export default function MissionControlPage() {
     <div className="mission-grid mission-command-grid">
       <DeclaredTopologyPanel topology={registries.data?.topology} />
       <CommandBar />
-      {registries.data ? <ICVStatusPanel icvs={registries.data.icvs} /> : <section className="panel"><h2>ICV status</h2><p>Registry unavailable or loading.</p></section>}
+      {registries.data ? <ICVStatusPanel icvs={registries.data.icvs} id="icvs" /> : <section className="panel" id="icvs"><h2>ICV status</h2><p>Registry unavailable or loading.</p></section>}
     </div>
     {registries.data && <ModuleStatusPanel modules={registries.data.modules} />}
     <ProjectPanel />

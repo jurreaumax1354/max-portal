@@ -26,6 +26,9 @@ import { ScenarioLab } from "../max-sim/ScenarioLab";
 import "../max-sim/max-sim.css";
 import { isBoolean, isString, useTabDraft } from "../../hooks/useTabDraft";
 
+import { Icon } from "../Icon";
+import type { WorkspaceContext } from "../../routes/workspace-context";
+
 interface ChatMessage { role: "user" | "assistant"; content: string; webSources?: WebSource[]; }
 function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
   return history.flatMap((message): ChatMessage[] => {
@@ -39,7 +42,8 @@ function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
   });
 }
 
-export function BemaxHud({ workspace, inPortal = false }: { workspace?: string; inPortal?: boolean }) {
+export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }) {
+  const workspace = portalContext?.workspace?.label;
   const navigate = useNavigate();
   const { role, actorId } = useGovernor();
   const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
@@ -303,7 +307,8 @@ export function BemaxHud({ workspace, inPortal = false }: { workspace?: string; 
     const body = scrollBody.current;
     const target = toolStart.current;
     if (simulationOpen && body && target) {
-      body.scrollTop += target.getBoundingClientRect().top - body.getBoundingClientRect().top;
+      const scrollRegion = body.scrollHeight > body.clientHeight ? body : body.closest<HTMLElement>(".portal-companion .bemax-hud");
+      if (scrollRegion) scrollRegion.scrollTop += target.getBoundingClientRect().top - scrollRegion.getBoundingClientRect().top;
     }
   }, [simulationOpen]);
 
@@ -311,11 +316,22 @@ export function BemaxHud({ workspace, inPortal = false }: { workspace?: string; 
 
   return (
     <section className="bemax-hud" aria-label="BEEMAX command surface">
-      <header className="bemax-hud__heading"><div className="bemax-hud__identity"><span className="bemax-hud__mark" aria-hidden="true">✦</span><div><span className="bemax-hud__eyebrow">INTELLIGENCE COMPANION</span><h2>BEEMAX</h2></div></div>
+      <header className="bemax-hud__heading"><div className="bemax-hud__identity"><span className="bemax-hud__mark" aria-hidden="true"><Icon name="spark" size={22} /></span><div><span className="bemax-hud__eyebrow">INTELLIGENCE COMPANION</span><h2>BEEMAX</h2></div></div>
         <span className={`bemax-hud__connection ${conversationId ? "is-ready" : ""}`} aria-live="polite">{conversationId ? "Conversation ready" : conversationBusy ? "Loading conversations" : historyError ? "Conversation unavailable" : "No saved conversation"}</span>
       </header>
-      {inPortal && <div className="bemax-context">
+      {portalContext && <div className="bemax-context">
         <p>Workspace: <strong>{workspace ?? "Portal-OS1"}</strong></p>
+        <p>Project: <strong>{portalContext.project?.name ?? portalContext.domain ?? "None selected"}</strong></p>
+        <details>
+          <summary>Context details</summary>
+          <dl>
+            <dt>Staff role</dt><dd>{portalContext.role}</dd>
+            {portalContext.workspace && <><dt>Route pattern</dt><dd>{portalContext.workspace.route}</dd></>}
+            {portalContext.project ? <><dt>Project ID</dt><dd>{portalContext.project.id}</dd></>
+              : portalContext.reference && <><dt>{portalContext.reference.kind} reference from URL</dt><dd>{portalContext.reference.id}</dd></>}
+          </dl>
+          <p>BE-MAX can open workspaces. {role === "Read Only" ? "Chat is read only." : "Chat and web search rely on configured services."} {role === "Governor" && "Governed commands use existing permission checks."}</p>
+        </details>
         {workspace && role !== "Read Only" && <label><input type="checkbox" checked={includeWorkspace} disabled={loading} onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
       </div>}
       <div className="bemax-conversations">

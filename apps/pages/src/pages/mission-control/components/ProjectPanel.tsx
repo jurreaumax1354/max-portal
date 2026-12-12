@@ -1,6 +1,6 @@
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
 import { DiscoveryResult } from "./DiscoveryResult";
-import { useCallback, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { cancelProject, createGamesProject, createMaxLayerProject, createProject, getProject, handoffProjectToFactory, listProjects, retryProjectStep, reviewProject, startProject } from "../../../api/projects";
 import { AsyncState } from "../../../components/AsyncState";
@@ -8,6 +8,7 @@ import { useApi } from "../../../hooks/useApi";
 import { orderProjectSteps } from "./project-step-order";
 import { useGovernor } from "../../../layouts/GovernorLayout";
 import { isString, useTabDraft } from "../../../hooks/useTabDraft";
+import { PublishWorkspaceProject } from "../../../routes/workspace-context";
 import { projectStatus, projectStepStatus } from "../../../components/project-status";
 
 export function ProjectPanel() {
@@ -26,6 +27,12 @@ export function ProjectPanel() {
   }
   const load = useCallback((signal:AbortSignal) => selected ? getProject(selected,signal) : Promise.resolve(null),[selected]);
   const detail = useApi(load,10000);
+  const publishProject = useContext(PublishWorkspaceProject);
+  const projectName = detail.data?.id === selected && !detail.error ? detail.data.name : undefined;
+  useEffect(() => {
+    if (projectName) publishProject({ id: selected, name: projectName });
+    return () => publishProject(null);
+  }, [publishProject, selected, projectName]);
   const [name,setName,nameFailed] = useTabDraft(scope, "project-name", "", isString);
   const [draftModule,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
   const [type,setType,typeFailed] = useTabDraft(scope, "project-type", "standard", isString);
