@@ -1,14 +1,15 @@
+import { authorityEvent } from "../../apps/worker/src/research-authority";
 import { ProvenanceRecorder } from "../../max-core/provenance/ProvenanceRecorder";
-import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
+import { applyD1Migrations, createExecutionContext, createScheduledController, env, reset, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { claimPendingResearchExecution, heartbeatResearchExecution, recoverResearchExecutions, runResearchDemonstration, sweepExpiredResearchExecutions, type ResearchExecution } from "../../apps/worker/src/research-execution";
 import type { Env } from "../../apps/worker/src/types";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
 beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
-async function call(path: string, method = "GET", body?: unknown, token = "synthetic-test-token", key = crypto.randomUUID(), overrides: Partial<Env> = {}) {
+async function call(path: string, method = "GET", body?: unknown, token = "synthetic-test-token", key: string = crypto.randomUUID(), overrides: Partial<Env> = {}) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(new Request(`https://portal.test${path}`, { method,
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(method === "POST" ? { "Idempotency-Key": key } : {}), "Content-Type": "application/json" },
@@ -46,6 +47,7 @@ describe("supervised research demonstration", () => {
   it("blocks the fencing migration while a legacy execution is running", async () => {
     const { workflowId, assignmentId } = await prepared();
     await call(`/api/assignments/${assignmentId}/accept`, "POST");
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0052_research_assignment_revocation_reconciliation"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0032_research_execution_leases"]!);
     const now = new Date().toISOString();
     await bindings.DB.prepare("INSERT INTO research_executions(id,assignment_id,workflow_id,actor,request_id,status,started_at,expires_at) VALUES(?,?,?,?,?,'running',?,?)")
@@ -459,11 +461,10 @@ describe("supervised research demonstration", () => {
     expect((await call(`/api/results/${workflowId}`)).status).toBe(404);
     const detail = await (await call(`/api/runtime/workflows/${workflowId}`)).json() as {events:{event_type:string}[]; assignments:{failureReason:string}[]};
     expect(detail.assignments[0]?.failureReason).toContain("AUTH_004");
-    if (phase === "pending retry") {
-      // Schema 0032 forbids assigned -> failed. Keep this visible until the
-      // Governor approves a terminal transition for orphaned assignments.
-      expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(assignmentId).first()).toEqual({status:"assigned"});
-    }
+    expect(detail.assignments[0]).toMatchObject({status:"failed"});
+    expect(detail.events.filter(e => e.event_type === "assignment_reconciled")).toHaveLength(phase === "pending retry" ? 1 : 0);
+    await expect(bindings.DB.prepare("UPDATE icv_assignments SET status='assigned' WHERE id=?").bind(assignmentId).run())
+      .rejects.toThrow(/invalid ICV assignment transition/);
     expect((await call(`/api/runtime/workflows/${workflowId}`,"GET",undefined,"synthetic-second-governor-token")).status).toBe(404);
     expect(detail.events.map(e=>e.event_type)).toContain("execution_failed");
     expect(await bindings.DB.prepare("SELECT json_extract(details,'$.sessionId') AS issuer FROM research_runtime_events WHERE workflow_id=? AND event_type='execution_authorized'").bind(workflowId).first()).toEqual({issuer:sessionId});
@@ -485,4 +486,170 @@ describe("supervised research demonstration", () => {
     }).valid).toBe(true);
   });
 
+});
+
+describe("MAX-002B revoked research retries", () => {
+  const db = bindings.DB;
+  const rollback = () => db.exec(bindings.TEST_ROLLBACKS["0052_research_assignment_revocation_reconciliation"]!);
+  const upgrade = () => applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+  beforeEach(async () => { await reset(); await upgrade(); });
+  const missing = ["grant", "session", "matching actor", "grant actor", "matching target", "revocation", "revocation record",
+    "released lease", "assignment_requeued", "retry_scheduled", "matching attempt", "cleared retry", "timely revocation"] as const;
+
+  // Use the real 0026/0032 release triggers. Only suppress individual facts in
+  // negative fixtures. No sleeps: due time is in the past, revocation uses D1 time.
+  async function released(omit?: typeof missing[number], scope: "single" | "all" | "reuse" = "single") {
+    const { workflowId, assignmentId } = await prepared();
+    expect((await call(`/api/assignments/${assignmentId}/accept`, "POST")).status).toBe(200);
+    const old: ResearchExecution = { id: "original", assignment_id: assignmentId, workflow_id: workflowId,
+      actor: "governor", request_id: "original-request", status: "running", started_at: "2020-01-01T00:00:00.000Z",
+      retry_count: 0, lease_owner: "original-lease" };
+    await db.prepare(`INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES
+      ('issuer',?,'Governor',1,4102444800000),('other','governor','Governor',1,4102444800000)`)
+      .bind(omit === "matching actor" ? "someone-else" : old.actor).run();
+    await insertRunningExecution(old);
+    if (omit !== "grant") await authorityEvent(db, old.id, omit === "session" ? "absent" : "issuer", "a".repeat(64)).run();
+    if (omit === "grant actor") {
+      await db.prepare("UPDATE research_runtime_events SET actor='other-actor' WHERE id='original'").run();
+    }
+    if (omit === "assignment_requeued" || omit === "retry_scheduled") {
+      await db.prepare(`CREATE TRIGGER omit_fact BEFORE INSERT ON research_runtime_events
+        WHEN NEW.event_type='${omit}' BEGIN SELECT RAISE(IGNORE); END`).run();
+    }
+    await db.prepare(`UPDATE research_executions SET retry_count=1,lease_owner=NULL,lease_acquired_at=NULL,
+      lease_expires_at=NULL,expires_at='2000-01-01',next_retry_at='2000-01-01' WHERE id='original'`).run();
+    if (omit === "revocation record") {
+      await db.prepare("UPDATE staff_sessions SET revoked_at=round(unixepoch('now','subsec')*1000),revoked_reason='user_revoked' WHERE id='issuer'").run();
+    } else if (scope === "reuse") {
+      await db.prepare("INSERT INTO staff_refresh_tokens VALUES('used','other',1,4102444800000,2)").run();
+      await db.prepare("INSERT INTO staff_refresh_replays VALUES('used','governor',round(unixepoch('now','subsec')*1000),'reuse')").run();
+    } else if (omit !== "revocation") {
+      const target = omit === "matching target" || scope === "all" ? "other" : "issuer";
+      await db.prepare(`INSERT INTO staff_revocations SELECT 'revocation',id,id,user_id,?,'request','correlation',
+        round(unixepoch('now','subsec')*1000)+? FROM staff_sessions WHERE id=?`)
+        .bind(scope === "all" ? 1 : 0, omit === "timely revocation" ? 86400000 : 0, target).run();
+    }
+    return old;
+  }
+
+  const state = () => db.prepare(`SELECT a.status AS assignment,e.status AS execution,w.status AS workflow,
+    (SELECT count(*) FROM research_assignment_slots WHERE assignment_id=a.id) AS slots,
+    (SELECT count(*) FROM research_runtime_events WHERE assignment_id=a.id AND event_type='assignment_reconciled') AS events
+    FROM research_executions e JOIN icv_assignments a ON e.assignment_id=a.id JOIN workflows w ON e.workflow_id=w.workflow_id
+    WHERE e.id='original'`).first();
+  const orphan = { assignment: "assigned", execution: "failed", workflow: "failed", slots: 1, events: 0 };
+  const reconciled = { ...orphan, assignment: "failed", slots: 0, events: 1 };
+  const directFailure = () => db.prepare(`UPDATE icv_assignments SET status='failed',
+    completed_at=(SELECT finished_at FROM research_executions WHERE id='original') WHERE status='assigned'`).run();
+
+  it.each(missing)("rejects live and backfill transitions without %s", async (omit) => {
+    await released(omit);
+    await db.prepare(`UPDATE research_executions SET status='failed',last_error='AUTH_004',
+      failure_reason='AUTH_004: execution authority unavailable',finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+      lease_expires_at=?,retry_count=?,next_retry_at=? WHERE id='original'`)
+      .bind(omit === "released lease" ? "2099-01-01" : null, omit === "matching attempt" ? 2 : 1,
+        omit === "cleared retry" ? "2099-01-01" : null).run();
+    expect(await state()).toEqual(orphan);
+    await expect(directFailure()).rejects.toThrow(/invalid ICV assignment transition/);
+    await rollback();
+    await upgrade();
+    expect(await state()).toEqual(orphan);
+  });
+
+  const interrupt = () => db.prepare(`CREATE TRIGGER interrupt_audit BEFORE INSERT ON research_runtime_events
+    WHEN NEW.event_type='assignment_reconciled' BEGIN SELECT RAISE(ABORT,'audit interrupted'); END`).run();
+  const resume = () => db.prepare("DROP TRIGGER interrupt_audit").run();
+  const recover = () => recoverResearchExecutions(db, undefined, true);
+
+  it("rolls back the whole failure on audit interruption and releases capacity once across racing and duplicate deliveries", async () => {
+    const old = await released();
+    await db.prepare("CREATE TABLE slot_deletions(id TEXT)").run();
+    await db.prepare("CREATE TRIGGER count_release AFTER DELETE ON research_assignment_slots BEGIN INSERT INTO slot_deletions VALUES(OLD.assignment_id); END").run();
+    await interrupt();
+    await expect(recover()).rejects.toThrow(/audit interrupted/);
+    expect(await state()).toEqual({ ...orphan, execution: "running", workflow: "running" });
+    expect(await db.prepare("SELECT id FROM research_runtime_events WHERE event_type='execution_failed'").first()).toBeNull();
+    await resume();
+    await Promise.all([recover(), recover()]);
+    await recover();
+    await db.prepare(`INSERT INTO research_runtime_events SELECT 'redelivery',workflow_id,assignment_id,icv_id,
+      correlation_id,actor,event_type,created_at,details FROM research_runtime_events WHERE event_type='execution_failed'`).run();
+    expect(await state()).toEqual(reconciled);
+    expect((await db.prepare("SELECT id FROM slot_deletions").all()).results).toEqual([{ id: old.assignment_id }]);
+    expect(await heartbeatResearchExecution(db, old, true)).toBe(false);
+    expect(await claimPendingResearchExecution(db, old.id, true)).toBeNull();
+    await runResearchDemonstration(db, old);
+    await expect(db.prepare(`INSERT INTO workflow_results(result_id,workflow_id,assignment_id,execution_id,icv_id,summary,
+      payload,created_at,request_id,actor,request_hash,origin,lease_owner)
+      VALUES('late',?,?,?,'research-icv','late','{}',?,'late','governor','hash','demonstration',?)`)
+      .bind(old.workflow_id, old.assignment_id, old.id, old.started_at, old.lease_owner).run()).rejects.toThrow(/lease/);
+    expect(await db.prepare("SELECT result_id FROM workflow_results").first()).toBeNull();
+    expect(await state()).toEqual(reconciled);
+  });
+
+  it.each(["all", "reuse"] as const)("recognizes account-wide revocation via %s", async (scope) => {
+    await released(undefined, scope);
+    await recover();
+    expect(await state()).toEqual(reconciled);
+  });
+
+  it("upgrades an orphan atomically, restores 0032 on rollback, and preserves evidence across reapplication", async () => {
+    await rollback();
+    const guard = async () => (await db.prepare("SELECT sql FROM sqlite_master WHERE name='icv_assignment_transition_guard'").first<string>("sql"))!.replace(/\s+/g, " ");
+    const originalGuard = await guard();
+    const old = await released();
+    await recover();
+    expect(await state()).toEqual(orphan);
+    await expect(directFailure()).rejects.toThrow(/invalid ICV assignment transition/);
+    const history = async () => (await db.batch([
+      db.prepare("SELECT id,workflow_id,icv_id,assigned_by,assigned_at,request_id,request_hash,reason FROM icv_assignments"),
+      db.prepare("SELECT * FROM research_executions"), db.prepare("SELECT * FROM staff_sessions ORDER BY id"),
+      db.prepare("SELECT * FROM staff_revocations"), db.prepare("SELECT * FROM workflow_history ORDER BY rowid"),
+      db.prepare("SELECT * FROM research_runtime_events WHERE event_type!='assignment_reconciled' ORDER BY rowid"),
+    ])).map(r => r.results);
+    const before = await history();
+    await interrupt();
+    await expect(upgrade()).rejects.toThrow(/audit interrupted/);
+    expect(await state()).toEqual(orphan);
+    expect(await guard()).toEqual(originalGuard);
+    await resume();
+    await upgrade();
+    expect(await state()).toEqual(reconciled);
+    const event = () => db.prepare("SELECT * FROM research_runtime_events WHERE event_type='assignment_reconciled'").first<{details: string}>();
+    const saved = await event();
+    expect(JSON.parse(saved!.details)).toMatchObject({ executionId: old.id, from: "assigned", to: "failed", reason: "issuing_session_revoked" });
+    expect(await db.prepare("SELECT completed_at=failed_at AS consistent FROM runtime_assignments").first()).toEqual({ consistent: 1 });
+    await rollback();
+    expect(await guard()).toEqual(originalGuard);
+    expect(await state()).toEqual(reconciled);
+    expect(await event()).toEqual(saved);
+    expect(await claimPendingResearchExecution(db, old.id, true)).toBeNull();
+    await upgrade();
+    expect(await state()).toEqual(reconciled);
+    expect(await event()).toEqual(saved);
+    expect(await history()).toEqual(before);
+    await expect(db.prepare("UPDATE icv_assignments SET status='assigned'").run()).rejects.toThrow(/invalid ICV assignment transition/);
+  });
+
+  it("repairs a reopened legacy row after downgrade without duplicating the existing event", async () => {
+    await released();
+    await recover();
+    expect(await state()).toEqual(reconciled);
+    await rollback();
+    // Only the legacy 0032 guard permits this simulated partial state.
+    await db.prepare("UPDATE icv_assignments SET status='assigned',completed_at=NULL WHERE status='failed'").run();
+    await upgrade();
+    expect(await state()).toEqual(reconciled);
+  });
+
+  it("retains the ordinary failure retry edge", async () => {
+    const { assignmentId, workflowId } = await prepared();
+    await call(`/api/assignments/${assignmentId}/accept`, "POST");
+    await insertRunningExecution({ id: "ordinary", assignment_id: assignmentId, workflow_id: workflowId, actor: "governor",
+      request_id: "request", status: "running", started_at: new Date().toISOString(), retry_count: 0, lease_owner: "lease" });
+    await db.prepare(`UPDATE research_executions SET status='failed',failure_reason='SOURCE_ERROR',
+      finished_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id='ordinary'`).run();
+    expect(await db.prepare("UPDATE icv_assignments SET status='assigned' WHERE status='failed' RETURNING id").first())
+      .toEqual({ id: assignmentId });
+  });
 });

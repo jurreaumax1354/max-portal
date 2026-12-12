@@ -102,6 +102,7 @@ describe("guarded D1 rollbacks", () => {
     expect(await exists("bemax_conversation_projects")).toBe(true);
   });
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0052_research_assignment_revocation_reconciliation"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0050_max_layer_sequential_workflows"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0048_max_layer_discovery"]!);
