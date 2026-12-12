@@ -1,6 +1,29 @@
 <!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4aadb956f253c46472ff487585984001342739be6944b88033c00c855e383c51 -->
+
 # MAX evidence and provenance traceability
+
+## INTEGRATION-002 · MAX-LAYER recovery record
+
+**Original outcome unknown; safe resumption not established.** Before starting local services, a read-only SQLite inspection of the local Wrangler D1 snapshot found three queued max-sport projects and one cancelled max-games project. Of 16 steps, 12 were pending without failure and four cancelled with `PROJECT_CANCELLED`. Ten events covered creation, cancellation and step failure. There were no MAX-LAYER rows, orchestration results, executor operations or retries. No original logs or project identifier were supplied in workspace inputs. These local counts cannot establish what happened in another environment. No retry was attempted.
+
+1. A hypothesis enters the [MAX-LAYER plan](../../../icvs/max-layer.ts). Governor confirmation sends `POST /api/projects` with template, name, idea, format, conversationId and an idempotency key. The project ID records acceptance. `POST /api/projects/{id}/start` starts processing; acceptance is not discovery.
+2. [Orchestration](../../../apps/worker/src/project-orchestration.ts) leases eligible work. Analysis calls `PROJECT_ICV_EXECUTOR` at `POST /execute` with the step ID as idempotency key, project/step/workflow/assignment/ICV IDs, capability, task and reviewed inputs. The [gateway](../../../apps/worker/src/project-icv-gateway.ts) checks the assignment and request hash, records the operation and validates the response. The orchestrator checks returned identities, summary, payload and discovery shape before a separately fenced `orchestration_results` insert. A persisted assessment can still await review. Approval of the discovery sends the question to the configured research path; unavailable research blocks handoff.
+3. A running project with a pending `EXECUTOR_UNAVAILABLE` step displays **Waiting for recovery**. Transport errors and unsuccessful responses can share this code. A 202 instead means `EXECUTOR_PENDING`. Eligible transient failures can become due after 5/15 seconds or longer with backoff, up to three attempts; this does not show a scheduler is running. A missing result link cannot rule out a saved executor response.
+4. Obtain the owner's redacted project/step identifiers, event times, correlation, attempts, lease, result ID and matching operation status/hash. Compare the actor-scoped detail with executor logs. A matching completed [operation](../../../apps/worker/d1/migrations/0035_project_icv_executor.sql) can replay a stored response; running work should be reconciled first, and an uncertain outcome is fenced (409). Do not recreate the idea or resubmit with a new identity. The [manual retry guard](../../../apps/worker/d1/migrations/0034_project_orchestration.sql) requires a failed project and step, matching actor, active target and no orchestration result. It does not certify executor safety. Governor retry requires a reason, idempotency key and applicable session gates.
+
+## MAX-SIM read versus execution
+
+[ScenarioLab](../../../apps/pages/src/components/max-sim/scenario-lab.ts) submits assumptions to local MAX-CORE. No production insert into [the recorded-run tables](../../../apps/worker/d1/migrations/0009_max_sim.sql) was found. The only located inserts were [test fixtures](../../../apps/worker/test/max-sim-route.test.ts). The producer, execution authorization and runtime receipt for a hosted run remain unknown.
+
+The [owner read](../../../apps/worker/src/max-sim.ts) selects `COMPLETED` by game, newest creation time then ID, and builds a tree from up to 500 nodes. An older completed result can precede later failed or pending attempts. No separate interrupted status exists. Null run and null root mean no completed record returned; a present run and null root preserve a completion record without tree evidence. Invalid trees fail the direct read (500) and tool (503); investigate storage before reloading. No simulation is retried. The returned timestamp dates the record, not the lookup or a fresh prediction.
+
+## Existing lifecycle references
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | Lifecycle | Source and consumer | Evidence to show / limits |
 | --- | --- | --- |
