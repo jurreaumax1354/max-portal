@@ -43,10 +43,11 @@ export function BemaxOperations() {
   const reasoning = providerHealth.data?.providers.filter(provider => provider.capabilities.some(item => item === "reasoning" || item === "chat"));
   return <aside className="bemax-operations" aria-label="Evidence, ICVs and runtime">
     <section className="bemax-operation-panel">
-      <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh</button></div>
-      {providerHealth.loading && <p role="status">Checking provider…</p>}
+      <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh status</button></div>
+      <p>Configuration and recorded observations. Refreshing this list does not contact the provider.</p>
+      {providerHealth.loading && <p role="status">Loading provider status…</p>}
       {providerHealth.error && <p role="alert">Provider status unavailable. {providerHealth.error}</p>}
-      {reasoning && (reasoning.length ? <ul>{reasoning.map(provider => <li key={provider.id}>
+      {!providerHealth.error && reasoning && (reasoning.length ? <ul>{reasoning.map(provider => <li key={provider.id}>
         <div><strong>{provider.name}</strong><p>{provider.reason}</p></div>
         <span className={statusTone(provider.status)}>{provider.status}</span>
       </li>)}</ul> : <p>No reasoning provider is configured. Workspace links and supported commands are still available.</p>)}
@@ -70,7 +71,7 @@ export function BemaxOperations() {
           <Link to="/portal/mission-control">Open Mission Control</Link>
           {registry.loading && <p role="status">Loading registered ICVs…</p>}
           {registry.error && <p role="alert">{registry.error}</p>}
-          {registry.data && (registry.data.length ? <><p>Registry status</p><ul>{registry.data.map(icv => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul></> : <p>No registered ICVs reported.</p>)}
+          {registry.data && (registry.data.length ? <><p>Registration status only. These records do not report live execution.</p><ul>{registry.data.map(icv => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul></> : <p>No registered ICVs reported.</p>)}
         </>}
       </>}
       {icvs.data && (icvs.data.length ? <ul>{icvs.data.map((icv) => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul> : <p>No ICVs reported.</p>)}
@@ -79,7 +80,7 @@ export function BemaxOperations() {
       <div className="bemax-operation-title"><h2>Modules</h2><Link to="/beemax/modules">Open catalog</Link></div>
       {modules.loading && <p role="status">Loading modules…</p>}
       {modules.error && <div role="alert"><p>{modules.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {modules.error}</p><button type="button" onClick={modules.reload}>Retry</button></div>}
-      {modules.data && <><p>Declared catalog; status is not runtime discovery.</p><ul>{modules.data.slice(0, 5).map((module) => <li key={module.id}><strong>{module.name}</strong><span>{module.availability === "READ_ONLY" ? "Recorded data" : "Planned"}</span></li>)}</ul></>}
+      {modules.data && <><p>Declared catalog; status is not runtime discovery.</p><ul>{modules.data.slice(0, 5).map((module) => <li key={module.id}><strong>{module.name}</strong><span>{module.availability === "READ_ONLY" ? "Declared read-only" : "Planned"}</span></li>)}</ul></>}
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Provenance</h2></div>

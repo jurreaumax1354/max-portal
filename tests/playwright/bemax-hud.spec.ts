@@ -41,3 +41,25 @@ test("keeps questions in the HUD and handles MAX-MEDIA commands directly", async
   await expect(page.getByLabel("Domain")).toHaveValue("max-media");
   expect(prompts).toEqual([question]);
 });
+
+test("distinguishes provider read failure and administrative ICV status from live health", async ({ page, baseURL }) => {
+  let providerReadFailed = false;
+  await page.route("**/api/providers/health", (route) => providerReadFailed
+    ? route.fulfill({ status: 503, json: { error: "Synthetic status read failure" } })
+    : route.fulfill({ json: { providers: [{ id: "fixture", name: "Fixture provider",
+      status: "CONNECTED", reason: "Last operation succeeded.", capabilities: ["reasoning"] }] } }));
+  await page.route("**/api/icvs", (route) => route.fulfill({ status: 503, json: { error: "No live adapter" } }));
+  await page.route("**/api/registry/icvs?limit=10", (route) => route.fulfill({
+    json: { items: [{ id: "fixture-icv", name: "Fixture ICV", status: "active" }] },
+  }));
+  await page.goto(new URL("/beemax", baseURL).href);
+  const operations = page.getByRole("complementary", { name: "Evidence, ICVs and runtime" });
+  await expect(operations.getByText("Fixture provider")).toBeVisible();
+  await expect(operations.getByText("Live ICV runtime status is unavailable.")).toBeVisible();
+  await expect(operations.getByText("Registration status only.", { exact: false })).toBeVisible();
+  await expect(operations.getByText("Fixture ICV")).toBeVisible();
+  providerReadFailed = true;
+  await operations.getByRole("button", { name: "Refresh status" }).click();
+  await expect(operations.getByText("Provider status unavailable.", { exact: false })).toBeVisible();
+  await expect(operations.getByText("Fixture provider")).toHaveCount(0);
+});
