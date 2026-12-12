@@ -36,7 +36,7 @@ export default function MaxSim({ embedded = false }: { embedded?: boolean }) {
         <div>
           <div className="eyebrow">MAX SIM · SCENARIO LAB</div>
           {embedded ? <h2>Scenario branches<span className="title-dot">.</span></h2> : <h1>Scenario branches<span className="title-dot">.</span></h1>}
-          <p>Explore a what-if comparison or view a recorded scenario tree for a game.</p>
+          <p>Compare assumptions with MAX-CORE or view a recorded scenario tree for a game.</p>
         </div>
       </div>
       <ScenarioLab />

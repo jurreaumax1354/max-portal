@@ -1,109 +1,48 @@
+import { useEffect, useRef } from "react";
 import { useGovernor } from "../layouts/GovernorLayout";
-import { NavLink, Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { canShowWorkspace, resolveWorkspace, workspaceGroups } from "../routes/workspaces";
 import { Icon } from "./Icon";
-const links = [
-  ["/beemax", "spark", "BEEMAX"],
-  ["/portal/governor", "governance", "Governor console"],
-  ["/portal/mission-control", "dashboard", "Mission Control"],
-  ["/portal/ecosystem", "globe", "MAX Universe"],
-  ["/portal/domains/max-sports", "globe", "MAX-SPORTS"],
-  ["/portal/domains/max-games", "globe", "MAX-GAMES"],
-  ["/portal/max-sim", "spark", "MAX-SIM"],
-  ["/portal/institute", "governance", "Institute & USS"],
-  ["/portal/intelligence", "spark", "Intelligence"],
-  ["/hud", "spark", "Spatial HUD"],
-  ["/portal/twin", "portfolio", "Digital twin"],
-  ["/portal/marketplace", "products", "Marketplace"],
-  ["/portal/dashboard", "dashboard", "Dashboard"],
-  ["/portfolio", "portfolio", "Portfolio"],
-  ["/products", "products", "Products"],
-  ["/pipeline", "pipeline", "Pipeline"],
-  ["/approvals", "approvals", "Approvals"],
-  ["/analytics", "analytics", "Analytics"],
-  ["/revenue", "analytics", "Revenue"],
-  ["/publishing", "globe", "Publishing"],
-  ["/recommendations", "spark", "Recommendations"],
-  ["/forecasting", "forecasting", "Forecasting"],
-  ["/departments", "departments", "Departments"],
-  ["/governance", "governance", "Governance"],
-];
+
 export function Sidebar() {
   const { role, setToken } = useGovernor();
+  const { pathname, search } = useLocation();
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 761px)");
+    const sync = () => { if (disclosure.current) disclosure.current.open = desktop.matches; };
+    sync();
+    desktop.addEventListener("change", sync);
+    return () => desktop.removeEventListener("change", sync);
+  }, []);
+  const active = resolveWorkspace(pathname, search, role);
+
   return (
-    <aside className="sidebar">
+    <aside className="sidebar portal-nav">
       <Link className="brand" to="/" aria-label="Portal OS1 home">
-        <span className="portal-mark">
-          <i />
-          <i />
-          <i />
-        </span>
-        <span>
-          PORTAL<span className="brand-os">OS1</span>
-        </span>
+        <span className="portal-mark" aria-hidden="true"><i /><i /><i /></span>
+        <span>PORTAL<span className="brand-os">OS1</span></span>
       </Link>
-      <div className="workspace-switch">
-        <span className="max-monogram">M</span>
-        <div>
-          <strong>MAX Ecosystem</strong>
-          <small>Command centre</small>
-        </div>
-        <Icon name="down" size={14} />
-      </div>
-      <div className="workspace-label">WORKSPACE</div>
-      <nav aria-label="Main navigation">
-        {links
-          .filter(
-            ([to]) =>
-              !["/governance", "/portal/governor", "/portal/mission-control"].includes(to) ||
-              role === "Governor",
-          )
-          .map(([to, icon, label]) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-            >
-              <Icon name={icon} />
-              {label}
-              {label === "Dashboard" && <span className="nav-active-dot" />}
-            </NavLink>
+      <details ref={disclosure} className="portal-nav__disclosure">
+        <summary>Workspace navigation</summary>
+        <nav aria-label="Main navigation">
+          {workspaceGroups.map(({ label, tone, items }) => (
+            <section key={label} className="portal-nav__group" aria-label={label} data-tone={tone}>
+              <h2>{label}</h2>
+              {items.filter((item) => canShowWorkspace(item, role)).map(({ id, to, icon, label }) => (
+                <Link key={id} to={to} className={active?.id === id ? "active" : undefined} aria-current={active?.id === id ? "page" : undefined} onClick={(event) => {
+                  if (!window.matchMedia("(max-width: 760px)").matches || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  if (disclosure.current) disclosure.current.open = false;
+                  requestAnimationFrame(() => document.getElementById("main-content")?.focus({ preventScroll: true }));
+                }}>
+                  <Icon name={icon} size={16} />{label}
+                </Link>
+              ))}
+            </section>
           ))}
-      </nav>
-      <div className="workspace-label operations-label">OPERATIONS</div>
-      <nav aria-label="Operations">
-        <NavLink to="/portal/workers">
-          <Icon name="health" />
-          Execution workers
-        </NavLink>
-        <NavLink to="/orchestration">
-          <Icon name="spark" />
-          Product factory<span className="beta">BETA</span>
-        </NavLink>
-        <NavLink to="/runtime">
-          <Icon name="health" />
-          Runtime
-        </NavLink>
-        <NavLink to="/settings">
-          <Icon name="settings" />
-          Settings
-        </NavLink>
-      </nav>
-      <div className="sidebar-bottom">
-        <button onClick={() => setToken("")}>Sign out</button>
-        <div className="edge-note">
-          <span className="status-dot" />
-          <span>Cloudflare edge workspace</span>
-          <span className="edge-version">v2</span>
-        </div>
-        <Link className="profile" to="/settings">
-          <span className="profile-avatar">MJ</span>
-          <span>
-            <strong>{role}</strong>
-            <small>Authorised workspace access</small>
-          </span>
-          <Icon name="settings" size={16} />
-        </Link>
-      </div>
+        </nav>
+        <div className="portal-nav__account"><span>Staff role: {role}</span><button type="button" onClick={() => setToken("")}>Sign out</button></div>
+      </details>
     </aside>
   );
 }

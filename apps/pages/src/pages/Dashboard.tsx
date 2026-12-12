@@ -11,10 +11,12 @@ import {
 } from "../api/operations";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
+import { useGovernor } from "../layouts/GovernorLayout";
 import { Icon } from "../components/Icon";
 import { money, STAGES } from "../types";
 const divisionIcons = ["products", "analytics", "spark", "portfolio"];
 export default function Dashboard() {
+  const { role } = useGovernor();
   const deployments = useApi(getDeployments, 15000);
   const products = useApi(getProducts, 15000),
     approvals = useApi(getApprovals, 15000),
@@ -77,9 +79,9 @@ export default function Dashboard() {
             YOUR ECOSYSTEM, IN FOCUS
           </div>
           <h1>
-            Mission control<span className="title-dot">.</span>
+            Dashboard<span className="title-dot">.</span>
           </h1>
-          <p>The big picture. Every division. One command centre.</p>
+          <p>Portfolio, divisions and recent operating signals.</p>
         </div>
         <div className="heading-actions">
           <button onClick={exportSnapshot} disabled={!products.data}>
@@ -92,61 +94,13 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
-      <section className="platform-overview" aria-labelledby="platform-title">
-        <div className="platform-heading">
-          <span className="platform-symbol">
-            <Icon name="globe" size={22} />
-          </span>
-          <div>
-            <div className="eyebrow">PLATFORM OVERVIEW</div>
-            <h2 id="platform-title">Portal-OS1 Command Centre</h2>
-          </div>
-        </div>
-        <dl className="platform-scope">
-          {[
-            ["8", "Layers"],
-            ["20+", "Core Screens"],
-            ["50+", "Operational Views"],
-            ["5", "XR Environments"],
-          ].map(([value, label]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <ul className="platform-capabilities" aria-label="Platform areas">
-          {[
-            ["code", "Build Worker"],
-            ["check", "QA Worker"],
-            ["globe", "Publishing Worker"],
-            ["health", "Compensation Worker"],
-            ["dashboard", "Ecosystem Command Centre"],
-            ["departments", "Division Command Centres"],
-            ["analytics", "Portfolio Intelligence"],
-            ["products", "XR Data Layer"],
-            ["spark", "XR Experiences"],
-          ].map(([icon, label]) => (
-            <li key={label}>
-              <Icon name={icon} size={15} />
-              {label}
-            </li>
-          ))}
-        </ul>
-      </section>
       <div className="dashboard-toolbar">
         <div className="overview-tabs">
           <span className="selected">Overview</span>
-          <Link to="/governance">
-            Governor console
-            <Icon name="external" size={12} />
-          </Link>
+          {role === "Governor" && <Link to="/portal/mission-control">Mission Control <Icon name="external" size={12} /></Link>}
         </div>
         <div className="dashboard-filters">
-          <span className="live-label">
-            <span className="status-dot" />
-            Live overview
-          </span>
+          <span className="live-label">Recorded overview</span>
           <label className="division-select">
             <Icon name="globe" size={14} />
             <select
@@ -349,10 +303,7 @@ export default function Dashboard() {
                 </span>
                 <span>products moving forward</span>
               </div>
-              <span className="subtle-badge">
-                <span className="status-dot" />
-                {building} in build
-              </span>
+              <span className="subtle-badge">{building} in build</span>
             </div>
             <div className="lifecycle-bars">
               {STAGES.slice(0, 10).map((s, i) => {
@@ -456,9 +407,7 @@ export default function Dashboard() {
                   className={`system-status ${health.data.status === "Attention" ? "attention" : ""}`}
                 >
                   <span className="status-dot" />
-                  {health.data.status === "Operational"
-                    ? "Core systems operational"
-                    : "System needs attention"}
+                  Recorded runtime: {health.data.status}
                 </div>
                 <div className="health-services">
                   {health.data.services.map((s) => (
@@ -582,15 +531,6 @@ export default function Dashboard() {
             </div>
           </section>
         </div>
-      </div>
-      <div className="dashboard-bottom">
-        <span>
-          <span className="status-dot" />
-          One ecosystem. Always moving forward.
-        </span>
-        <span>
-          PORTAL–OS1 <b> / </b> MAX ECOSYSTEM
-        </span>
       </div>
     </>
   );
