@@ -10,7 +10,22 @@ const maxProjects: Record<string, string> = {
   architect: "MAX-CORE",
 };
 
-export type SelectedProject = { id: string; name: string };
+export const projectLifetimeMs = 30_000;
+
+export type SelectedProject =
+  | { id: string; name: string; module?: string; observedAt?: number }
+  | { id: string; state: "unavailable" | "stale" };
+
+export type PortableContext = {
+  version: "1.0.0";
+  source: "portal-os1:router" | "portal-os1:project-panel";
+  freshness: "current" | "missing" | "unknown" | "stale" | "unavailable";
+  sharing: "private" | "workspace-label";
+  workspaceId?: `portal-os1:${string}`;
+  projectId?: `max:${string}`;
+  label?: string;
+  object?: { kind: "Project"; id: string; observedAt: number };
+};
 
 // The page publishes only the authorized record it already loaded for display.
 export const PublishWorkspaceProject = createContext<(project: SelectedProject | null) => void>(() => {});
@@ -19,6 +34,7 @@ export function resolveWorkspaceContext(
   location: { pathname: string; search: string; hash: string },
   role: StaffRole,
   selectedProject: SelectedProject | null = null,
+  now = Date.now(),
 ) {
   const { pathname, search, hash } = location;
   const workspace = resolveWorkspace(pathname, search, role, hash);
@@ -28,9 +44,19 @@ export function resolveWorkspaceContext(
   const reference = params?.workflowId ? { kind: "Workflow", id: params.workflowId }
     : params?.id ? { kind: workspace?.id === "ecosystem" ? "Division" : "Product", id: params.id }
     : projectId && /^[A-Za-z0-9_-]{1,120}$/.test(projectId) ? { kind: "Project", id: projectId } : null;
-  const project = mission && selectedProject && (!reference || reference.id === selectedProject.id)
+  const selection = mission && selectedProject && (!projectId || projectId === selectedProject.id)
     ? selectedProject : null;
+  let projectState: "stale" | "unavailable" | undefined;
+  if (selection && "state" in selection) projectState = selection.state;
+  else if (selection && workspace?.id === "media" && selection.module !== "max-media") projectState = "unavailable";
+  else if (selection?.observedAt !== undefined) {
+    const age = now - selection.observedAt;
+    if (!Number.isFinite(age) || age < 0 || selection.observedAt <= 0) projectState = "unavailable";
+    else if (age >= projectLifetimeMs) projectState = "stale";
+  }
+  const project = selection && "name" in selection && !projectState ? selection : null;
   return {
+    projectState,
     workspace,
     role,
     project,
@@ -40,3 +66,30 @@ export function resolveWorkspaceContext(
 }
 
 export type WorkspaceContext = ReturnType<typeof resolveWorkspaceContext>;
+
+// Only publish an object from ProjectPanel. A route parameter is a navigation hint.
+export function portableContext(context: WorkspaceContext | undefined, includeLabel = false): PortableContext {
+  const base = { version: "1.0.0", source: "portal-os1:router", sharing: "private" } as const;
+  if (!context) return { ...base, freshness: "missing" };
+  const { workspace, project, projectState, domain } = context;
+  if (!workspace) return { ...base, freshness: "unknown" };
+  const observed = project?.observedAt;
+  const object = project && observed !== undefined
+    ? { kind: "Project" as const, id: project.id, observedAt: observed } : undefined;
+  const freshness = projectState ?? (project && !object ? "unknown" : "current");
+  return {
+    ...base,
+    source: project || projectState ? "portal-os1:project-panel" : base.source,
+    workspaceId: `portal-os1:${workspace.id}`,
+    projectId: project?.module === "max-media" ? "max:media" : domain ? `max:${domain.slice(4).toLowerCase()}` : "max:portal-os1",
+    label: workspace.label,
+    freshness,
+    sharing: includeLabel && context.role !== "Read Only" && freshness === "current" ? "workspace-label" : "private",
+    ...(object ? { object } : {}),
+  };
+}
+
+export function workspaceMessage(prompt: string, context: PortableContext) {
+  return context.sharing === "workspace-label" && context.freshness === "current" && context.label
+    ? `Workspace: ${context.label}\n\n${prompt}` : prompt;
+}

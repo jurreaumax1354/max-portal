@@ -27,7 +27,7 @@ import "../max-sim/max-sim.css";
 import { isBoolean, isString, useTabDraft } from "../../hooks/useTabDraft";
 
 import { Icon } from "../Icon";
-import type { WorkspaceContext } from "../../routes/workspace-context";
+import { portableContext, workspaceMessage, type WorkspaceContext } from "../../routes/workspace-context";
 
 interface ChatMessage { role: "user" | "assistant"; content: string; webSources?: WebSource[]; }
 function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
@@ -43,7 +43,6 @@ function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
 }
 
 export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }) {
-  const workspace = portalContext?.workspace?.label;
   const navigate = useNavigate();
   const { role, actorId } = useGovernor();
   const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
@@ -60,6 +59,8 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   const [confidence, setConfidence] = useState<number>();
   const [loading, setLoading] = useState(false);
   const [includeWorkspace, setIncludeWorkspace] = useState(false);
+  const context = portableContext(portalContext, includeWorkspace);
+  const workspace = context.label;
   const [webSearch, setWebSearch] = useState(false);
   const [webSources, setWebSources] = useState<WebSource[]>();
   const [error, setError] = useState("");
@@ -228,7 +229,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     if (role === "Read Only") { setError("Write access required for BEEMAX chat. You can still open workspaces."); setActionError(true); return; }
     if (!conversationId) { setError("BEEMAX is still creating your secure conversation. Please try again in a moment."); return; }
 
-    const message = includeWorkspace && workspace ? `Workspace: ${workspace}\n\n${prompt}` : prompt;
+    const message = workspaceMessage(prompt, context);
     if (message.length > 20_000) {
       setError("Shorten your question or turn off workspace context to send it.");
       setActionError(true);
@@ -252,7 +253,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [conversationId, includeWorkspace, navigate, role, webSearch, workspace, refreshConversations]);
+  }, [conversationId, context, navigate, role, webSearch, refreshConversations]);
 
   const confirmSports = useCallback(async () => {
     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
@@ -325,6 +326,8 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
         <details>
           <summary>Context details</summary>
           <dl>
+            <dt>Context</dt><dd>{context.freshness} · {context.source === "portal-os1:project-panel" ? "Project panel" : "Portal navigation"}</dd>
+            <dt>Chat context</dt><dd>{context.sharing === "workspace-label" ? "Workspace name only" : "Not shared"}</dd>
             <dt>Staff role</dt><dd>{portalContext.role}</dd>
             {portalContext.workspace && <><dt>Route pattern</dt><dd>{portalContext.workspace.route}</dd></>}
             {portalContext.project ? <><dt>Project ID</dt><dd>{portalContext.project.id}</dd></>
@@ -332,7 +335,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
           </dl>
           <p>BE-MAX can open workspaces. {role === "Read Only" ? "Chat is read only." : "Chat and web search rely on configured services."} {role === "Governor" && "Governed commands use existing permission checks."}</p>
         </details>
-        {workspace && role !== "Read Only" && <label><input type="checkbox" checked={includeWorkspace} disabled={loading} onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
+        {workspace && role !== "Read Only" && <label><input type="checkbox" checked={context.sharing === "workspace-label"} disabled={loading || context.freshness !== "current"} onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
       </div>}
       <div className="bemax-conversations">
         {role !== "Read Only" && <button type="button" onClick={() => void switchConversation()} disabled={loading || conversationBusy}>New conversation</button>}

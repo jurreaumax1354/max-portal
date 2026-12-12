@@ -20,7 +20,11 @@ test("carries the same conversation and draft across workspaces and sends only o
   await expect(nav.getByRole("link", { name: "MAX-MEDIA", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(panel.getByText("Workspace: MAX-MEDIA")).toBeVisible();
   await expect(prompt).toHaveValue("What should I check next?");
+  await panel.getByText("Context details").click();
+  await expect(panel.getByText("Not shared", { exact: true })).toBeVisible();
   await panel.getByRole("checkbox", { name: "Include workspace name in chat" }).check();
+  await expect(panel.getByText("Workspace name only", { exact: true })).toBeVisible();
+  await panel.getByText("Context details").click();
   await panel.getByRole("button", { name: "Send", exact: true }).click();
   await expect.poll(() => messages.length).toBe(2);
   expect(messages[0]?.message).toBe("Summarise the current priorities.");

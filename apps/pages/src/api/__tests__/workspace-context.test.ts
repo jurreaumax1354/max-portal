@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveWorkspaceContext } from "../../routes/workspace-context";
+import { portableContext, resolveWorkspaceContext, workspaceMessage } from "../../routes/workspace-context";
 import { canShowWorkspace, workspaceGroups } from "../../routes/workspaces";
 import type { StaffRole } from "../../security/RolePolicy";
 
@@ -32,5 +32,43 @@ describe("Portal workspace context", () => {
     for (const id of ["mission", "media", "projects", "architect", "icvs", "governor", "security", "governance"]) expect(visible).not.toContain(id);
     expect(context("/portal/mission-control?domain=max-media&project=secret#projects", role, { id: "secret", name: "Secret project" }))
       .toMatchObject({ workspace: undefined, domain: undefined, project: null, reference: null });
+  });
+});
+
+describe("MAX context 1.0 pilot", () => {
+  const media = new URL("https://portal.test/portal/mission-control?domain=max-media&project=p1#projects");
+  const record = { id: "p1", module: "max-media", name: "Private title", observedAt: 1000 };
+  const current = resolveWorkspaceContext(media, "Governor", record, 1100);
+
+  it("separates the authorized object from a URL hint and the opt-in label", () => {
+    expect(portableContext(resolveWorkspaceContext(media, "Governor"))).not.toHaveProperty("object");
+    expect(portableContext(current)).toEqual({ version: "1.0.0", source: "portal-os1:project-panel",
+      workspaceId: "portal-os1:media", projectId: "max:media", label: "MAX-MEDIA", freshness: "current",
+      sharing: "private", object: { kind: "Project", id: "p1", observedAt: 1000 } });
+    expect(workspaceMessage("Help", portableContext(current))).toBe("Help");
+    expect(workspaceMessage("Help", portableContext(current, true))).toBe("Workspace: MAX-MEDIA\n\nHelp");
+  });
+
+  it("keeps MAX-SIM local for Read Only and drops previous project data", () => {
+    const sim = portableContext(context("/portal/max-sim?project=p1", "Read Only", record), true);
+    expect(sim).toMatchObject({ projectId: "max:sim", workspaceId: "portal-os1:sim", sharing: "private" });
+    expect(sim).not.toHaveProperty("object");
+    expect(workspaceMessage("Help", sim)).toBe("Help");
+    expect(portableContext(context("/assistant"))).toEqual(portableContext(context("/bemax")));
+  });
+
+  it.each([
+    ["missing", undefined, "missing"],
+    ["unknown", context("/unregistered"), "unknown"],
+    ["unauthorised", resolveWorkspaceContext(media, "Operator", record), "unknown"],
+    ["stale", resolveWorkspaceContext(media, "Governor", record, 31000), "stale"],
+    ["unavailable", resolveWorkspaceContext(media, "Governor", { id: "p1", state: "unavailable" }), "unavailable"],
+    ["foreign module", resolveWorkspaceContext(media, "Governor", { ...record, module: "max-games" }, 1100), "unavailable"],
+    ["future timestamp", resolveWorkspaceContext(media, "Governor", record, 999), "unavailable"],
+  ] as const)("withholds %s records and never creates a grant", (_, resolved, expected) => {
+    const value = portableContext(resolved, true);
+    expect(value).toMatchObject({ freshness: expected, sharing: "private" });
+    expect(JSON.stringify(value)).not.toMatch(/p1|Private title|permission|authority|capability|role/i);
+    expect(workspaceMessage("Help", value)).toBe("Help");
   });
 });
