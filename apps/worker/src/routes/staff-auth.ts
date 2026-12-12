@@ -110,7 +110,7 @@ export async function staffAuthApi(request: Request, env: Env): Promise<Response
       } catch (cause) {
         const current = await tokenRow(env, hash);
         const concurrent = await rotation(env, row.session_id, key);
-        if (concurrent && concurrent.token_hash === hash && current?.revoked_at === null) return json({ ...(await unseal(env, concurrent.encrypted_response)), replayed: true, idempotencyKey: key });
+        if (concurrent && concurrent.token_hash === hash && current?.revoked_at === null && current.session_expires > Date.now() && current.expires_at > Date.now()) return json({ ...(await unseal(env, concurrent.encrypted_response)), replayed: true, idempotencyKey: key });
         if (current?.revoked_at !== null && current?.revoked_at !== undefined) return authFailure(env, "AUTH_004", row.user_id);
         if (concurrent && concurrent.token_hash !== hash) return failure(env, "IDEMPOTENCY_CONFLICT", "Idempotency key was used for another refresh", 409, row.user_id);
         if (current?.used_at !== null && current?.used_at !== undefined) return replayDetected(env, current);

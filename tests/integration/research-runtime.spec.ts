@@ -1,3 +1,4 @@
+import { ProvenanceRecorder } from "../../max-core/provenance/ProvenanceRecorder";
 import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -425,4 +426,63 @@ describe("supervised research demonstration", () => {
       expect(await bindings.DB.prepare("SELECT id FROM security_alerts WHERE category='research_runtime' AND notes LIKE '%RUNTIME_005%'").first()).not.toBeNull();
     } finally { await bindings.DB.prepare("DROP TRIGGER synthetic_result_failure").run(); }
   });
+  it.each(["in-flight","pending retry"] as const)("fails closed on session revocation during %s research", async (phase) => {
+    const {workflowId, assignmentId} = await prepared();
+    await call(`/api/assignments/${assignmentId}/accept`, "POST");
+    const overrides: Partial<Env> = { STAFF_JWT_SECRET: "fixture-only-secret-for-research-session-fencing", RESEARCH_EXECUTION_MODE: "research" };
+    const login = await call("/api/auth/login", "POST", {credential:"synthetic-test-token"}, "", crypto.randomUUID(), overrides);
+    expect(login.status).toBe(200);
+    const {sessionId,accessToken} = await login.json() as {sessionId:string;accessToken:string};
+    const revoke = async () => {
+      const response = await call("/api/auth/revoke","POST",{sessionId},accessToken,crypto.randomUUID(),overrides);
+      expect(response.status).toBe(200);
+    };
+    const fetch = vi.fn(async () => {
+      if (phase === "in-flight") {
+        await revoke();
+        return Response.json({ results: [{ title: "Synthetic regulator page", source: "Synthetic regulator", url: "https://regulator.gov/rules",
+          publishedAt: new Date().toISOString(), accessedAt: new Date().toISOString(), pageStatus: "read", pageText: "Synthetic source text." }] });
+      }
+      return Response.json({}, {status:503});
+    });
+    overrides.RESEARCH_SOURCE = {fetch} as unknown as Fetcher;
+    expect((await call(`/api/runtime/assignments/${assignmentId}/execute`,"POST",undefined,accessToken,crypto.randomUUID(),overrides)).status).toBe(200);
+    if (phase === "pending retry") {
+      await revoke();
+      await bindings.DB.prepare("UPDATE research_executions SET expires_at=?,next_retry_at=? WHERE assignment_id=?")
+        .bind("2000-01-01","2000-01-01",assignmentId).run();
+    }
+    await Promise.all([recoverResearchExecutions(bindings.DB,overrides.RESEARCH_SOURCE,true),recoverResearchExecutions(bindings.DB,overrides.RESEARCH_SOURCE,true)]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await bindings.DB.prepare("SELECT status,last_error FROM research_executions WHERE assignment_id=?").bind(assignmentId).first())
+      .toEqual({status:"failed",last_error:"AUTH_004"});
+    expect((await call(`/api/results/${workflowId}`)).status).toBe(404);
+    const detail = await (await call(`/api/runtime/workflows/${workflowId}`)).json() as {events:{event_type:string}[]; assignments:{failureReason:string}[]};
+    expect(detail.assignments[0]?.failureReason).toContain("AUTH_004");
+    if (phase === "pending retry") {
+      // Schema 0032 forbids assigned -> failed. Keep this visible until the
+      // Governor approves a terminal transition for orphaned assignments.
+      expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(assignmentId).first()).toEqual({status:"assigned"});
+    }
+    expect((await call(`/api/runtime/workflows/${workflowId}`,"GET",undefined,"synthetic-second-governor-token")).status).toBe(404);
+    expect(detail.events.map(e=>e.event_type)).toContain("execution_failed");
+    expect(await bindings.DB.prepare("SELECT json_extract(details,'$.sessionId') AS issuer FROM research_runtime_events WHERE workflow_id=? AND event_type='execution_authorized'").bind(workflowId).first()).toEqual({issuer:sessionId});
+    // Replay these three persisted facts only. Dependency links use the actual
+    // grant/session and revocation records, not credentials or a simulated clock.
+    const grant = await bindings.DB.prepare("SELECT id,created_at,actor,details FROM research_runtime_events WHERE workflow_id=? AND event_type='execution_authorized'").bind(workflowId).first<{id:string;created_at:string;actor:string;details:string}>();
+    const revoked = await bindings.DB.prepare("SELECT id,created_at,user_id FROM staff_revocations WHERE target_session_id=?").bind(JSON.parse(grant!.details).sessionId).first<{id:string;created_at:number;user_id:string}>();
+    const failed = await bindings.DB.prepare("SELECT id,created_at,actor FROM research_runtime_events WHERE workflow_id=? AND assignment_id=? AND event_type='execution_failed'").bind(workflowId,assignmentId).first<{id:string;created_at:string;actor:string}>();
+    expect(JSON.parse(grant!.details).leaseDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(revoked!.user_id).toBe(grant!.actor);
+    const replay = new ProvenanceRecorder();
+    const common = {entityId:grant!.id,version:"1",payload:{workflowId,assignmentId}};
+    replay.record({...common,id:grant!.id,source:"research_runtime_events",type:"grant",timestamp:Date.parse(grant!.created_at),dependencies:[]});
+    replay.record({...common,id:revoked!.id,source:"staff_revocations",type:"revoke",timestamp:revoked!.created_at,dependencies:[grant!.id]});
+    replay.record({...common,id:failed!.id,source:"research_runtime_events",type:"stop",timestamp:Date.parse(failed!.created_at),dependencies:[revoked!.id]});
+    expect(replay.verify<string>(grant!.id,(before,event)=>{
+      if ((event.type==="revoke" && before!=="grant") || (event.type==="stop" && before!=="revoke")) throw new Error("Invalid authority sequence");
+      return event.type;
+    }).valid).toBe(true);
+  });
+
 });

@@ -112,6 +112,8 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
     if (workflow) {
       if (!env.FACTORY_ACTOR)
         return json({ error: "Factory actor is unavailable" }, 503);
+      const approver = await staffIdentity(request,env);
+      if (approver?.role !== "Governor") return json({error:"Governor session required"},403);
       return env.FACTORY_ACTOR.get(
         env.FACTORY_ACTOR.idFromName(workflow.productId),
       ).fetch("https://factory.internal/decision", {
@@ -121,7 +123,7 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
           approvalId: id,
           status,
           note,
-          actor: (await staffIdentity(request, env))?.id,
+          actor: approver.id, sessionId: approver.sessionId,
         }),
       });
     }

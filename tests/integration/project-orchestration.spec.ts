@@ -124,6 +124,12 @@ describe("project recovery and fencing", () => {
     await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',updated_at=? WHERE id=?").bind(new Date().toISOString(),project.id).run();
     return project;
   }
+  it("isolates project execution details and lists between Governor owners", async () => {
+    const project = await running(), token = "synthetic-second-governor-token";
+    expect((await call("/api/projects/"+project.id,undefined,crypto.randomUUID(),runtime,token)).status).toBe(404);
+    const page = await (await call("/api/projects",undefined,crypto.randomUUID(),runtime,token)).json() as {items:{id:string}[]};
+    expect(page.items.some(row=>row.id===project.id)).toBe(false);
+  });
   it("retries transient failures with the same operation key",async()=>{
     const project=await running(), calls:string[]=[];
     const adapter={fetch:async (_url:string,init:RequestInit)=>{
@@ -156,6 +162,20 @@ describe("project recovery and fencing", () => {
     const current=await view(project.id);expect(current.steps[0]?.status).toBe("review");
     expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Attempt 2"});
     expect(current.events.map((event)=>event.eventType)).toContain("step_reclaimed");
+  });
+  it("discards a successful result when capability is suspended in flight", async () => {
+    const project = await running();
+    const adapter = { fetch: async (_url: string, init: RequestInit) => {
+      const b = JSON.parse(String(init.body));
+      await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id=?").bind(b.icvId).run();
+      return Response.json({...b, summary:"Late success",payload:{value:1}});
+    }} as unknown as Fetcher;
+    try {
+      await processProject({...runtime,PROJECT_ICV_EXECUTOR:adapter},project.id);
+      const current = await view(project.id);
+      expect(current.status).toBe("failed");
+      expect(current.steps[0]?.resultId).toBeNull();
+    } finally { await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id='analysis-icv'").run(); }
   });
   it("fails a project when an ICV is suspended before its step is claimed",async()=>{
     const project=await running();

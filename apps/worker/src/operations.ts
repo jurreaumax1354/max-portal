@@ -1,3 +1,5 @@
+import { allowsUnboundFixture } from "./session-write.js";
+import { factoryGrant } from "./factory-authority.js";
 import { descriptiveUncertainty } from "../../../portal-os/uncertainty";
 import {
   recommendations,
@@ -116,6 +118,10 @@ export async function operationalApi(
       return json({ error: "Method not allowed" }, 405);
     const denied = await authorize(request, env);
     if (denied) return denied;
+    const issuer = await staffIdentity(request, env);
+    if (issuer?.role !== "Governor") return json({ error: "Governor authorisation required" }, 403);
+    if (path !== "/api/divisions" && !issuer.sessionId && !allowsUnboundFixture(env))
+      return json({error:"An issued Governor session is required"},403);
     if (path.startsWith("/api/factory/")) {
       if (!env.FACTORY_ACTOR)
         return json({ error: "Factory actor is unavailable" }, 503);
@@ -185,6 +191,7 @@ export async function operationalApi(
       return json({ error: "Factory actor is unavailable" }, 503);
     const id = crypto.randomUUID();
     await db.batch([
+      factoryGrant(db, id, issuer.id, issuer.sessionId),
       db
         .prepare(
           "INSERT INTO products (id,name,description,division_id,stage) VALUES (?,?,?,?,'Idea')",

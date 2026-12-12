@@ -1,4 +1,6 @@
-import { staffStillConfigured } from "./access.js";
+import { allowsUnboundFixture } from "./session-write.js";
+import { authorityEvent } from "./research-authority.js";
+import { sha256, staffStillConfigured } from "./access.js";
 import { runResearchExecution, type ResearchExecution } from "./research-execution.js";
 import type { Env } from "./types.js";
 
@@ -12,7 +14,7 @@ async function authorized(env: Env, job: StartupJob): Promise<boolean> {
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
   if (production && (!job.session_id || env.RESEARCH_RUNTIME_ENABLED !== "true")) return false;
   if (!staffStillConfigured(job.actor, "Governor", new Request(production ? "https://portal.internal/" : "http://localhost/"), env)) return false;
-  if (!job.session_id) return !production;
+  if (!job.session_id) return allowsUnboundFixture(env);
   return !!await env.DB.prepare("SELECT id FROM staff_sessions WHERE id=? AND user_id=? AND role='Governor' AND revoked_at IS NULL AND expires_at>?")
     .bind(job.session_id, job.actor, Date.now()).first();
 }
@@ -100,13 +102,14 @@ export async function processResearchStartup(env: Env, jobId: string): Promise<v
               AND NOT EXISTS (SELECT 1 FROM research_executions e WHERE e.assignment_id=a.id)
             RETURNING id,assignment_id,workflow_id,actor,request_id,status,started_at,retry_count,lease_owner,execution_mode`)
             .bind(executionId, `startup-${job.id}-execute`, updated, expiry, owner, updated, expiry, job.id, token),
+          authorityEvent(env.DB, executionId, job.session_id, await sha256(owner)),
           env.DB.prepare(`UPDATE research_orchestration_jobs AS j SET status='started',updated_at=?,lease_token=NULL,lease_until=NULL
             WHERE ${owned} AND j.stage='execute' AND EXISTS (SELECT 1 FROM research_executions e WHERE e.workflow_id=j.workflow_id AND e.status IN ('running','completed')) RETURNING id`)
             .bind(updated, job.id, token),
         ]);
-        if (!results[1]?.results.length) throw new Error("Execution unavailable");
+        if (!results[2]?.results.length) throw new Error("Execution unavailable");
         const execution = results[0]?.results[0] as ResearchExecution | undefined;
-        if (execution) await runResearchExecution(env.DB, execution, env.RESEARCH_SOURCE);
+        if (execution) await runResearchExecution(env.DB, execution, env.RESEARCH_SOURCE, !allowsUnboundFixture(env));
         return;
       }
     }

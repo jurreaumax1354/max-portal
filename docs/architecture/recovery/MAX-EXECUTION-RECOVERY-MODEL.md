@@ -1,0 +1,23 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP003 · Interrupted execution and recovery
+
+The existing state machines are preserved. The terms below are interpretations of persisted fields, not new database enum values.
+
+| Operational state | Evidence | Permitted next action |
+|---|---|---|
+| Queued / authorized | Research startup pending; accepted assignment plus authorized execution event. Project plan alone is not authorization. | Claim only under current original authority, active capability and ready dependencies. |
+| Running | Execution is running and the current lease has not expired. | Current owner can renew or persist, subject to session/capability/workflow fences. |
+| Interrupted / recovery pending | Expired lease, or a released assignment and due retry timestamp. Project: pending-due or running-expired step. | Revalidate, then atomically claim; concurrent claims cannot both commit. |
+| Recovering | New lease and recovered-start or step-reclaimed event. | Reuse stable operation identity; a late prior owner cannot replace a later result. |
+| Completed / review | Immutable research result, or project result awaiting explicit Governor review. | Replay the existing result or request review. Completion of one step does not approve a dependent step. |
+| Failed / revoked | Research terminal failure and `AUTH_004` when original authority is lost; project pauses on lost authority; factory persists a blocked disposition. | No automatic replacement session. A project owner can explicitly resume under fresh authority where the existing state machine permits. |
+| Cancelled | Existing project cancellation transaction and child workflow/step statuses. | No claim/commit to a cancelled project. Inspect the existing event history. |
+
+**Failure policies.** Research startup: two-minute lease, three attempts. Research execution: five-minute lease, five attempts, bounded attempts with 5/15/30/60-second local minimum backoff; upstream retry hints may delay delivery. Project step: two-minute lease, three attempts, 5/15-second minimum retry. Polling is not a guarantee of delivery when schedules are paused. See `apps/worker/src/{research-startup,research-execution,project-orchestration,index}.ts`.
+
+**Factory and partial persistence.** The existing per-product Durable Object journals transitions before projecting them to D1; projection is an idempotent D1 batch. A stage now charges each alarm delivery before external work. Five deliveries at the same stage exhaust the budget. The actor retains an unfinished journal, records a blocked run and disarms its alarm. Re-delivering activation does not renew that budget. A provider timeout is an unknown external outcome: inspect its operation receipt before manual reconciliation. Compensation claims are capped at five and report exhaustion rather than renewing forever. Source: `apps/worker/src/{factory,execution,factory-authority}.ts`. New local alarm tests cover exhaustion and duplicate activation; a full hosted interruption or compensation was not tested.
+
+**Confirmed database gap.** After research releases its lease for a retry the assignment is `assigned`. If its session is then revoked, execution becomes terminal and rejects recovery, but the assignment row stays `assigned`. Migration 0026's failure trigger only changes a running assignment, and migration 0032 forbids `assigned → failed`. The retry-phase test checks both rows. Do not fabricate an intervening running claim. Governor approval is required for a narrowly conditioned terminal transition, a compatible cleanup of affected rows and rollback validation. No migration was applied or authored here.
+
+**Runbook.** Keep hosted schedules paused. Compare authority, workflow, assignment, lease and result before manual action. If revoked, cancelled, exhausted, ambiguous, or already completed, do not resubmit. Preserve D1 events and the DO journal. Escalate a stranded assignment or ambiguous provider receipt to its owner. Rolling back application code would remove write fences: drain/freeze all affected workers and alarms and preserve evidence before any separately approved rollback. No hosted rollback or production rehearsal was attempted. See the [test evidence](MAX-RECOVERY-TEST-EVIDENCE.md).

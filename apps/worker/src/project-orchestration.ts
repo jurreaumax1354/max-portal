@@ -1,3 +1,4 @@
+import { allowsUnboundFixture } from "./session-write.js";
 import { parseDiscovery } from "./max-layer-discovery.js";
 import { staffStillConfigured } from "./access.js";
 import { boundedJson } from "./bemax/web/search.js";
@@ -8,6 +9,8 @@ type Project = { id: string; actor: string; session_id: string | null; status: s
 type Step = { id: string; project_id: string; workflow_id: string; assignment_id: string; icv_id: string; capability: string; step_key: string; name: string; attempts: number; lease_owner: string };
 const liveSession = `(p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessions session WHERE session.id=p.session_id AND session.user_id=p.actor
   AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))`;
+const activeCapability = `EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
+  WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')`;
 const readyDependencies = `NOT EXISTS (SELECT 1 FROM orchestration_dependencies d JOIN orchestration_steps dep ON dep.id=d.depends_on
   WHERE d.step_id=s.id AND dep.status!='completed')`;
 
@@ -15,15 +18,16 @@ async function authorized(env: Env, project: Project): Promise<boolean> {
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
   if (production && (!project.session_id || env.PROJECT_ORCHESTRATION_ENABLED !== "true")) return false;
   if (!staffStillConfigured(project.actor, "Governor", new Request(production ? "https://portal.internal/" : "http://localhost/"), env)) return false;
-  if (!project.session_id) return !production;
+  if (!project.session_id) return allowsUnboundFixture(env);
   return !!await env.DB.prepare("SELECT id FROM staff_sessions WHERE id=? AND user_id=? AND role='Governor' AND revoked_at IS NULL AND expires_at>?")
     .bind(project.session_id, project.actor, Date.now()).first();
 }
 
-async function failOwned(env: Env, step: Step, code: string): Promise<void> {
+const liveProject = `EXISTS (SELECT 1 FROM orchestration_projects p WHERE p.id=s.project_id AND p.status='running' AND p.session_id IS ? AND ${liveSession})`;
+async function failOwned(env: Env, step: Step, code: string, project: Project): Promise<void> {
   const now = new Date().toISOString();
-  await env.DB.prepare(`UPDATE orchestration_steps SET status='failed',failure_code=?,updated_at=?,lease_owner=NULL,lease_expires_at=NULL
-    WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>?`).bind(code, now, step.id, step.lease_owner, now).run();
+  await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code=?,updated_at=?,lease_owner=NULL,lease_expires_at=NULL
+    WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>max(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND ${liveProject}`).bind(code, now, step.id, step.lease_owner, now, project.session_id).run();
 }
 
 /** A trusted adapter must deduplicate by step id. Its outputs remain unapproved until reviewed. */
@@ -89,8 +93,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       WHERE s.id=(SELECT s.id FROM orchestration_steps s WHERE project_id=? AND attempts<3 AND ((status='pending' AND next_attempt_at<=?) OR (status='running' AND lease_expires_at<=?))
       AND ${readyDependencies}
       AND EXISTS (SELECT 1 FROM orchestration_projects p WHERE p.id=s.project_id AND p.status='running' AND p.session_id IS ? AND ${liveSession})
-      AND EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
-        WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')
+      AND ${activeCapability}
       AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=s.workflow_id AND w.status IN ('queued','running'))
       AND NOT EXISTS (SELECT 1 FROM icv_assignments a WHERE a.workflow_id=s.workflow_id AND a.id!=s.assignment_id AND a.status!='failed') ORDER BY s.created_at,s.id LIMIT 1)
       RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,step_key,name,attempts,lease_owner`)
@@ -121,20 +124,24 @@ export async function processProject(env: Env, projectId: string): Promise<void>
         return;
       }
       const committed = new Date().toISOString();
-      await env.DB.prepare(`INSERT INTO orchestration_results(id,step_id,lease_owner,summary,payload,created_at)
+      const inserted = await env.DB.prepare(`INSERT INTO orchestration_results(id,step_id,lease_owner,summary,payload,created_at)
         SELECT ?,s.id,?,?,?,? FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id
-        WHERE s.id=? AND s.status='running' AND s.lease_owner=? AND s.lease_expires_at>? AND p.status='running' AND p.session_id IS ? AND ${liveSession}`)
+        WHERE s.id=? AND ${activeCapability} AND s.status='running' AND s.lease_owner=? AND s.lease_expires_at>max(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND p.status='running' AND p.session_id IS ? AND ${liveSession}`)
         .bind(crypto.randomUUID(), token, result.summary, JSON.stringify(result.payload), committed, step.id, token, committed, project.session_id).run();
+      if (!inserted.meta.changes) {
+        await failOwned(env, step, "STEP_NOT_READY", project);
+        return;
+      }
     } catch (error) {
       const code = error instanceof ResearchSourceError ? error.code : "PERSISTENCE_FAILED";
       const retry = error instanceof ResearchSourceError ? error.retriable : error instanceof Error && /SQLITE_BUSY|SQLITE_LOCKED|database is locked|timeout|temporar/i.test(error.message);
       if (retry && step.attempts < 3) {
         const delay = Math.max(step.attempts === 1 ? 5 : 15, error instanceof ResearchSourceError ? error.retryAfterSeconds ?? 0 : 0);
         const current = new Date(), next = new Date(current.getTime() + delay * 1000);
-        await env.DB.prepare(`UPDATE orchestration_steps SET status='pending',failure_code=?,next_attempt_at=?,updated_at=?,lease_owner=NULL,lease_expires_at=NULL
-          WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>?`)
-          .bind(code, next.toISOString(), current.toISOString(), step.id, token, current.toISOString()).run();
-      } else await failOwned(env, step, code);
+        await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='pending',failure_code=?,next_attempt_at=?,updated_at=?,lease_owner=NULL,lease_expires_at=NULL
+          WHERE id=? AND status='running' AND lease_owner=? AND lease_expires_at>max(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND ${liveProject} AND ${activeCapability}`)
+          .bind(code, next.toISOString(), current.toISOString(), step.id, token, current.toISOString(),project.session_id).run();
+      } else await failOwned(env, step, code, project);
       return;
     }
   }

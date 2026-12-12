@@ -1,8 +1,9 @@
+import { useGovernor } from "../../layouts/GovernorLayout";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import { AsyncState } from "../../components/AsyncState";
 import { useApi } from "../../hooks/useApi";
-import { SecurityAlertOperations, SecurityAuditPanel, SecurityEscalations, type SecurityAlert } from "./components/SecurityOperations";
+import { MyStaffSessions, SecurityAlertOperations, SecurityAuditPanel, SecurityEscalations, type SecurityAlert } from "./components/SecurityOperations";
 import "./mission-control.css";
 
 interface SecuritySummary {
@@ -15,6 +16,7 @@ interface SecuritySummary {
 }
 const load = (signal: AbortSignal) => api<SecuritySummary>("/api/workflows/security", { signal });
 export default function SecurityDashboard() {
+  const {actorId} = useGovernor();
   const summary = useApi(load, 30000);
   return <section className="page-shell"><div className="page-heading"><div><div className="eyebrow">GOVERNOR</div><h1>Security command center</h1></div><Link to="/governor">Mission Control</Link></div>
     <p>Current coverage: API authentication and authorization denials. Other security activity is not monitored here yet.</p>
@@ -30,7 +32,6 @@ export default function SecurityDashboard() {
     </>}
     <SecurityEscalations />
     <SecurityAuditPanel />
-    <div className="mission-grid"><section className="panel"><h2>Refresh token reuse</h2><p>Not monitored: refresh sessions are not configured.</p></section>
-      <section className="panel"><h2>Auth rate limits</h2><p>Not monitored: auth rate limiting is not configured.</p></section></div>
+    <MyStaffSessions key={actorId} />
   </section>;
 }

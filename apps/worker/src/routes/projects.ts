@@ -1,3 +1,4 @@
+import { factoryGrant } from "../factory-authority.js";
 import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
 import { capabilityTargets, parseProjectPlan, validProjectRef as idValid } from "../project-plan.js";
@@ -36,6 +37,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
   if (request.method === "POST" && !keyValid(request.headers.get("Idempotency-Key"))) return json({ error: "Idempotency-Key must contain 8–255 visible characters" }, 400);
   const key = request.headers.get("Idempotency-Key") ?? "";
   try {
+    if (match && match[2] !== "factory-handoff" && match[2] !== "start" && !await env.DB.prepare(
+      "SELECT id FROM orchestration_projects WHERE id=? AND actor=?").bind(match[1],identity.id).first())
+      return json({error:"Project not found"},404);
     if (path === "/api/projects" && request.method === "GET") {
       const params = new URL(request.url).searchParams;
       if (["limit", "cursor", "conversationId", "excludeCancelled"].some(name => params.getAll(name).length > 1)) return json({ error:"Invalid project query" },400);
@@ -51,7 +55,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
             FROM bemax_conversation_projects b JOIN orchestration_projects p ON p.id=b.project_id
             WHERE b.conversation_id=? AND p.actor=? AND b.project_id>?${statusFilter} ORDER BY b.project_id LIMIT ?`).bind(conversationId, identity.id, cursor ?? "", limit+1)
         : env.DB.prepare(`SELECT p.id,p.name,p.module,p.status,p.actor,p.correlation_id AS correlationId,p.created_at AS createdAt,p.updated_at AS updatedAt
-            FROM orchestration_projects p WHERE p.id>?${statusFilter} ORDER BY p.id LIMIT ?`).bind(cursor ?? "", limit+1)).all<{id:string}>();
+            FROM orchestration_projects p WHERE p.actor=? AND p.id>?${statusFilter} ORDER BY p.id LIMIT ?`).bind(identity.id,cursor ?? "", limit+1)).all<{id:string}>();
       const items=rows.results.slice(0,limit), hasMore=rows.results.length>limit;
       return json({items,hasMore,nextCursor:hasMore ? items[items.length-1]!.id : null});
     }
@@ -163,6 +167,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const productId = crypto.randomUUID(), now = new Date().toISOString();
       try {
         await env.DB.batch([
+          factoryGrant(env.DB, productId, identity.id, identity.sessionId),
           env.DB.prepare("INSERT INTO products(id,name,description,division_id,stage) VALUES (?,?,?,'max-games','Idea')").bind(productId,name,description),
           env.DB.prepare("INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at) VALUES(?,?,?,?,?,?)").bind(projectId,productId,identity.id,key,hash,now),
           env.DB.prepare("INSERT INTO activity(id,product_id,title,department) VALUES(?,?,?,'STRAT')").bind(crypto.randomUUID(),productId,`${name} entered the intake queue from a reviewed project`),

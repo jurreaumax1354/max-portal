@@ -174,3 +174,27 @@ describe("Workers AI BEEMAX chat", () => {
     expect(send).not.toHaveBeenCalled();
   });
 });
+
+it("discards a successful chat reply after the issuing session is revoked", async () => {
+  const selected = {...bindings,...settings,STAFF_JWT_SECRET:"fixture-only-signing-key-of-sufficient-length"};
+  const post = async (path:string, body:unknown, token = "") => {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(new Request("https://portal.test"+path,{method:"POST",headers:{
+      "Content-Type":"application/json","Idempotency-Key":crypto.randomUUID(), ...(token ? {Authorization:"Bearer "+token} : {})},
+      body:JSON.stringify(body)}),selected,ctx);
+    await waitOnExecutionContext(ctx);
+    return response;
+  };
+  const login = await post("/api/auth/login",{credential:"synthetic-test-token"});
+  expect(login.status).toBe(200);
+  const {sessionId,accessToken} = await login.json() as {sessionId:string;accessToken:string};
+  const {id} = await (await post("/api/bemax/conversations",{},accessToken)).json() as {id:string};
+  const send = vi.spyOn(globalThis,"fetch").mockImplementation(async () => {
+    expect((await post("/api/auth/revoke",{sessionId},accessToken)).status).toBe(200);
+    return Response.json({model,choices:[{message:{content:"Late answer"}}],usage:{prompt_tokens:20,completion_tokens:2}});
+  });
+  const response = await post("/api/bemax/chat",{conversationId:id,message:"Remember that I prefer synthetic examples."},accessToken);
+  expect(response.status).toBe(401);
+  expect(send).toHaveBeenCalledOnce();
+  expect(await bindings.DB.prepare("SELECT role FROM bemax_messages WHERE conversation_id=?").bind(id).all().then(r=>r.results)).toEqual([{role:"user"}]);
+});

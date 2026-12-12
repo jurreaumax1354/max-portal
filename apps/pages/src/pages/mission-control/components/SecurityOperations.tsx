@@ -81,3 +81,27 @@ export function SecurityEscalations() {
     {state.data && (state.data.items.length ? state.data.items.map((item) => <p key={item.id}>{item.createdAt} · {item.severity} · {item.policyId} · alert {item.alertId}</p>) : <p>No escalations recorded.</p>)}
   </section>;
 }
+
+type SessionRow = {id:string;createdAt:number;expiresAt:number;status:"active"|"revoked"|"expired"};
+export function MyStaffSessions() {
+  const [cursor,setCursor] = useState("");
+  const [busy,setBusy] = useState(false), [error,setError] = useState("");
+  const load = useCallback((signal:AbortSignal) => api<{items:SessionRow[];next:string|null}>(
+    "/api/security/internal/my-sessions"+(cursor ? "?before="+encodeURIComponent(cursor) : ""),{signal}),[cursor]);
+  const sessions = useApi(load,15000);
+  async function revoke(id:string) {
+    setBusy(true); setError("");
+    try { await api("/api/auth/revoke",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({sessionId:id})}); sessions.reload(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to revoke session"); }
+    finally { setBusy(false); }
+  }
+  return <section className="panel"><h2>My staff sessions</h2><p>Status at the last successful refresh. Revoking this browser’s session also ends its protected access.</p>
+    <AsyncState {...sessions} retry={sessions.reload} />{error && <p role="alert">{error}</p>}
+    {sessions.data && (sessions.data.items.length ? <ul>{sessions.data.items.map(row=><li key={row.id}>
+      {new Date(row.createdAt).toLocaleString()} · {row.id.slice(-8)} · {row.status}{" "}
+      {row.status==="active" && <button disabled={busy || !!sessions.error} onClick={()=>void revoke(row.id)}>Revoke session {row.id.slice(-8)}</button>}
+    </li>)}</ul> : <p>No sessions on this page.</p>)}
+    {sessions.data?.next && <button onClick={()=>setCursor(sessions.data!.next!)}>Older sessions</button>}
+    {cursor && <button onClick={()=>setCursor("")}>Newest sessions</button>}
+  </section>;
+}

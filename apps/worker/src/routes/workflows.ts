@@ -26,7 +26,7 @@ export async function workflowsApi(request: Request, env: Env, ctx: ExecutionCon
   const store = new D1WorkflowStore(env.DB, identity.id);
   const engine = new WorkflowEngine(store);
   try {
-    if (path === "/api/workflows/security" && request.method === "GET") return json(await getSecuritySummary(env));
+    if (path === "/api/workflows/security" && request.method === "GET") return json(await getSecuritySummary(env,identity.id));
     if (path === "/api/workflows/history" && request.method === "GET") {
       const params = url.searchParams;
       if (["page", "pageSize", "limit", "cursor", "status", "module"].some((name) => params.getAll(name).length > 1) ||

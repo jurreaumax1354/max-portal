@@ -40,6 +40,25 @@ describe("staff JWT sessions", () => {
     expect(stored?.token_hash).toBe(await sha256(session.refreshToken));
     expect(stored?.token_hash).not.toBe(session.refreshToken);
   });
+  it("isolates session owners and denies concurrent protected reads after logout", async () => {
+    const owner = await login();
+    const other = await (await call("/api/auth/login",{method:"POST",body:{credential:"synthetic-second-governor-token"}})).json() as Session;
+    const revoke = (token:string) => call("/api/auth/revoke",{method:"POST",token,key:crypto.randomUUID(),body:{sessionId:owner.sessionId}});
+    const list = async (token:string) => {
+      const r = await call("/api/security/internal/my-sessions",{token});
+      expect(r.status).toBe(200);
+      return (await r.json() as {items:{id:string;status:string}[]}).items;
+    };
+    expect(await list(owner.accessToken)).toContainEqual(expect.objectContaining({id:owner.sessionId,status:"active"}));
+    expect((await list(other.accessToken)).some(row=>row.id===owner.sessionId)).toBe(false);
+    expect((await revoke(other.accessToken)).status).toBe(404);
+    expect((await revoke(owner.accessToken)).status).toBe(200);
+    const responses = await Promise.all(["/api/session","/api/bemax/conversations","/api/workflows"].map(path=>call(path,{token:owner.accessToken})));
+    expect(responses.map(r=>r.status)).toEqual([401,401,401]);
+    const fresh = await login();
+    expect(await list(fresh.accessToken)).toContainEqual(expect.objectContaining({id:owner.sessionId,status:"revoked"}));
+    expect((await call("/api/session",{token:other.accessToken})).status).toBe(200);
+  });
   it("rejects expired and invalid signatures with correlated audit records", async () => {
     const session = await login();
     const expired = await signed(session.sessionId, secret, Math.floor(Date.now() / 1000) - 1);
