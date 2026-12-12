@@ -1,0 +1,48 @@
+.marketplace-world { position:fixed; inset:0; z-index:0; overflow:hidden; background:#b6c7aa; }
+.world-canvas { position:absolute; inset:0; }
+.world-canvas canvas { display:block; width:100%; height:100%; touch-action:none; }
+.marketplace-world:not(.is-active)::after { content:""; position:absolute; inset:0; background:rgba(9,19,15,.35); pointer-events:none; }
+.marketplace-world.is-active { z-index:0; }
+.marketplace-world.is-active .world-canvas { cursor:grab; }
+.marketplace-world.is-active .world-canvas:active { cursor:grabbing; }
+.world-intro { position:absolute; top:clamp(105px,16vh,160px); left:clamp(24px,6vw,95px); max-width:390px; pointer-events:none; color:#172e25; text-shadow:0 1px 20px #eef4e499; }
+.world-fallback { position:absolute; inset:0; width:100%; height:100%; }
+.world-intro > button { pointer-events:auto; margin-top:20px; background:#193b2d; color:#f7f8ea; border:0; }
+.world-intro > span { font-size:10px; font-weight:800; letter-spacing:2.1px; }
+.world-intro h1 { margin:18px 0; font:800 clamp(44px,5.5vw,82px)/.98 Manrope,sans-serif; letter-spacing:-.07em; }
+.world-intro h1 em { font-style:normal; color:#597944; }
+.world-intro p { max-width:300px; font-size:14px; line-height:1.75; }
+.world-intro small { display:block; margin-top:25px; font-size:9px; font-weight:800; letter-spacing:1.1px; }
+.world-controls { position:absolute; right:clamp(22px,5vw,80px); bottom:170px; display:flex; gap:6px; }
+.world-controls button { min-width:40px; padding:10px; border-color:#fff8; background:#17362bc9; color:#fff; }
+.world-destinations { position:absolute; bottom:26px; left:5vw; right:5vw; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
+.world-destinations button { position:relative; display:grid; justify-items:start; gap:5px; min-height:104px; padding:15px; border:1px solid #ffffff50; border-radius:16px; background:#18352cdb; text-align:left; backdrop-filter:blur(14px); }
+.world-destinations button span { color:#c5db9a; font-size:9px; letter-spacing:1px; }
+.world-destinations button strong { color:#fff; font:700 18px Manrope,sans-serif; }
+.world-destinations button small { color:#c8d6c5; font-size:8px; letter-spacing:.9px; }
+.world-destinations button b { position:absolute; right:15px; top:14px; color:#c5db9a; }
+.marketplace-shell { position:relative; z-index:1; pointer-events:none; }
+.marketplace-shell > header, .marketplace-shell > main, .marketplace-shell > footer, .marketplace-shell > .preview-banner { pointer-events:auto; }
+.marketplace-shell > main { width:min(1100px, 72%); margin:24px 4vw 60px auto; padding:28px clamp(24px,4vw,60px) 70px; border:1px solid #ffffff24; border-radius:24px; background:#101914e8; backdrop-filter:blur(12px); box-shadow:0 25px 90px #10191466; }
+.marketplace-shell.world-open > header { background:#18352cba; }
+.marketplace-shell.world-open > main, .marketplace-shell.world-open > footer { display:none; }
+.world-return { white-space:nowrap; background:#c5db9a; color:#172018; font-size:11px; }
+.preview-banner { position:relative; z-index:22; padding:7px 5vw; background:#e5d8a8; color:#263a2b; text-align:center; font-size:11px; font-weight:700; }
+@media (max-width:850px) {
+  .marketplace-shell > main { width:auto; margin:18px 20px 55px; padding:24px; }
+  .world-intro { top:145px; max-width:270px; }
+  .world-intro h1 { font-size:48px; }
+  .world-destinations { grid-template-columns:repeat(3,minmax(0,1fr)); bottom:15px; gap:6px; }
+  .world-destinations button { min-height:64px; padding:9px 11px; }
+  .world-destinations button strong { font-size:14px; }
+  .world-destinations button small { display:none; }
+  .world-controls { bottom:160px; right:5vw; }
+}
+@media (max-width:500px) {
+  .world-intro { top:210px; left:18px; max-width:235px; padding:12px; border-radius:16px; background:#dbe6d2d9; backdrop-filter:blur(8px); }
+  .world-intro h1 { font-size:38px; margin:8px 0; }
+  .world-intro p { font-size:12px; line-height:1.5; }
+  .world-intro small { margin-top:8px; line-height:1.5; }
+  .world-intro > button { margin-top:10px; }
+  .world-controls button { min-width:35px; padding:7px; }
+}

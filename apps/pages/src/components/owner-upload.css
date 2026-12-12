@@ -1,0 +1,8 @@
+.owner-upload-form fieldset { display: grid; gap: 1rem; max-width: 38rem; margin: 1rem 0; padding: 0; border: 0; min-width: 0; }
+.owner-upload-form label:not(.seller-rights) { display: grid; gap: .4rem; font-weight: 600; }
+.owner-upload-form input:not([type="checkbox"]), .owner-upload-form textarea, .owner-upload-form select { width: 100%; min-width: 0; padding: .65rem; border: 1px solid #d4d9e2; border-radius: 5px; background: #fff; color: #17243a; font: inherit; }
+.owner-upload-form textarea { min-height: 5rem; resize: vertical; }
+.owner-upload-form .seller-rights { display: flex; align-items: start; gap: .5rem; }
+.owner-upload-form button { justify-self: start; }
+.owner-upload-form p { margin: 0; }
+.owner-upload-hint { color: #586579; font-size: .85rem; }

@@ -30,6 +30,12 @@ export async function sellerApi(request: Request, env: Env): Promise<Response | 
   }
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (env.MARKETPLACE_SELLER_UPLOADS_ENABLED !== "true") return json({ error: "Seller submissions are not enabled yet" }, 503);
+  return submit(request, env, user.id, "seller");
+}
+
+async function submit(request: Request, env: Env, actorId: string, source: "seller" | "owner"): Promise<Response> {
+  const table = source === "seller" ? "marketplace_seller_submissions" : "marketplace_owner_submissions";
+  const ownerColumn = source === "seller" ? "customer_id" : "owner_id";
   const key = request.headers.get("Idempotency-Key") ?? "";
   if (!/^[a-zA-Z0-9_-]{8,100}$/.test(key)) return json({ error: "A valid Idempotency-Key is required" }, 400);
   let body: Record<string, unknown>;
@@ -53,7 +59,7 @@ export async function sellerApi(request: Request, env: Env): Promise<Response | 
   const bytes = Uint8Array.from(decoded, (char) => char.charCodeAt(0));
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (x) => x.toString(16).padStart(2, "0")).join("");
   const requestHash = await sha256(JSON.stringify([title.trim(), summary.trim(), category, priceMinor, fileName, digest]));
-  const existing = async () => env.DB.prepare(`SELECT ${columns},request_hash AS requestHash FROM marketplace_seller_submissions WHERE customer_id=? AND request_key=?`).bind(user.id, key).first<Record<string, unknown>>();
+  const existing = async () => env.DB.prepare(`SELECT ${columns},request_hash AS requestHash FROM ${table} WHERE ${ownerColumn}=? AND request_key=?`).bind(actorId, key).first<Record<string, unknown>>();
   const replay = (row: Record<string, unknown>) => {
     if (row.requestHash !== requestHash) return json({ error: "Idempotency-Key was already used for a different submission" }, 409);
     const { requestHash: _hash, ...item } = row;
@@ -63,14 +69,15 @@ export async function sellerApi(request: Request, env: Env): Promise<Response | 
   if (prior) return replay(prior);
   const id = crypto.randomUUID();
   try {
-    const result = await env.DB.prepare(`INSERT INTO marketplace_seller_submissions
-      (id,customer_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
+    const result = await env.DB.prepare(`INSERT INTO ${table}
+      (id,${ownerColumn},request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
       SELECT ?,?,?,?,?,?,?,?,'USD',?,?,?,?,1 WHERE
-      (SELECT COUNT(*) FROM marketplace_seller_submissions WHERE customer_id=? AND status!='withdrawn') < 10 AND
-      (SELECT COUNT(*) FROM marketplace_seller_submissions WHERE customer_id=? AND created_at >= datetime('now','-1 day')) < 20 AND
-      (SELECT COALESCE(SUM(length(content_base64)),0) FROM marketplace_seller_submissions) + ? <= ?
+      (SELECT COUNT(*) FROM ${table} WHERE ${ownerColumn}=? AND status!='withdrawn') < 10 AND
+      (SELECT COUNT(*) FROM ${table} WHERE ${ownerColumn}=? AND created_at >= datetime('now','-1 day')) < 20 AND
+      (SELECT COALESCE(SUM(length(content_base64)),0) FROM marketplace_seller_submissions) +
+      (SELECT COALESCE(SUM(length(content_base64)),0) FROM marketplace_owner_submissions) + ? <= ?
       RETURNING ${columns}`)
-      .bind(id,user.id,key,requestHash,title.trim(),summary.trim(),category,priceMinor,fileName,bytes.length,digest,contentBase64,user.id,user.id,contentBase64.length,maxStoredBytes).first();
+      .bind(id,actorId,key,requestHash,title.trim(),summary.trim(),category,priceMinor,fileName,bytes.length,digest,contentBase64,actorId,actorId,contentBase64.length,maxStoredBytes).first();
     if (!result) return json({ error: "Submission storage limit reached" }, 429);
     return json({ item: result, replayed: false }, 201);
   } catch (error) {
@@ -82,21 +89,32 @@ export async function sellerApi(request: Request, env: Env): Promise<Response | 
 
 export async function sellerReviewApi(request: Request, env: Env): Promise<Response | null> {
   const path = new URL(request.url).pathname;
-  if (!/^\/api\/marketplace\/submissions(?:\/[^/]+\/(?:file|approve|reject))?$/.test(path)) return null;
+  if (!/^\/api\/marketplace\/(?:owner-)?submissions(?:\/[^/]+\/(?:file|approve|reject|withdraw))?$/.test(path)) return null;
   const identity = await staffIdentity(request, env);
   if (!identity) return json({ error: "Staff sign-in required" }, 401);
   if (identity.role !== "Governor") return json({ error: "Governor permission required" }, 403);
+  const ownerRoute = path.startsWith("/api/marketplace/owner-submissions");
+  const table = ownerRoute ? "marketplace_owner_submissions" : "marketplace_seller_submissions";
+  if (path === "/api/marketplace/owner-submissions" && request.method === "POST") return submit(request, env, identity.id, "owner");
   if (path === "/api/marketplace/submissions") {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
-    const rows = await env.DB.prepare(`SELECT ${columns} FROM marketplace_seller_submissions ORDER BY created_at DESC,id LIMIT 100`).all();
+    const rows = await env.DB.prepare(`SELECT * FROM (SELECT ${columns}, 'seller' AS source, NULL AS ownerId FROM marketplace_seller_submissions UNION ALL SELECT ${columns}, 'owner' AS source, owner_id AS ownerId FROM marketplace_owner_submissions) ORDER BY createdAt DESC,id LIMIT 100`).all();
     return json({ items: rows.results });
   }
-  const match = path.match(/^\/api\/marketplace\/submissions\/([a-f0-9-]+)\/(file|approve|reject)$/);
+  const match = path.match(/^\/api\/marketplace\/(?:owner-)?submissions\/([a-f0-9-]+)\/(file|approve|reject|withdraw)$/);
   if (!match) return json({ error: "Submission not found" }, 404);
   const [, id, action] = match;
+  if (action === "withdraw") {
+    if (!ownerRoute) return json({ error: "Submission not found" }, 404);
+    if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+    const row = await env.DB.prepare(`UPDATE marketplace_owner_submissions SET status='withdrawn',content_base64='' WHERE id=? AND owner_id=? AND status!='withdrawn' RETURNING ${columns}`).bind(id, identity.id).first();
+    if (row) return json({ item: row });
+    const existing = await env.DB.prepare(`SELECT ${columns} FROM marketplace_owner_submissions WHERE id=? AND owner_id=?`).bind(id, identity.id).first();
+    return existing ? json({ item: existing }) : json({ error: "Submission not found" }, 404);
+  }
   if (action === "file") {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
-    const row = await env.DB.prepare("SELECT file_name AS fileName,content_base64 AS contentBase64,content_sha256 AS contentSha256 FROM marketplace_seller_submissions WHERE id=? AND status!='withdrawn'").bind(id).first();
+    const row = await env.DB.prepare(`SELECT file_name AS fileName,content_base64 AS contentBase64,content_sha256 AS contentSha256 FROM ${table} WHERE id=? AND status!='withdrawn'`).bind(id).first();
     return row ? json(row) : json({ error: "Submission not found" }, 404);
   }
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -104,9 +122,9 @@ export async function sellerReviewApi(request: Request, env: Env): Promise<Respo
   try { body = await readObject(request); } catch { return json({ error: "Invalid review" }, 400); }
   if (typeof body.note !== "string" || body.note.trim().length < 5 || body.note.length > 1000) return json({ error: "A review note of 5–1000 characters is required" }, 400);
   const status = action === "approve" ? "approved" : "rejected";
-  const row = await env.DB.prepare(`UPDATE marketplace_seller_submissions SET status=?,review_note=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' RETURNING ${columns}`)
+  const row = await env.DB.prepare(`UPDATE ${table} SET status=?,review_note=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' RETURNING ${columns}`)
     .bind(status,body.note.trim(),identity.id,id).first();
   if (row) return json({ item: row });
-  const exists = await env.DB.prepare("SELECT id FROM marketplace_seller_submissions WHERE id=?").bind(id).first();
+  const exists = await env.DB.prepare(`SELECT id FROM ${table} WHERE id=?`).bind(id).first();
   return json({ error: exists ? "Submission was already reviewed" : "Submission not found" }, exists ? 409 : 404);
 }

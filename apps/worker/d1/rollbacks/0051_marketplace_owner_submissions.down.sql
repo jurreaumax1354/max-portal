@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
+DELETE FROM _rollback_guard;
+INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM marketplace_owner_submissions)=0 AND (SELECT COUNT(*) FROM marketplace_owner_submission_events)=0 THEN 1 ELSE 0 END;
+DROP TABLE _rollback_guard;
+DROP TRIGGER marketplace_owner_withdrawn;
+DROP TRIGGER marketplace_owner_reviewed;
+DROP TRIGGER marketplace_owner_submitted;
+DROP TABLE marketplace_owner_submission_events;
+DROP TABLE marketplace_owner_submissions;
+DELETE FROM d1_migrations WHERE name='0051_marketplace_owner_submissions.sql';

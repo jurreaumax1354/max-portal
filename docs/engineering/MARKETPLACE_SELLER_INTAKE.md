@@ -16,7 +16,19 @@ Requests require a customer session, an allowed Marketplace Origin, and an `Idem
 
 ## Local and production configuration
 
-Apply migration `0036_marketplace_seller_submissions.sql` to the shared database before deploying both Workers. To enable uploads, set `MARKETPLACE_SELLER_UPLOADS_ENABLED = "true"` in the Marketplace Worker deployment configuration. Keep it unset until customer identity and abuse controls are configured. The customer identity, payment and download bindings are separate from this switch. Do not configure real payment credentials for local tests.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5bc0bfee440fb37693a0c5d62756db80185ab5755a2dda3808470081601ae430 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e7df190e817ddf471baa5c53833b2ef4c129a2e809a649e703ff790a2e1cf500 -->
+
+Apply migrations `0036_marketplace_seller_submissions.sql` and `0051_marketplace_owner_submissions.sql` to the shared database before deploying both Workers. Pause customer uploads while deploying both Workers so both enforce the shared storage cap. Governors can upload their own files from Portal → Marketplace using their staff sign-in, even when customer uploads are disabled. Owner uploads enter the review queue and use the same file, per-actor and shared storage limits. Governors can withdraw their own uploads; approval does not publish them.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 --> To enable uploads, set `MARKETPLACE_SELLER_UPLOADS_ENABLED = "true"` in the Marketplace Worker deployment configuration. Keep it unset until customer identity and abuse controls are configured. The customer identity, payment and download bindings are separate from this switch. Do not configure real payment credentials for local tests.
 
 The rollback refuses to remove submission data or audit history; stop writers and preserve or intentionally migrate that data before rollback. There is no automatic destructive rollback.
 

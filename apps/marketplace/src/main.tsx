@@ -15,6 +15,7 @@ import { request, post, price, type Item } from "./api";
 import { UnifiedHUD } from "./components/UnifiedHUD";
 import { SellerSubmissions } from "./components/SellerSubmissions";
 import { ArtStudio } from "./components/ArtStudio";
+import { MarketplaceWorld } from "./components/MarketplaceWorld";
 import "./style.css";
 import { isString, useTabDraft } from "../../pages/src/hooks/useTabDraft";
 
@@ -259,13 +260,14 @@ function Product() {
               </p>
               <p className="description">{state.data.summary}</p>
               <h2>{price(state.data)}</h2>
-              <button className="primary" disabled={busy} onClick={purchase}>
+              <button className="primary" disabled={busy || state.data.previewOnly} onClick={purchase}>
                 {busy
                   ? "Preparing…"
                   : state.data.priceMinor
                     ? "Purchase"
                     : "Add to library"}
               </button>
+              {state.data.previewOnly && <p>Sample preview only; this item cannot be purchased.</p>}
               <p>
                 <Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}>Sign in</Link> to purchase or download. {" "}
                 <Link to="/library">Open library →</Link>
@@ -612,13 +614,18 @@ function Creator() {
   );
 }
 
-function App() {
-  return (
-    <BrowserRouter>
-      <a className="skip" href="#main">
+function MarketplaceExperience() {
+  const navigate = useNavigate();
+  const [worldOpen, setWorldOpen] = useState(() => window.location.pathname === "/");
+  function openDestination(path: string) { navigate(path); setWorldOpen(false); window.scrollTo(0, 0); }
+  return <>
+    <MarketplaceWorld active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} />
+    <div className={`marketplace-shell ${worldOpen ? "world-open" : ""}`}>
+      {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
+      <a className="skip" href="#main" onClick={() => setWorldOpen(false)}>
         Skip to content
       </a>
-      <header>
+      <header onClick={event => { if ((event.target as HTMLElement).closest("a")) setWorldOpen(false); }}>
         <Link className="logo" to="/">
           MAX<span>DISCOVER YOUR NEXT</span>
         </Link>
@@ -632,6 +639,7 @@ function App() {
           <NavLink to="/art/studio">Art Studio</NavLink>
           <NavLink to="/max-chess">MAX-CHESS</NavLink>
         </nav>
+        <button className="world-return" type="button" onClick={() => { setWorldOpen(value => !value); window.scrollTo(0, 0); }}>{worldOpen ? "Return to page" : "Explore 3D world"}</button>
         <div className="account-nav">
           <Link to="/sell">Sell</Link>
           <Link to="/library">Library</Link>
@@ -682,9 +690,11 @@ function App() {
         </nav>
         <small>THE MAX ECOSYSTEM</small>
       </footer>
-    </BrowserRouter>
-  );
+    </div>
+  </>;
 }
+
+function App() { return <BrowserRouter><MarketplaceExperience /></BrowserRouter>; }
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

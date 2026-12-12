@@ -2,21 +2,22 @@ import { expect, test } from "../fixtures";
 
 test("opens MAX-CHESS from the Marketplace and plays a legal local game", async ({ page, baseURL }) => {
   await page.goto(new URL("/", baseURL).toString());
+  await page.getByRole("button", { name: /Browse marketplace/ }).click();
   await page.getByRole("link", { name: /FEATURED EXPERIENCE \/ MAX-GAMES/ }).click();
   await expect(page).toHaveURL(/\/max-chess$/);
   await expect(page.getByRole("heading", { name: "See the game differently." })).toBeVisible();
   await page.getByRole("button", { name: "2D", exact: true }).click();
-  const board = page.getByRole("group", { name: "Chess squares" });
-  await board.getByRole("button", { name: "e2 white pawn" }).click();
-  await expect(board.getByRole("button", { name: "e4 empty, legal move" })).toBeVisible();
-  await board.getByRole("button", { name: "e4 empty, legal move" }).click();
-  await expect(board.getByRole("button", { name: "e4 white pawn" })).toBeVisible();
+  const board = page.getByRole("group", { name: "Chess board" });
+  await board.getByRole("button", { name: "e2 white p" }).click();
+  await expect(board.getByRole("button", { name: "e4 empty" })).toHaveClass(/selected/);
+  await board.getByRole("button", { name: "e4 empty" }).click();
+  await expect(board.getByRole("button", { name: "e4 white p" })).toBeVisible();
   await expect(page.getByText("Black to move", { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "2D", exact: true }).click();
-  await expect(board.getByRole("button", { name: "e4 white pawn" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "e4 white p" })).toBeVisible();
   await expect(page.getByText("Black to move", { exact: true })).toBeVisible();
-  await expect(page.locator(".chess-history")).toContainText("e4");
+  await expect(page.locator(".chess-move-list")).toContainText("e4");
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export PGN" }).click();
   const pgn = await downloaded;
@@ -24,7 +25,7 @@ test("opens MAX-CHESS from the Marketplace and plays a legal local game", async 
   const { readFile } = await import("node:fs/promises");
   expect(await readFile((await pgn.path())!, "utf8")).toContain("1. e4");
   await page.getByRole("button", { name: /Undo/ }).click();
-  await expect(board.getByRole("button", { name: "e2 white pawn" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "e2 white p" })).toBeVisible();
   await expect(page.getByText("White to move", { exact: true })).toBeVisible();
 });
 

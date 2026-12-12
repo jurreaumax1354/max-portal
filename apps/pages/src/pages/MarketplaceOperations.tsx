@@ -6,6 +6,8 @@ import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
 import { BemaxHud } from "../components/bemax/BemaxHud";
 import { SellerReview } from "../components/SellerReview";
+import { OwnerUpload } from "../components/OwnerUpload";
+import { useGovernor } from "../layouts/GovernorLayout";
 const load = (signal?: AbortSignal) =>
   api<Data>("/api/marketplace/operations", { signal });
 
@@ -19,6 +21,8 @@ const storefrontUrl = (() => {
 
 export default function MarketplaceOperations() {
   const state = useApi(load, 15000);
+  const { role, actorId } = useGovernor();
+  const [submissionRevision, setSubmissionRevision] = useState(0);
   const [showBemax, setShowBemax] = useState(false);
   const [openedBemax, setOpenedBemax] = useState(false);
   const [showSubmissions, setShowSubmissions] = useState(false);
@@ -48,10 +52,11 @@ export default function MarketplaceOperations() {
           {openedBemax && <BemaxHud />}
         </div>
       </section>
-      <section className="panel">
-        <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide seller submissions" : "Review seller submissions"}</button>
-        {showSubmissions && <SellerReview />}
-      </section>
+      {role === "Governor" && <OwnerUpload key={actorId} actorId={actorId} onComplete={() => setSubmissionRevision(value => value + 1)} />}
+      {role === "Governor" && <section className="panel">
+        <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide submissions" : "Review submissions"}</button>
+        {showSubmissions && <SellerReview key={submissionRevision} />}
+      </section>}
       <AsyncState {...state} retry={state.reload} />
       {state.data && (
         <>
