@@ -1,3 +1,5 @@
+import { allowsUnboundFixture } from "./session-write.js";
+import { factoryAuthorized, factoryFence, factoryGrant } from "./factory-authority.js";
 import {
   validatePackage,
   validatePublication,
@@ -34,6 +36,7 @@ interface Event {
   at: string;
 }
 interface Workflow {
+  recovery?: { stage: Stage; attempts: number; exhausted?: boolean };
   version?: 2;
   package?: ReleasePackage;
   packageDigest?: string;
@@ -53,6 +56,7 @@ interface Workflow {
   qa?: ExecutionEvidence;
 }
 const RETRY_MS = 30_000;
+const MAX_STAGE_DELIVERIES = 5;
 
 /** Existing per-product DO owns workflow state; D1 is an idempotent projection. */
 export class ProductFactoryActor extends DurableObject<Env> {
@@ -67,6 +71,7 @@ export class ProductFactoryActor extends DurableObject<Env> {
         note?: string;
         owner?: string;
         actor?: string;
+        sessionId?: string;
       };
       const path = new URL(request.url).pathname;
       if (path === "/allocate" || path === "/release")
@@ -77,6 +82,14 @@ export class ProductFactoryActor extends DurableObject<Env> {
           { error: "Actor product mismatch" },
           { status: 409 },
         );
+      if (state?.recovery?.exhausted) {
+        await this.escalate(state);
+        return Response.json({ error: state.message }, { status: 409 });
+      }
+      if (!await factoryAuthorized(this.env, body.productId)) {
+        if (state && (state.pending || state.status !== "completed")) await this.stopForAuthority(state);
+        return Response.json({ error: "Factory execution authority unavailable" }, { status: 403 });
+      }
       if (state) await this.project(state);
       if (path === "/decision") {
         if (
@@ -102,6 +115,12 @@ export class ProductFactoryActor extends DurableObject<Env> {
             { error: "Verified package required" },
             { status: 409 },
           );
+        if (body.sessionId && body.actor) {
+          await factoryGrant(this.env.DB, state.productId, body.actor, body.sessionId, true).run();
+          const issuer = await this.env.DB.prepare("SELECT actor,json_extract(details,'$.sessionId') AS session FROM security_audit WHERE id=?")
+            .bind("factory-decision-"+state.productId).first<{actor:string;session:string}>();
+          if (issuer?.actor !== body.actor || issuer.session !== body.sessionId || !await factoryAuthorized(this.env,state.productId)) return Response.json({error:"Approval authority unavailable"},{status:403});
+        } else if (!allowsUnboundFixture(this.env)) return Response.json({error:"Governor session required"},{status:403});
         state.decision = { status: body.status!, note: body.note ?? "" };
         await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
         await this.transition(
@@ -195,13 +214,32 @@ export class ProductFactoryActor extends DurableObject<Env> {
     await this.ctx.blockConcurrencyWhile(async () => {
       const state = await this.ctx.storage.get<Workflow>("workflow");
       if (!state) return;
-      // Keep retrying beyond Cloudflare's bounded automatic alarm retries.
+      if (!state.pending && (state.status === "completed" || (state.approvalId && !state.decision))) {
+        await this.ctx.storage.deleteAlarm();
+        return;
+      }
+      if (state.recovery?.exhausted || (state.recovery?.stage === state.stage && state.recovery.attempts >= MAX_STAGE_DELIVERIES)) {
+        await this.escalate(state);
+        return;
+      }
+      if (!await factoryAuthorized(this.env, state.productId)) {
+        await this.stopForAuthority(state);
+        return;
+      }
+      if (state.recovery?.stage !== state.stage) state.recovery = { stage: state.stage, attempts: 0 };
+      // Charge the delivery before external work so an interruption consumes a try.
+      state.recovery.attempts++;
+      await this.ctx.storage.put("workflow", state);
       await this.ctx.storage.setAlarm(Date.now() + RETRY_MS);
       try {
         await this.project(state);
         if (state.status !== "completed") await this.advance(state);
       } catch (error) {
         // Pending journals must be replayed first; never overwrite an unprojected transition.
+        if (!await factoryAuthorized(this.env, state.productId)) {
+          await this.stopForAuthority(state);
+          return;
+        }
         if (!state.pending)
           await this.block(
             state,
@@ -216,6 +254,26 @@ export class ProductFactoryActor extends DurableObject<Env> {
       else if (!state.pending && state.status === "running")
         await this.ctx.storage.setAlarm(Date.now() + 1);
     });
+  }
+
+  private async stopForAuthority(state: Workflow) {
+    await this.recordStop(state, "Factory execution authority unavailable; Governor reconciliation required");
+  }
+
+  private async escalate(state: Workflow) {
+    state.recovery = { stage: state.stage, attempts: MAX_STAGE_DELIVERIES, exhausted: true };
+    await this.recordStop(state, "Factory stage retry limit reached; Governor reconciliation required");
+  }
+
+  private async recordStop(state: Workflow, reason: string) {
+    state.status = "blocked";
+    state.message = reason;
+    // Preserve pending journal and receipts. Only this disposition is replayable.
+    await this.ctx.storage.put("workflow", state);
+    await this.env.DB.prepare(`INSERT INTO factory_runs(id,product_id,status,stage,message) VALUES(?,?,'blocked',?,?)
+      ON CONFLICT(id) DO UPDATE SET status='blocked',message=excluded.message,updated_at=CURRENT_TIMESTAMP`)
+      .bind(state.id, state.productId, state.stage, state.message).run();
+    await this.ctx.storage.deleteAlarm();
   }
 
   private async advance(state: Workflow) {
@@ -489,6 +547,7 @@ export class ProductFactoryActor extends DurableObject<Env> {
     actor = "automation",
     reason = `${engine} completed`,
   ) {
+    if (!await factoryAuthorized(this.env, state.productId)) throw new Error("Factory authority unavailable");
     const blocked =
       (evidence as { blocked?: boolean }).blocked ||
       (!!state.approvalId && !state.decision);
@@ -521,6 +580,7 @@ export class ProductFactoryActor extends DurableObject<Env> {
   private async project(state: Workflow) {
     const event = state.pending;
     if (!event) return;
+    if (!await factoryAuthorized(this.env, state.productId)) throw new Error("Factory authority unavailable");
     const db = this.env.DB;
     const score = scoringEngine(state.stage);
     const statements = [
@@ -678,6 +738,12 @@ export class ProductFactoryActor extends DurableObject<Env> {
           ),
       );
     }
+    // A required audit event in the same D1 transaction fences every projection.
+    // event_type is NOT NULL: loss of authority rolls the whole batch back.
+    statements.unshift(db.prepare(`INSERT INTO security_audit(id,event_type,actor,resource,details,created_at)
+      VALUES(?,(SELECT CASE WHEN ${factoryFence(this.env,"p.id")} THEN 'factory_projection' END FROM products p WHERE p.id=?),
+        ?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind("factory-projection-"+state.id+"-"+event.sequence,state.productId,event.actor,state.productId,
+          JSON.stringify({runId:state.id,sequence:event.sequence}),event.at));
     await db.batch(statements);
     delete state.pending;
     await this.ctx.storage.put("workflow", state);

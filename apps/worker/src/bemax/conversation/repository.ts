@@ -1,3 +1,4 @@
+import { liveWriter, SessionEnded } from "../../session-write.js";
 import type { AppendMessageInput, Conversation, ConversationMessage, CreateConversationInput } from "./types.js";
 
 interface ConversationRow {
@@ -46,7 +47,7 @@ export class ConversationRepository {
     return (result.results ?? []).map((row) => this.toConversation(row));
   }
 
-  async append(input: AppendMessageInput): Promise<ConversationMessage> {
+  async append(input: AppendMessageInput, sessionId: string | null = null): Promise<ConversationMessage> {
     const owner = await this.get(input.conversationId, input.ownerId);
     if (!owner) throw new Error("Conversation not found");
     const content = input.content.trim();
@@ -54,12 +55,13 @@ export class ConversationRepository {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const metadata = input.metadata === undefined ? null : JSON.stringify(input.metadata);
-    await this.db.batch([
-      this.db.prepare("INSERT INTO bemax_messages (id, conversation_id, role, content, created_at, metadata) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(id, input.conversationId, input.role, content, createdAt, metadata),
-      this.db.prepare("UPDATE bemax_conversations SET updated_at = ? WHERE id = ? AND owner_id = ?")
-        .bind(createdAt, input.conversationId, input.ownerId),
+    const [write] = await this.db.batch([
+      this.db.prepare(`INSERT INTO bemax_messages (id, conversation_id, role, content, created_at, metadata) SELECT ?, ?, ?, ?, ?, ? WHERE ${liveWriter}`)
+        .bind(id, input.conversationId, input.role, content, createdAt, metadata, sessionId, sessionId, input.ownerId),
+      this.db.prepare("UPDATE bemax_conversations SET updated_at = ? WHERE id = ? AND owner_id = ? AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=?)")
+        .bind(createdAt, input.conversationId, input.ownerId, id),
     ]);
+    if (!write?.meta.changes) throw new SessionEnded();
     return { id, conversationId: input.conversationId, role: input.role, content, createdAt, metadata: input.metadata };
   }
 

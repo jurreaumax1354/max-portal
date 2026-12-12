@@ -51,14 +51,15 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
   }
   await env.DB.batch(statements);
 }
-export async function getSecuritySummary(env: Env) {
+export const visibleAudit = "(actor=? OR (COALESCE(resource,'')!='staff.session' AND event_type NOT IN ('factory_authorized','factory_decision_authorized')))";
+export async function getSecuritySummary(env: Env, viewer: string) {
   const now = Date.now();
   const day = new Date(now - 86400000).toISOString();
   const hour = new Date(now - 3600000).toISOString();
   const counts = await env.DB.prepare(`SELECT SUM(CASE WHEN created_at>=? THEN 1 ELSE 0 END) AS lastHour, COUNT(*) AS lastDay
     FROM authorization_audit WHERE created_at>=?`).bind(hour, day).first<{ lastHour: number | null; lastDay: number }>();
   const common = await env.DB.prepare(`SELECT resource,COUNT(*) AS count FROM authorization_audit WHERE created_at>=? GROUP BY resource ORDER BY count DESC,resource LIMIT 5`).bind(day).all<{ resource: string; count: number }>();
-  const events = await env.DB.prepare(`SELECT id,event_type AS type,actor,role,resource,details,created_at AS createdAt FROM security_audit ORDER BY created_at DESC,id DESC LIMIT 100`).all();
+  const events = await env.DB.prepare(`SELECT id,event_type AS type,actor,role,resource,details,created_at AS createdAt FROM security_audit WHERE ${visibleAudit} ORDER BY created_at DESC,id DESC LIMIT 100`).bind(viewer).all();
   const alerts = await env.DB.prepare("SELECT id,category,severity,count,event_count AS eventCount,threshold,status,assigned_to AS assignedTo,assigned_by AS assignedBy,assigned_at AS assignedAt,acknowledged_at AS acknowledgedAt,archived_at AS archivedAt,created_at AS createdAt,notes,first_seen AS firstSeen,last_seen AS lastSeen,cooldown_until AS cooldownUntil,resolved_at AS resolvedAt FROM security_alerts ORDER BY last_seen DESC,id DESC LIMIT 100").all();
   return { alerts: alerts.results, scope: "API authentication and authorization denials", lastHour: counts?.lastHour ?? 0, lastDay: counts?.lastDay ?? 0, common: common.results, events: events.results };
 }

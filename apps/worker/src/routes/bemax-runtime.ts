@@ -1,3 +1,4 @@
+import { SessionEnded } from "../session-write.js";
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
@@ -83,7 +84,7 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const reasoner = new ContextReasoner(provider);
     const runtime = new BemaxRuntime(reasoner, new MemoryConsolidator(identity.id));
 
-    await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "user", content: body.message });
+    await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "user", content: body.message }, identity.sessionId);
     const result = await runtime.process({ conversationId: conversation.id, message: body.message }, memories, webSources, recentHistory);
 
     // Persist only the memories derived by this turn and then link them within this owner's graph.
@@ -94,13 +95,14 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     }));
     const consolidation = new MemoryConsolidator(identity.id).consolidate(exchange);
     for (const memory of consolidation.memories) await graph.addNode({ ownerId: identity.id, type: memory.type,
-      label: memory.title, content: memory.summary, metadata: { confidence: memory.confidence, sourceMessageIds: memory.sourceMessageIds ?? [], source: "conversation-consolidation" } });
+      label: memory.title, content: memory.summary, metadata: { confidence: memory.confidence, sourceMessageIds: memory.sourceMessageIds ?? [], source: "conversation-consolidation" } }, identity.sessionId);
     // Existing graph records are durable; generated link candidates are intentionally omitted here because
     // addNode assigns canonical persisted IDs distinct from the consolidator's temporary candidate IDs.
     await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "assistant",
-      content: result.response, metadata: { confidence: result.confidence, memoriesUsed: result.memoriesUsed, ...(webSources.length ? { webSources } : {}) } });
+      content: result.response, metadata: { confidence: result.confidence, memoriesUsed: result.memoriesUsed, ...(webSources.length ? { webSources } : {}) } }, identity.sessionId);
     return json(body.webSearch === true ? { ...result, webSources } : result);
   } catch (error) {
+    if (error instanceof SessionEnded) return json({ error: "Staff sign-in required" }, 401);
     const message = error instanceof Error ? error.message : "BEMAX request failed";
     return json({ error: message }, 503);
   }

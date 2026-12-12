@@ -1,6 +1,6 @@
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
-import { getSecuritySummary } from "../security-audit.js";
+import { getSecuritySummary, visibleAudit } from "../security-audit.js";
 import { readObject } from "../customer-auth.js";
 
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
@@ -49,7 +49,7 @@ function filtersFor(params: URLSearchParams) {
   if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) throw new Error("Invalid filter");
   return filters;
 }
-async function queryAudit(env: Env, params: URLSearchParams, exporting: boolean) {
+async function queryAudit(env: Env, params: URLSearchParams, exporting: boolean, viewer: string) {
   const supported = new Set(["type", "eventType", "actor", "role", "resource", "startDate", "endDate", "limit", "cursor", "format"]);
   for (const name of params.keys()) if (!supported.has(name)) throw new Error("Invalid filter");
   if (params.has("eventType") && params.has("type")) throw new Error("Invalid filter");
@@ -65,7 +65,7 @@ async function queryAudit(env: Env, params: URLSearchParams, exporting: boolean)
   if (exporting && cursorValue !== null) throw new Error("Invalid filter");
   const cursor = cursorValue !== null ? await readCursor(cursorValue, filterKey, env.WORKFLOW_CURSOR_SIGNING_KEY) : undefined;
   const fields: Record<string, string> = { type: "event_type", actor: "actor", role: "role", resource: "resource" };
-  const where: string[] = [], values: (string | number)[] = [];
+  const where: string[] = [visibleAudit], values: (string | number)[] = [viewer];
   for (const [name, value] of Object.entries(filters)) {
     if (fields[name]) { where.push(`${fields[name]}=?`); values.push(value); }
     else { where.push(`created_at ${name === "startDate" ? ">=" : "<="} ?`); values.push(value); }
@@ -89,6 +89,18 @@ export async function securityApi(request: Request, env: Env): Promise<Response 
   if (!identity) return json({ error: "Staff sign-in required" }, 401);
   if (identity.role !== "Governor") return json({ error: "Governor permission required" }, 403);
   try {
+    // Private Portal read model: never enumerate a different owner's sessions.
+    if (path === "/api/security/internal/my-sessions") {
+      if (request.method !== "GET") return json({error:"Method not allowed"},405);
+      if (!identity.sessionId) return json({error:"An issued Governor session is required"},403);
+      const cursor = url.searchParams.get("before");
+      if (cursor && !/^[a-f0-9-]{36}$/i.test(cursor)) return json({error:"Invalid cursor"},400);
+      const rows = await env.DB.prepare(`SELECT id,created_at AS createdAt,expires_at AS expiresAt,
+        CASE WHEN revoked_at IS NOT NULL THEN 'revoked' WHEN expires_at<=? THEN 'expired' ELSE 'active' END AS status
+        FROM staff_sessions WHERE user_id=? AND (? IS NULL OR (created_at,id)<(SELECT created_at,id FROM staff_sessions WHERE id=? AND user_id=?))
+        ORDER BY created_at DESC,id DESC LIMIT 26`).bind(Date.now(),identity.id,cursor,cursor,identity.id).all<{id:string}>();
+      return json({items:rows.results.slice(0,25),next:rows.results.length>25 ? rows.results[24]!.id : null});
+    }
     const alertDetail = path.match(/^\/api\/security\/alerts\/([\w-]{1,120})$/);
     if (request.method === "GET" && alertDetail) {
       const alert = await env.DB.prepare(`SELECT id,category,severity,status,count,event_count AS eventCount,threshold,
@@ -102,14 +114,14 @@ export async function securityApi(request: Request, env: Env): Promise<Response 
       return json({ items: rows.results });
     }
     if (request.method === "GET" && (path === "/api/security/alerts" || path === "/api/security/metrics")) {
-      const summary = await getSecuritySummary(env);
+      const summary = await getSecuritySummary(env,identity.id);
       return json(path.endsWith("/alerts") ? { items: summary.alerts } : summary);
     }
     if (request.method === "GET" && (path === "/api/security/audit" || path === "/api/security/export")) {
       const exporting = path.endsWith("/export");
       const format = url.searchParams.get("format") ?? "json";
       if (exporting && !["json", "csv"].includes(format)) return json({ error: "Invalid export format" }, 400);
-      const result = await queryAudit(env, url.searchParams, exporting);
+      const result = await queryAudit(env, url.searchParams, exporting,identity.id);
       if (!exporting || format === "json") return json(result);
       const columns = ["createdAt", "type", "actor", "role", "resource", "details"] as const;
       const csv = ["timestamp,event_type,actor,role,resource,details", ...result.items.map((row) => columns.map((column) => csvCell(row[column])).join(","))].join("\r\n");

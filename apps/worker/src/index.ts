@@ -1,7 +1,8 @@
+import { allowsUnboundFixture } from "./session-write.js";
 import { runScheduledSportsJob } from "./scheduled.js";
 import { captureIntelligence } from "./universe-api.js";
 import { reconcileCompensation } from "./execution.js";
-import { protectPortal, auditAccess } from "./access.js";
+import { protectPortal, auditAccess, staffStillConfigured } from "./access.js";
 import { auditSecurityDenial } from "./security-audit.js";
 import { escalationPolicies } from "../../../services/security/escalation-policies.js";
 import { D1EscalationRepository } from "../../../services/security/d1-escalation-repository.js";
@@ -47,7 +48,7 @@ export default {
       env.DB.prepare("UPDATE staff_refresh_rotations SET encrypted_response='' WHERE encrypted_response!='' AND token_hash IN (SELECT token_hash FROM staff_refresh_tokens WHERE expires_at<=?)").bind(Date.now()),
     ]).catch(() => console.error("Staff session cleanup failed")));
     if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.RESEARCH_RUNTIME_ENABLED === "true") {
-      ctx.waitUntil(recoverResearchExecutions(env.DB, env.RESEARCH_SOURCE).catch(() => console.error("Research runtime recovery failed")));
+      ctx.waitUntil(recoverResearchExecutions(env.DB, env.RESEARCH_SOURCE, !allowsUnboundFixture(env), actor => staffStillConfigured(actor,"Governor",new Request(allowsUnboundFixture(env) ? "http://localhost/" : "https://portal.internal/"),env)).catch(() => console.error("Research runtime recovery failed")));
       ctx.waitUntil(recoverResearchStartups(env).catch(() => console.error("Research startup recovery failed")));
     }
     if ((env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production") || env.PROJECT_ORCHESTRATION_ENABLED === "true")

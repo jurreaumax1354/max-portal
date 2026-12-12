@@ -1,3 +1,4 @@
+import { factoryAuthorized, factoryFence } from "./factory-authority.js";
 import type { Env } from "./types";
 export function executionCapacity(raw: string | undefined): number {
   const n = Number(raw ?? 2);
@@ -20,6 +21,10 @@ export async function executeTracked<T>(
   validate: (input: unknown) => T,
 ): Promise<T | null> {
   const { id, productId, runId, worker, leaseExpiresAt } = operation;
+  if (!await factoryAuthorized(env,productId)) throw new Error("Factory execution authority unavailable");
+  const fence = factoryFence(env, "worker_operations.product_id");
+  const current = `id=? AND status='running' AND attempts=? AND lease_expires_at=?
+    AND lease_expires_at>(julianday('now')-2440587.5)*86400000 AND ${fence}`;
   const saved = await env.DB.prepare(
     "SELECT product_id AS productId,run_id AS runId,worker,status,evidence FROM worker_operations WHERE id=?",
   )
@@ -40,12 +45,16 @@ export async function executeTracked<T>(
     throw new Error("Operation identity does not match its recorded owner");
   if (saved?.status === "verified" && saved.evidence)
     return validate(JSON.parse(saved.evidence));
-  await env.DB.prepare(
-    `INSERT INTO worker_operations(id,product_id,run_id,worker,attempts,status,lease_expires_at) VALUES (?,?,?,?,1,'running',?)
- ON CONFLICT(id) DO UPDATE SET attempts=attempts+1,status='running',lease_expires_at=excluded.lease_expires_at,message='',updated_at=CURRENT_TIMESTAMP`,
-  )
-    .bind(id, productId, runId, worker, leaseExpiresAt)
-    .run();
+  const claim = await env.DB.prepare(
+    `INSERT INTO worker_operations(id,product_id,run_id,worker,attempts,status,lease_expires_at)
+    SELECT ?,p.id,?,?,1,'running',? FROM products p WHERE p.id=? AND ${factoryFence(env,"p.id")}
+    AND ?>(julianday('now')-2440587.5)*86400000
+    ON CONFLICT(id) DO UPDATE SET attempts=attempts+1,status='running',lease_expires_at=excluded.lease_expires_at,message='',updated_at=CURRENT_TIMESTAMP
+    WHERE worker_operations.product_id=excluded.product_id AND worker_operations.run_id=excluded.run_id
+      AND worker_operations.worker=excluded.worker AND worker_operations.status!='verified'
+      AND (worker_operations.status!='running' OR worker_operations.lease_expires_at<=(julianday('now')-2440587.5)*86400000)
+    RETURNING attempts`).bind(id,runId,worker,leaseExpiresAt,productId,leaseExpiresAt).first<{attempts:number}>();
+  if (!claim) return null;
   try {
     const response = await binding.fetch(url, {
       method: "POST",
@@ -55,9 +64,9 @@ export async function executeTracked<T>(
     });
     if (response.status === 202) {
       await env.DB.prepare(
-        "UPDATE worker_operations SET status='pending',message='Adapter still processing',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+        `UPDATE worker_operations SET status='pending',message='Adapter still processing',updated_at=CURRENT_TIMESTAMP WHERE ${current}`,
       )
-        .bind(id)
+        .bind(id,claim.attempts,leaseExpiresAt)
         .run();
       return null;
     }
@@ -66,17 +75,17 @@ export async function executeTracked<T>(
     if (Date.now() >= leaseExpiresAt)
       throw new Error("Execution lease expired before evidence was received");
     const evidence = validate(await response.json());
-    await env.DB.prepare(
-      "UPDATE worker_operations SET status='verified',evidence=?,message='',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+    const stored = await env.DB.prepare(
+      `UPDATE worker_operations SET status='verified',evidence=?,message='',updated_at=CURRENT_TIMESTAMP WHERE ${current}`,
     )
-      .bind(JSON.stringify(evidence), id)
+      .bind(JSON.stringify(evidence), id,claim.attempts,leaseExpiresAt)
       .run();
-    return evidence;
+    return stored.meta.changes ? evidence : null;
   } catch (e) {
     await env.DB.prepare(
-      "UPDATE worker_operations SET status='blocked',message=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      `UPDATE worker_operations SET status='blocked',message=?,updated_at=CURRENT_TIMESTAMP WHERE ${current}`,
     )
-      .bind(e instanceof Error ? e.message : "Execution unavailable", id)
+      .bind(e instanceof Error ? e.message : "Execution unavailable", id,claim.attempts,leaseExpiresAt)
       .run();
     throw e;
   }
@@ -110,8 +119,9 @@ export function validateCompensation(
   return { operationId, ...plan, reversed: true, receipt: receipt.href };
 }
 export async function reconcileCompensation(env: Env) {
+  await env.DB.prepare("UPDATE compensation_jobs SET status='blocked',message='Retry limit reached; Governor reconciliation required',lease_until=0 WHERE attempts>=5 AND status='running' AND lease_until<=?").bind(Date.now()).run();
   const jobs = await env.DB.prepare(
-    `SELECT id,product_id AS productId,run_id AS runId,plan,attempts FROM compensation_jobs WHERE status!='completed' AND lease_until<? AND next_attempt<=? ORDER BY updated_at LIMIT 25`,
+    `SELECT id,product_id AS productId,run_id AS runId,plan,attempts FROM compensation_jobs WHERE status!='completed' AND attempts<5 AND lease_until<? AND next_attempt<=? ORDER BY updated_at LIMIT 25`,
   )
     .bind(Date.now(), Date.now())
     .all<{
@@ -124,7 +134,7 @@ export async function reconcileCompensation(env: Env) {
   for (const job of jobs.results) {
     const lease = Date.now() + 60000;
     const claim = await env.DB.prepare(
-      "UPDATE compensation_jobs SET lease_until=?,status='running',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until<? AND status!='completed'",
+      "UPDATE compensation_jobs SET lease_until=?,status='running',attempts=attempts+1,updated_at=CURRENT_TIMESTAMP WHERE id=? AND attempts<5 AND lease_until<? AND status!='completed'",
     )
       .bind(lease, job.id, Date.now())
       .run();
@@ -162,10 +172,10 @@ export async function reconcileCompensation(env: Env) {
       if (!evidence) throw new Error("Compensation is processing");
       await env.DB.batch([
         env.DB.prepare(
-          "UPDATE compensation_jobs SET status='completed',evidence=?,lease_until=0,message='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until=?",
+          `UPDATE compensation_jobs SET status='completed',evidence=?,lease_until=0,message='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until=? AND lease_until>(julianday('now')-2440587.5)*86400000 AND ${factoryFence(env,"compensation_jobs.product_id")}`,
         ).bind(JSON.stringify(evidence), job.id, lease),
         env.DB.prepare(
-          "INSERT OR IGNORE INTO activity(id,product_id,title,department,kind) VALUES (?,?,'Rejected package resources compensated with verified evidence','OPS','info')",
+          "INSERT OR IGNORE INTO activity(id,product_id,title,department,kind) SELECT id,product_id,'Rejected package resources compensated with verified evidence','OPS','info' FROM compensation_jobs WHERE id=? AND product_id=? AND status='completed'",
         ).bind(job.id, job.productId),
       ]);
     } catch (e) {
@@ -174,7 +184,7 @@ export async function reconcileCompensation(env: Env) {
         "UPDATE compensation_jobs SET status='blocked',message=?,lease_until=0,next_attempt=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until=?",
       )
         .bind(
-          e instanceof Error ? e.message : "Compensation unavailable",
+          job.attempts + 1 >= 5 ? "Retry limit reached; Governor reconciliation required" : e instanceof Error ? e.message : "Compensation unavailable",
           Date.now() + delay,
           job.id,
           lease,

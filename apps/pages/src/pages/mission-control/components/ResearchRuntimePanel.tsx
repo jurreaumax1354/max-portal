@@ -59,7 +59,7 @@ export function ResearchRuntimePanel({ workflow, reloadWorkflow }: { workflow: W
         </ul>
       </details>}
       {data.startup && <p>Startup: {data.startup.status} · {data.startup.stage}{data.startup.failure_code ? ` · ${data.startup.failure_code}` : ""}</p>}
-      {data.assignments.length === 0 ? <p>No assignment yet.</p> : data.assignments.map((item) => <p key={item.assignmentId}>Assignment {item.assignmentId} · {item.icvId} · {item.status}{item.nextRetryAt ? ` · retry scheduled after ${item.nextRetryAt}` : ""}{item.failureReason ? ` · ${item.failureReason}` : ""}</p>)}
+      {data.assignments.length === 0 ? <p>No assignment yet.</p> : data.assignments.map((item) => <p key={item.assignmentId}>Assignment {item.assignmentId} · {item.icvId} · {item.status}{item.retryCount !== undefined && ` · retries: ${item.retryCount}`}{item.failureReason?.startsWith("AUTH_004") && " · Governor review required: execution authority is no longer current"}{item.nextRetryAt ? ` · retry scheduled after ${item.nextRetryAt}` : ""}{item.failureReason ? ` · ${item.failureReason}` : ""}</p>)}
       {workflow.status === "queued" && (!data.executionEnabled || data.startBlocker === "runtime_disabled"
         ? <p>Research execution is not enabled in this environment.</p>
         : data.startBlocker === "source_unconfigured"

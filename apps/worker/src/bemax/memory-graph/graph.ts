@@ -1,3 +1,4 @@
+import { liveWriter, SessionEnded } from "../../session-write.js";
 import type { MemoryEdge, MemoryNode, MemoryNodeType } from "./types.js";
 
 interface NodeRow { id: string; owner_id: string; type: MemoryNodeType; label: string; content: string; created_at: string; metadata: string | null }
@@ -7,12 +8,13 @@ interface EdgeRow { id: string; owner_id: string; source_id: string; target_id: 
 export class MemoryGraph {
   constructor(private readonly db: D1Database) {}
 
-  async addNode(input: Omit<MemoryNode, "id" | "createdAt">): Promise<MemoryNode> {
+  async addNode(input: Omit<MemoryNode, "id" | "createdAt">, sessionId: string | null = null): Promise<MemoryNode> {
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
-    await this.db.prepare("INSERT INTO bemax_memory_nodes (id, owner_id, type, label, content, created_at, metadata) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    const write = await this.db.prepare(`INSERT INTO bemax_memory_nodes (id, owner_id, type, label, content, created_at, metadata) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${liveWriter}`)
       .bind(id, input.ownerId, input.type, input.label.slice(0, 200), input.content.slice(0, 100_000), createdAt,
-        input.metadata === undefined ? null : JSON.stringify(input.metadata)).run();
+        input.metadata === undefined ? null : JSON.stringify(input.metadata), sessionId, sessionId, input.ownerId).run();
+    if (!write.meta.changes) throw new SessionEnded();
     return { ...input, id, createdAt };
   }
 
