@@ -65,6 +65,7 @@ export function post<T>(path: string, body: unknown = {}) {
 }
 
 export interface Item {
+  previewOnly?: boolean;
   id: string;
   slug: string;
   title: string;

@@ -33,7 +33,8 @@
     "openapi:bundle": "redocly bundle openapi/openapi.yaml --output dist/openapi/portal-os.yaml",
     "openapi:runtime": "node scripts/build-runtime-openapi.mjs && redocly lint dist/openapi/runtime-v1.yaml --extends=minimal",
     "openapi:lint": "redocly lint openapi/openapi.yaml --extends=minimal --skip-rule=operation-2xx-response --skip-rule=no-unused-components && npm run openapi:bundle && spectral lint dist/openapi/portal-os.yaml && node scripts/validate-openapi-contract.mjs",
-    "openapi:test-rules": "node scripts/test-openapi-rbac.mjs"
+    "openapi:test-rules": "node scripts/test-openapi-rbac.mjs",
+    "seed:marketplace:local": "wrangler d1 execute DB --local --config wrangler.marketplace.toml --file apps/worker/d1/marketplace-preview-seed.sql"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.7",

@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import marketplace from "../../apps/worker/src/marketplace-worker";
 import type { Env } from "../../apps/worker/src/types";
 import { sha256 } from "../../apps/worker/src/access";
+import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
+import { sellerReviewApi } from "../../apps/worker/src/marketplace-seller";
 
-const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
+const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
 const origin = "https://market.test";
 const tokenA = "a".repeat(64), tokenB = "b".repeat(64);
 const headersA = { Cookie: `max_session=${tokenA}` };
@@ -22,6 +24,8 @@ const review = (path: string, options: RequestInit = {}, token = "synthetic-test
 beforeEach(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
   await bindings.DB.batch([
+    bindings.DB.prepare("DELETE FROM marketplace_owner_submission_events"),
+    bindings.DB.prepare("DELETE FROM marketplace_owner_submissions"),
     bindings.DB.prepare("DELETE FROM marketplace_seller_submission_events WHERE submission_id IN (SELECT id FROM marketplace_seller_submissions WHERE customer_id IN ('seller-a','seller-b'))"),
     bindings.DB.prepare("DELETE FROM marketplace_seller_submissions WHERE customer_id IN ('seller-a','seller-b')"),
     bindings.DB.prepare("DELETE FROM customer_sessions WHERE customer_id IN ('seller-a','seller-b')"),
@@ -85,4 +89,49 @@ describe("seller submissions", () => {
       SELECT 'storage-'||i,'seller-b','storage-key-'||i,'hash','Title','Summary','art',0,'USD','file.txt',98304,'hash',hex(zeroblob(65536)),1 FROM n`).run();
     expect((await submit()).status).toBe(429);
   });
+  it("lets Governors upload using Portal credentials, replay, review and withdraw their files", async () => {
+    const options = { method: "POST", headers: { "Idempotency-Key": "owner-upload-key" }, body: JSON.stringify(body) };
+    expect((await SELF.fetch("https://portal.test/api/marketplace/owner-submissions", options)).status).toBe(401);
+    expect((await review("/api/marketplace/owner-submissions", options, "synthetic-operator-token")).status).toBe(403);
+    expect((await review("/api/marketplace/owner-submissions", { ...options, body: JSON.stringify({ ...body, rightsConfirmed: false }) })).status).toBe(400);
+    const created = await review("/api/marketplace/owner-submissions", options);
+    expect(created.status).toBe(201);
+    const { item } = await created.json() as { item: { id: string } };
+    const replay = await review("/api/marketplace/owner-submissions", options);
+    expect(replay.status).toBe(200);
+    expect((await replay.json() as { replayed: boolean }).replayed).toBe(true);
+    expect((await review("/api/marketplace/owner-submissions", { ...options, body: JSON.stringify({ ...body, title: "Changed" }) })).status).toBe(409);
+    const listed = await (await review("/api/marketplace/submissions")).json() as { items: Array<{ id: string; source: string; ownerId: string }> };
+    expect(listed.items).toContainEqual(expect.objectContaining({ id: item.id, source: "owner", ownerId: "governor" }));
+    expect((await review(`/api/marketplace/owner-submissions/${item.id}/file`)).status).toBe(200);
+    expect((await review(`/api/marketplace/owner-submissions/${item.id}/approve`, { method: "POST", body: JSON.stringify({ note: "Reviewed the file" }) })).status).toBe(200);
+    expect((await review(`/api/marketplace/owner-submissions/${item.id}/withdraw`, { method: "POST" }, "synthetic-second-governor-token")).status).toBe(404);
+    expect((await review(`/api/marketplace/owner-submissions/${item.id}/withdraw`, { method: "POST" })).status).toBe(200);
+    expect((await review(`/api/marketplace/owner-submissions/${item.id}/file`)).status).toBe(404);
+    const events = await bindings.DB.prepare("SELECT actor,event_type AS eventType FROM marketplace_owner_submission_events WHERE submission_id=? ORDER BY id").bind(item.id).all();
+    expect(events.results).toEqual([{ actor: "governor", eventType: "submitted" }, { actor: "governor", eventType: "approved" }, { actor: "governor", eventType: "withdrawn" }]);
+    expect((await (await market("/api/products")).json() as { items: unknown[] }).items).toHaveLength(0);
+  });
+  it("accepts a live Portal Governor session and rejects it after revocation", async () => {
+    const now = Date.now(), sessionId = crypto.randomUUID();
+    const production = { ...bindings, ENV: "production", ENVIRONMENT: "production", STAFF_JWT_SECRET: "synthetic-only-signing-key-at-least-32-characters" };
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)").bind(sessionId, "governor", now, now + 60000).run();
+    const token = await signStaffJwt(production, { userId: "governor", role: "Governor", sessionId, tokenId: crypto.randomUUID() });
+    const request = () => new Request("https://portal.test/api/marketplace/owner-submissions", { method: "POST", headers: { Authorization: `Bearer ${token}`, "Idempotency-Key": "portal-session-key" }, body: JSON.stringify(body) });
+    expect((await sellerReviewApi(request(), production))?.status).toBe(201);
+    await bindings.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(now, sessionId).run();
+    expect((await sellerReviewApi(request(), production))?.status).toBe(401);
+  });
+  it("refuses to roll back stored owner submissions and audit events", async () => {
+    expect((await review("/api/marketplace/owner-submissions", { method: "POST", headers: { "Idempotency-Key": "owner-rollback-key" }, body: JSON.stringify(body) })).status).toBe(201);
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0051_marketplace_owner_submissions"]!)).rejects.toThrow(/CHECK/);
+  });
+  it("shares the encoded storage cap between customer and Governor uploads", async () => {
+    await bindings.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<128)
+      INSERT INTO marketplace_owner_submissions(id,owner_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
+      SELECT 'storage-'||i,'governor','storage-key-'||i,'hash','Title','Summary','art',0,'USD','file.txt',98304,'hash',hex(zeroblob(65536)),1 FROM n`).run();
+    expect((await submit()).status).toBe(429);
+    expect((await review("/api/marketplace/owner-submissions", { method: "POST", headers: { "Idempotency-Key": "owner-storage-key" }, body: JSON.stringify(body) })).status).toBe(429);
+  });
+
 });

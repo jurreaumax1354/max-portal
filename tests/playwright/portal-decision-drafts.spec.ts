@@ -60,13 +60,13 @@ test("recovers security and substrate recovery notes", async ({ page, baseURL })
 });
 
 test("recovers seller review notes and Institute decisions", async ({ page, baseURL }) => {
-  const submission = { id: "synthetic-submission", title: "Synthetic listing", summary: "Test", category: "game", priceMinor: 0, fileName: "test.txt", fileBytes: 1, contentSha256: "test", status: "pending", reviewNote: null };
+  const submission = { id: "synthetic-submission", title: "Synthetic listing", summary: "Test", category: "game", priceMinor: 0, fileName: "test.txt", fileBytes: 1, contentSha256: "test", status: "pending", reviewNote: null, source: "seller", ownerId: null };
   await page.route("**/api/marketplace/submissions", route => route.fulfill({ json: { items: [submission] } }));
   await page.goto(new URL("/portal/marketplace", baseURL).toString());
-  await page.getByRole("button", { name: "Review seller submissions" }).click();
+  await page.getByRole("button", { name: "Review submissions" }).click();
   await page.getByLabel("Review note").fill("Seller review draft");
   await page.reload();
-  await page.getByRole("button", { name: "Review seller submissions" }).click();
+  await page.getByRole("button", { name: "Review submissions" }).click();
   await expect(page.getByLabel("Review note")).toHaveValue("Seller review draft");
   const record = { id: "synthetic-record", version: 1, title: "Synthetic record", owner: "Test", division: "Research", decision: "pending", registry: "research", hash: "abc", uncertainty: { confidence: null, risk: "low" } };
   await page.route("**/api/uss/records?*", route => route.fulfill({ json: [record] }));
