@@ -48,6 +48,7 @@ describe("recorded MAX-SIM scenarios through the Portal Worker", () => {
   });
 
   it.each([
+    ["failed-only", "FAILED", null],
     ["pending-only", "PENDING", null],
     ["completed-without-nodes", "COMPLETED", "sim-completed-without-nodes"],
   ] as const)("preserves run metadata and distinguishes absent completed runs for %s", async (gameId, status, expectedId) => {
@@ -63,6 +64,16 @@ describe("recorded MAX-SIM scenarios through the Portal Worker", () => {
     });
     expect(tool.status).toBe(200);
     expect(await tool.json()).toEqual({ success: true, output: result });
+  });
+
+  it("keeps the configured Operator's staff GET separate from the Governor tool POST", async () => {
+    const headers = { ...governor, Authorization: "Bearer synthetic-operator-token", "Content-Type": "application/json" };
+    expect((await request(path, { headers })).status).toBe(200);
+    const denied = await request("/api/bemax/tools/execute", {
+      method: "POST", headers, body: JSON.stringify({ toolId: "max-sim.latest", input: { gameId: "game 42" } }),
+    });
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).not.toHaveProperty("output");
   });
 
   it("matches the existing BEEMAX tool result", async () => {

@@ -14,8 +14,9 @@ describe("project recovery status", () => {
     expect(projectStatus({ status: "running", steps: [pending] })).toBe("Waiting for recovery");
     expect(projectStepStatus(pending)).toEqual({
       label: "Waiting for recovery",
-      guidance: "No completed result was saved. The cause is not yet known; check the project logs before another attempt.",
+      guidance: "No project result is linked. The cause is not yet known; check the executor record before another attempt.",
     });
+    expect(projectStepStatus({ ...pending, resultId: "saved" }).guidance).toContain("A project result is linked");
     expect(projectStepStatus(step("failed", "EXECUTOR_UNAVAILABLE")).label).toBe("Needs attention");
   });
   it("preserves normal states and gives a safe message for an unknown failure", () => {

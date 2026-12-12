@@ -3,7 +3,7 @@ import { api } from "./client";
 import { gamesProjectPlan } from "../../../../icvs/games-project-plan";
 export interface ProjectSummary { id:string; name:string; module:string; status:string; actor:string }
 export interface ProjectStep { id:string; stepKey:string; name:string; capability:string; icvId:string; workflowId:string; assignmentId:string; status:string; attempts:number; failureCode:string|null; resultId:string|null; summary:string|null; payload:Record<string,unknown>|null }
-export interface Project extends ProjectSummary { discovery?: { template: typeof MAX_LAYER; idea: string; format: MaxLayerFormat }; factoryHandoff: {productId:string;createdAt:string}|null; steps:ProjectStep[]; dependencies:Array<{stepKey:string;dependsOn:string}>; events:Array<{id:string;stepId:string|null;eventType:string;actor:string;createdAt:string;correlationId:string}> }
+export interface Project extends ProjectSummary { correlationId?: string; discovery?: { template: typeof MAX_LAYER; idea: string; format: MaxLayerFormat }; factoryHandoff: {productId:string;createdAt:string}|null; steps:ProjectStep[]; dependencies:Array<{stepKey:string;dependsOn:string}>; events:Array<{id:string;stepId:string|null;eventType:string;actor:string;createdAt:string;correlationId:string}> }
 export const listProjects = (cursor: string | null, signal?: AbortSignal, conversationId?: string, excludeCancelled = false) => {
   const params = new URLSearchParams();
   if (cursor) params.set("cursor", cursor);

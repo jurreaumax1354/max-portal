@@ -6,6 +6,7 @@ export function DiscoveryResult({ result, awaitingReview }: { result: Record<str
     book: number; documentary: number; research: number; framework: number;
   };
   return <section aria-label="MAX-LAYER discovery package">
+    <p>This is an assessment of the idea. Its hypotheses and recommendations are not verified research findings.</p>
     <dl>{discoverySections.map(([key, label]) => <div key={key}>
       <dt><strong>{label}</strong></dt><dd>{String(result[key] ?? "")}</dd>
     </div>)}</dl>

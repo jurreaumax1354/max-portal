@@ -1,3 +1,4 @@
+import { ProjectStepEvidence } from "../ProjectStepEvidence";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { cancelProject, getProject, listProjects, retryProjectStep, reviewProject, startProject } from "../../api/projects";
@@ -66,6 +67,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
       <strong>{step.name}</strong>{step.icvId && <> · {step.icvId}</>} · {projectStepStatus(step).label}
       {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
       {projectStepStatus(step).guidance && <p>{projectStepStatus(step).guidance}</p>}
+      <ProjectStepEvidence step={step} correlationId={project.correlationId} />
       {step.summary && <p>{step.summary}</p>}
       {step.payload && <details open={step.status === "review" ? true : undefined}><summary>Result</summary>
         {step.stepKey === "discovery" && step.payload.discovery

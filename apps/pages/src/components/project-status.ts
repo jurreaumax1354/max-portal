@@ -5,7 +5,9 @@ export function projectStepStatus(step: ProjectStep): { label: string; guidance?
   if (!step.failureCode) return { label: step.status };
   if (step.failureCode === "EXECUTOR_UNAVAILABLE") return {
     label: step.status === "pending" ? "Waiting for recovery" : "Needs attention",
-    guidance: "No completed result was saved. The cause is not yet known; check the project logs before another attempt.",
+    guidance: step.resultId
+      ? "A project result is linked. Check it and the executor logs before another attempt."
+      : "No project result is linked. The cause is not yet known; check the executor record before another attempt.",
   };
   if (step.failureCode === "EXECUTOR_NOT_CONFIGURED") return {
     label: "Needs attention", guidance: "The project executor is not configured. Configure it before trying again.",

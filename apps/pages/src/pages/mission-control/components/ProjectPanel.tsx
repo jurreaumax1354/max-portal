@@ -1,3 +1,4 @@
+import { ProjectStepEvidence } from "../../../components/ProjectStepEvidence";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
 import { DiscoveryResult } from "./DiscoveryResult";
 import { useCallback, useContext, useEffect, useState } from "react";
@@ -98,6 +99,7 @@ export function ProjectPanel() {
       <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {projectStepStatus(step).label}
         {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
         {projectStepStatus(step).guidance && <p>{projectStepStatus(step).guidance}</p>}
+        <ProjectStepEvidence step={step} correlationId={detail.data?.correlationId} />
         {step.summary && <p>{step.summary}</p>}{step.payload && <details><summary>Result</summary>
           {detail.data?.discovery && step.stepKey === "discovery" && step.payload.discovery
             ? <DiscoveryResult result={step.payload.discovery as Record<string, unknown>} awaitingReview={step.status === "review"} />
