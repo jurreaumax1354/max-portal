@@ -1,0 +1,12 @@
+{
+  "version": "1.0.0",
+  "color": {
+    "canvas": "#10141e", "rail": "#151a26", "surface": "#1c2332", "raised": "#242d40",
+    "border": "#384258", "text": "#eff2fc", "muted": "#b8c4da", "primary": "#c5b8fc",
+    "on-primary": "#1b1432", "info": "#a9caff", "success": "#9ee0c3", "warning": "#f3d39f",
+    "error": "#ffc0c6", "control-hover": "#303b52", "alert-bg": "#391e2d"
+  },
+  "font": { "body": ["DM Sans", "system-ui", "sans-serif"], "heading": ["Manrope", "DM Sans", "system-ui", "sans-serif"] },
+  "rem": { "small": 0.86, "title-min": 1.75, "title-max": 2.6 },
+  "px": { "step": 4, "radius": 12, "focus": 2, "nav-min": 176, "nav-max": 224, "companion-min": 290, "companion-max": 410, "gutter-min": 14, "gutter-max": 28, "navigation": 960, "rail": 1120 }
+}

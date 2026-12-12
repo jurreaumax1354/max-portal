@@ -1,0 +1,34 @@
+/* MAX 1.0.0 • reference export; scoped to the adopting host. */
+.portal-shell {
+  --max-color-canvas: #10141e;
+  --max-color-rail: #151a26;
+  --max-color-surface: #1c2332;
+  --max-color-raised: #242d40;
+  --max-color-border: #384258;
+  --max-color-text: #eff2fc;
+  --max-color-muted: #b8c4da;
+  --max-color-primary: #c5b8fc;
+  --max-color-on-primary: #1b1432;
+  --max-color-info: #a9caff;
+  --max-color-success: #9ee0c3;
+  --max-color-warning: #f3d39f;
+  --max-color-error: #ffc0c6;
+  --max-color-control-hover: #303b52;
+  --max-color-alert-bg: #391e2d;
+  --max-font-body: "DM Sans", system-ui, sans-serif;
+  --max-font-heading: Manrope, "DM Sans", system-ui, sans-serif;
+  --max-rem-small: 0.86rem;
+  --max-rem-title-min: 1.75rem;
+  --max-rem-title-max: 2.6rem;
+  --max-px-step: 4px;
+  --max-px-radius: 12px;
+  --max-px-focus: 2px;
+  --max-px-nav-min: 176px;
+  --max-px-nav-max: 224px;
+  --max-px-companion-min: 290px;
+  --max-px-companion-max: 410px;
+  --max-px-gutter-min: 14px;
+  --max-px-gutter-max: 28px;
+  --max-px-navigation: 960px;
+  --max-px-rail: 1120px;
+}

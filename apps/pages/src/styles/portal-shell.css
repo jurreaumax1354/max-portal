@@ -1,28 +1,30 @@
+@import "./max-tokens.css";
+
 /* Portal surfaces. Spatial HUD and customer Marketplace have their own styling. */
 .portal-shell {
-  --portal-canvas: #10141e;
-  --portal-rail: #151a26;
-  --portal-surface: #1c2332;
-  --portal-raised: #242d40;
-  --portal-border: #384258;
-  --portal-text: #eff2fc;
-  --portal-muted: #b8c4da;
-  --portal-violet: #c5b8fc;
-  --portal-blue: #a9caff;
-  --portal-mint: #9ee0c3;
-  --portal-amber: #f3d39f;
-  --portal-error: #ffc0c6;
-  --portal-radius: 12px;
-  --portal-font: "DM Sans", system-ui, sans-serif;
-  --portal-heading-font: Manrope, var(--portal-font);
-  --portal-type-small: .86rem;
-  --portal-step: 4px;
-  --portal-nav-width: clamp(176px, 15vw, 224px);
-  --portal-companion-width: clamp(290px, 25vw, 410px);
-  --portal-control-hover: #303b52;
-  --portal-alert-bg: #391e2d;
+  --portal-canvas: var(--max-color-canvas);
+  --portal-rail: var(--max-color-rail);
+  --portal-surface: var(--max-color-surface);
+  --portal-raised: var(--max-color-raised);
+  --portal-border: var(--max-color-border);
+  --portal-text: var(--max-color-text);
+  --portal-muted: var(--max-color-muted);
+  --portal-violet: var(--max-color-primary);
+  --portal-blue: var(--max-color-info);
+  --portal-mint: var(--max-color-success);
+  --portal-amber: var(--max-color-warning);
+  --portal-error: var(--max-color-error);
+  --portal-radius: var(--max-px-radius);
+  --portal-font: var(--max-font-body);
+  --portal-heading-font: var(--max-font-heading);
+  --portal-type-small: var(--max-rem-small);
+  --portal-step: var(--max-px-step);
+  --portal-nav-width: clamp(var(--max-px-nav-min), 15vw, var(--max-px-nav-max));
+  --portal-companion-width: clamp(var(--max-px-companion-min), 25vw, var(--max-px-companion-max));
+  --portal-control-hover: var(--max-color-control-hover);
+  --portal-alert-bg: var(--max-color-alert-bg);
   --portal-elevation: 0 12px 40px #080b1450;
-  --portal-space: clamp(14px, 1.75vw, 28px);
+  --portal-space: clamp(var(--max-px-gutter-min), 1.75vw, var(--max-px-gutter-max));
   background: var(--portal-canvas);
   color: var(--portal-text);
   font-family: var(--portal-font);
@@ -126,7 +128,7 @@
 .portal-companion .bemax-hud__body { max-block-size: 64dvh; overscroll-behavior-y: contain; }
 .portal-companion :is(.bemax-hud__heading, .bemax-conversations, .bemax-context, .bemax-prompt) { padding: 12px; }
 .portal-companion .bemax-hud__heading { flex-wrap: wrap; gap: 8px; }
-.portal-companion .bemax-hud__mark { background: var(--portal-violet); color: #1b1432; }
+.portal-companion .bemax-hud__mark { background: var(--portal-violet); color: var(--max-color-on-primary); }
 .portal-companion .bemax-prompt__row { flex-wrap: wrap; }
 .portal-companion .bemax-prompt__row input { flex-basis: 100%; }
 .portal-companion .bemax-web-option { margin: 0 12px 8px; }
@@ -167,8 +169,8 @@
 }
 .portal-shell :is(button, .button) { white-space: normal; box-shadow: none; }
 .portal-shell :is(button, .button):hover { border-color: var(--portal-blue); background: var(--portal-control-hover); }
-.portal-shell :is(button, .button).primary { color: #1b1432; background: var(--portal-violet); border-color: var(--portal-violet); }
-.portal-shell :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible { outline: 2px solid var(--portal-blue); outline-offset: 2px; }
+.portal-shell :is(button, .button).primary { color: var(--max-color-on-primary); background: var(--portal-violet); border-color: var(--portal-violet); }
+.portal-shell :is(a, button, input, textarea, select, summary, [tabindex]):focus-visible { outline: var(--max-px-focus) solid var(--portal-blue); outline-offset: 2px; }
 .portal-shell :is(.panel, .bemax-operation-panel, .platform-overview, .command-metric, .decision-preview, .division-card, dialog) {
   background: var(--portal-surface);
   border: 1px solid var(--portal-border);
@@ -181,7 +183,7 @@
 .portal-shell :is(.page-heading, .section-heading) :is(h1, h2) { color: var(--portal-text); }
 .portal-shell :is(.eyebrow, .page-heading p, .section-heading p, .panel > p.muted, .panel > .empty-copy, .live-label) { color: var(--portal-muted); }
 .portal-shell .page-heading { align-items: flex-start; gap: 12px; margin-bottom: 20px; }
-.portal-shell .page-heading h1 { font-family: var(--portal-heading-font); font-size: clamp(1.75rem, 3vw, 2.6rem); margin-block: 0; }
+.portal-shell .page-heading h1 { font-family: var(--portal-heading-font); font-size: clamp(var(--max-rem-title-min), 3vw, var(--max-rem-title-max)); margin-block: 0; }
 .portal-shell .table-wrap { max-width: 100%; overflow: auto; border: 1px solid var(--portal-border); border-radius: var(--portal-radius); }
 .portal-shell table { background: var(--portal-surface); color: var(--portal-text); }
 .portal-shell :is(th, td) { border-color: var(--portal-border); }
