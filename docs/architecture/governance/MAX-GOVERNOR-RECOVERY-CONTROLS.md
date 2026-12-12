@@ -16,4 +16,11 @@ Use the existing Portal-OS1 Governor workspace. No separate recovery dashboard o
 
 **Verification.** Owner-isolation and persisted runtime API tests are listed in the [evidence register](../recovery/MAX-RECOVERY-TEST-EVIDENCE.md). Shared Chromium visited the local security workspace. A local shell rendering is not an authenticated end-to-end browser exercise. No staging, production, or alarm operation took place outside the local fixtures.
 
-**Governor decisions.** Approve or reject the narrow research assignment repair in the [recovery model](../recovery/MAX-EXECUTION-RECOVERY-MODEL.md); establish the authority for reconciling historical factory products and unknown external receipts. Approval of this PR is separate from any decision to enable schedules or hosted execution.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2e43a3599deb15dec422a3cc0c1f7dcc63bf302025430bbed50435a31c49bb9a -->
+
+**Governor decisions.** [MAX-002B](../recovery/MAX-ASSIGNMENT-REVOCATION-RECONCILIATION.md) authorizes the narrow research repair for local verification and PR submission. Historical factory products and unknown external receipts require separate authority. PR approval does not enable schedules or hosted execution.
+
+
+<!-- /coderabbit-ai-generated:v1 -->

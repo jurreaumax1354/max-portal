@@ -18,6 +18,13 @@ The existing state machines are preserved. The terms below are interpretations o
 
 **Factory and partial persistence.** The existing per-product Durable Object journals transitions before projecting them to D1; projection is an idempotent D1 batch. A stage now charges each alarm delivery before external work. Five deliveries at the same stage exhaust the budget. The actor retains an unfinished journal, records a blocked run and disarms its alarm. Re-delivering activation does not renew that budget. A provider timeout is an unknown external outcome: inspect its operation receipt before manual reconciliation. Compensation claims are capped at five and report exhaustion rather than renewing forever. Source: `apps/worker/src/{factory,execution,factory-authority}.ts`. New local alarm tests cover exhaustion and duplicate activation; a full hosted interruption or compensation was not tested.
 
-**Confirmed database gap.** After research releases its lease for a retry the assignment is `assigned`. If its session is then revoked, execution becomes terminal and rejects recovery, but the assignment row stays `assigned`. Migration 0026's failure trigger only changes a running assignment, and migration 0032 forbids `assigned → failed`. The retry-phase test checks both rows. Do not fabricate an intervening running claim. Governor approval is required for a narrowly conditioned terminal transition, a compatible cleanup of affected rows and rollback validation. No migration was applied or authored here.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9fbd2baa4fdd3a116066991a76fde11eb99fc19de8f101edf1dcde6dbaa91842 -->
+
+**Released research retries.** [MAX-002B](MAX-ASSIGNMENT-REVOCATION-RECONCILIATION.md) adds one guarded `assigned → failed` edge in 0052 for a proven revoked issuer. It also blocks reopening that work, including revoked in-flight failures. Before 0052, after downgrade, or when evidence is incomplete, the assignment may still say `assigned` despite terminal execution failure. Escalate discrepancies; never fabricate a running claim.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Runbook.** Keep hosted schedules paused. Compare authority, workflow, assignment, lease and result before manual action. If revoked, cancelled, exhausted, ambiguous, or already completed, do not resubmit. Preserve D1 events and the DO journal. Escalate a stranded assignment or ambiguous provider receipt to its owner. Rolling back application code would remove write fences: drain/freeze all affected workers and alarms and preserve evidence before any separately approved rollback. No hosted rollback or production rehearsal was attempted. See the [test evidence](MAX-RECOVERY-TEST-EVIDENCE.md).
