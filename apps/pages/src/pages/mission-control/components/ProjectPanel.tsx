@@ -8,7 +8,7 @@ import { useApi } from "../../../hooks/useApi";
 import { orderProjectSteps } from "./project-step-order";
 import { useGovernor } from "../../../layouts/GovernorLayout";
 import { isString, useTabDraft } from "../../../hooks/useTabDraft";
-import { PublishWorkspaceProject } from "../../../routes/workspace-context";
+import { projectLifetimeMs, PublishWorkspaceProject } from "../../../routes/workspace-context";
 import { projectStatus, projectStepStatus } from "../../../components/project-status";
 
 export function ProjectPanel() {
@@ -28,11 +28,19 @@ export function ProjectPanel() {
   const load = useCallback((signal:AbortSignal) => selected ? getProject(selected,signal) : Promise.resolve(null),[selected]);
   const detail = useApi(load,10000);
   const publishProject = useContext(PublishWorkspaceProject);
-  const projectName = detail.data?.id === selected && !detail.error ? detail.data.name : undefined;
   useEffect(() => {
-    if (projectName) publishProject({ id: selected, name: projectName });
+    if (!selected) return;
+    const project = detail.data;
+    if (detail.error || (project && project.id !== selected)) {
+      publishProject({ id: selected, state: "unavailable" });
+    } else if (project?.name && detail.updatedAt) {
+      publishProject({ id: selected, name: project.name, module: project.module, observedAt: detail.updatedAt });
+      // Expire after three missed polls, including when a background tab suspends refresh.
+      const timer = window.setTimeout(() => publishProject({ id: selected, state: "stale" }), Math.max(0, detail.updatedAt + projectLifetimeMs - Date.now()));
+      return () => { window.clearTimeout(timer); publishProject(null); };
+    }
     return () => publishProject(null);
-  }, [publishProject, selected, projectName]);
+  }, [publishProject, selected, detail.data, detail.error, detail.updatedAt]);
   const [name,setName,nameFailed] = useTabDraft(scope, "project-name", "", isString);
   const [draftModule,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
   const [type,setType,typeFailed] = useTabDraft(scope, "project-type", "standard", isString);

@@ -15,7 +15,25 @@ Scope: `jurreaumax1354/max-portal`. The [inventory](MAX-ECOSYSTEM-INTERFACE-INVE
 | P2 | PLANNED | General project-wide evaluation, cross-service knowledge, per-project capability discovery and unified state remain targets. | BE-MAX, Institute and MAX-CORE owners: agree on authorized read and provenance receipts before proposing shared computation or event delivery. |
 | P2 | PLANNED | MAX-ARCHITECTURE and additional [registered names](MAX-ECOSYSTEM-INTERFACE-INVENTORY.md#additional-registered-names) lack standalone UI evidence in this repository. | Product owners: nominate a real host and authoritative service contract only when a project requires one. Mark external or unverified implementation **UNKNOWN**. |
 
-## Next package: MAX-ECOSYSTEM-UX-002
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:71aaff34f59378a5c5ba727c21f59b2fa2bf0618a0ebcf7d54cff216ea129a68 -->
+
+## MAX-UX-002 disposition · 12 December 2026
+
+| UX-001 gap | Completed in the Portal pilot | Outstanding owner decision |
+| --- | --- | --- |
+| P0 context | [Context 1.0](MAX-WORKSPACE-CONTEXT-CONTRACT.md) extends the resolver and project publisher. MAX-MEDIA module matching, expiry and MAX-SIM isolation are tested. | Sports, USS and graph owners must define any object projections. |
+| P0 capability and authority | [Presentation states and evidence](MAX-CAPABILITY-EVIDENCE-INTERFACE.md) map existing services. | No common runtime discovery, cross-project execution, provenance exchange or authority was added. |
+| P1 design, HUD, accessibility | [Portable roles](MAX-PORTABLE-DESIGN-CONTRACT.md) feed staff CSS. [Ownership](MAX-SHARED-COMPONENT-OWNERSHIP.md) preserves separate HUDs. | Each adopting host owns its visual and accessibility tests. Dart is illustrative. |
+| P2 ecosystem | Scope remains this repository. | Evaluation, external applications and shared knowledge remain outside this pilot. |
+
+The Governor directed implementation to proceed with residual Phase 0 evidence gaps. Historical failed checks, missing formal review and unverified deployment authorization remain recorded. This direction authorizes no deployment.
+
+## Original UX-001 brief: MAX-ECOSYSTEM-UX-002
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **PLANNED — Shared MAX Design Foundation and Governed Interface Integration.** This is the prepared implementation brief, subject to separate approval.
 
