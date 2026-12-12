@@ -41,7 +41,7 @@ export function BemaxOperations() {
   const modules = useApi(getModules, 30000);
   const provenance = useApi(getProvenance, 15000);
   const reasoning = providerHealth.data?.providers.filter(provider => provider.capabilities.some(item => item === "reasoning" || item === "chat"));
-  return <aside className="bemax-operations" aria-label="Runtime and topology">
+  return <aside className="bemax-operations" aria-label="Evidence, ICVs and runtime">
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh</button></div>
       {providerHealth.loading && <p role="status">Checking provider…</p>}

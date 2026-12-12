@@ -27,10 +27,16 @@ test("carries the same conversation and draft across workspaces and sends only o
   expect(messages[1]?.message).toBe("Workspace: MAX-MEDIA\n\nWhat should I check next?");
   expect(messages[0]?.conversationId).toBeTruthy();
   expect(messages[1]?.conversationId).toBe(messages[0]?.conversationId);
-  await panel.getByRole("link", { name: "Open intelligence workspace" }).click();
+  await panel.getByRole("button", { name: "Open intelligence workspace" }).click();
   await expect(page.getByRole("heading", { name: /BEEMAX Console/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "BEEMAX command surface" })).toHaveCount(1);
   await expect(panel.getByRole("log")).toContainText("What should I check next?");
+  await expect(page).toHaveURL(/mission-control\?domain=max-media#projects$/);
+  await expect(panel.getByText("Workspace: MAX-MEDIA")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mission Control", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Return to MAX-MEDIA" }).click();
+  await expect(page.getByRole("heading", { name: "Mission Control", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Open intelligence workspace" })).toBeFocused();
 });
 
 test("opens and collapses the mobile companion by keyboard without covering the workspace", async ({ page, baseURL }) => {
@@ -57,4 +63,60 @@ test("opens and collapses the mobile companion by keyboard without covering the 
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(open).toBeFocused();
+  await page.keyboard.press("Enter");
+  const expand = panel.getByRole("button", { name: "Open intelligence workspace" });
+  await expand.focus();
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeFocused();
+  await expect(page.getByRole("heading", { name: /BEEMAX Console/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(expand).toBeFocused();
+});
+
+test("keeps the selected project and specialized workspace state across intelligence mode", async ({ page, baseURL }) => {
+  const id = "wpux04-test-project";
+  const project = { id, name: "Synthetic scoped project", module: "max-media", status: "queued", actor: "governor",
+    factoryHandoff: null, steps: [], dependencies: [], events: [] };
+  await page.route("**/api/projects?**", (route) => route.fulfill({ json: { items: [project], nextCursor: null } }));
+  await page.route(`**/api/projects/${id}`, (route) => route.fulfill({ json: project }));
+  await page.goto(new URL("/portal/mission-control#projects", baseURL).href);
+  const panel = page.getByRole("complementary", { name: "BE-MAX intelligence companion" });
+  await page.getByRole("button", { name: project.name, exact: true }).click();
+  await expect(panel.getByText(`Project: ${project.name}`)).toBeVisible();
+  await panel.getByRole("button", { name: "Open intelligence workspace" }).click();
+  await expect(panel.getByText(`Project: ${project.name}`)).toBeVisible();
+  await page.getByRole("button", { name: "Return to Projects" }).click();
+  await expect(page.getByRole("heading", { name: new RegExp(project.name) })).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "MAX-SIM", exact: true }).click();
+  await expect(panel.getByText(`Project: ${project.name}`)).toHaveCount(0);
+  const chance = page.getByRole("spinbutton", { name: "Option A success chance (%)" });
+  await chance.fill("87");
+  await panel.getByRole("button", { name: "Open intelligence workspace" }).click();
+  await expect(chance).toBeHidden();
+  await page.getByRole("button", { name: "Return to MAX-SIM" }).click();
+  await expect(chance).toHaveValue("87");
+});
+
+test("keeps three regions on narrow desktop and exposes disclosures on tablet", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1120, height: 820 });
+  await page.goto(new URL("/portal/max-sim", baseURL).href);
+  const panel = page.getByRole("complementary", { name: "BE-MAX intelligence companion" });
+  const main = page.getByRole("main");
+  const [desktopPanel, desktopMain] = await Promise.all([panel.boundingBox(), main.boundingBox()]);
+  expect(desktopPanel!.x).toBeGreaterThan(desktopMain!.x + desktopMain!.width);
+
+  await page.setViewportSize({ width: 820, height: 920 });
+  await expect(panel).toBeHidden();
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(navigation).toBeHidden();
+  await page.getByText("Workspace navigation", { exact: true }).click();
+  await navigation.getByRole("link", { name: "MAX Universe", exact: true }).click();
+  await expect(navigation).toBeHidden();
+  await expect(main).toBeFocused();
+  await page.getByRole("button", { name: "Ask BE-MAX" }).click();
+  await expect(panel).toBeVisible();
+  const [tabletPanel, tabletMain] = await Promise.all([panel.boundingBox(), main.boundingBox()]);
+  expect(tabletPanel!.y + tabletPanel!.height).toBeLessThanOrEqual(tabletMain!.y);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });

@@ -26,6 +26,7 @@ const paths: Record<string, string> = {
   code: "m8 7-5 5 5 5 m8-10 5 5-5 5 M14 4l-4 16",
   check: "m5 12 4 4L19 6",
   help: "M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0 M9 9a3 3 0 1 1 5 2l-2 2 M12 17v.1",
+  expand: "M8 3H3v5 M16 3h5v5 M3 16v5h5 M21 16v5h-5",
   external: "M14 3h7v7 M21 3 10 14 M10 3H3v18h18v-7",
 };
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
