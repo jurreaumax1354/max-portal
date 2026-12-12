@@ -18,6 +18,23 @@ export class MemoryGraph {
     return { ...input, id, createdAt };
   }
 
+  /** Use immediately after the guarded reply insert in the same transactional batch. */
+  insertTurnNodesAfterReply(nodes: MemoryNode[]): D1PreparedStatement {
+    return this.db.prepare(`INSERT INTO bemax_memory_nodes (id, owner_id, type, label, content, created_at, metadata)
+      SELECT value->>'id', value->>'ownerId', value->>'type', value->>'label', value->>'content',
+             value->>'createdAt', value->'metadata' FROM json_each(?) WHERE changes()=1`)
+      .bind(JSON.stringify(nodes));
+  }
+
+  async hasTurnNodes(ids: string[], ownerId: string, conversationId: string, messageId: string): Promise<boolean> {
+    const row = await this.db.prepare(`SELECT count(*) AS present FROM json_each(?) expected
+      JOIN bemax_memory_nodes n ON n.id=expected.value AND n.owner_id=?
+      WHERE json_extract(n.metadata, '$.conversationId')=?
+        AND json_extract(n.metadata, '$.sourceMessageIds[0]')=?`)
+      .bind(JSON.stringify(ids), ownerId, conversationId, messageId).first<{ present: number }>();
+    return row?.present === ids.length;
+  }
+
   async getNode(id: string, ownerId: string): Promise<MemoryNode | null> {
     const row = await this.db.prepare("SELECT id, owner_id, type, label, content, created_at, metadata FROM bemax_memory_nodes WHERE id = ? AND owner_id = ?")
       .bind(id, ownerId).first<NodeRow>();

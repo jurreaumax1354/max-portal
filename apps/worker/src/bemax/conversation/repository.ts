@@ -47,12 +47,11 @@ export class ConversationRepository {
     return (result.results ?? []).map((row) => this.toConversation(row));
   }
 
-  async append(input: AppendMessageInput, sessionId: string | null = null): Promise<ConversationMessage> {
+  async append(input: AppendMessageInput, sessionId: string | null = null, id: string = crypto.randomUUID()): Promise<ConversationMessage> {
     const owner = await this.get(input.conversationId, input.ownerId);
     if (!owner) throw new Error("Conversation not found");
     const content = input.content.trim();
     if (!content || content.length > 100_000) throw new Error("Message content must be between 1 and 100000 characters");
-    const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     const metadata = input.metadata === undefined ? null : JSON.stringify(input.metadata);
     const [write] = await this.db.batch([

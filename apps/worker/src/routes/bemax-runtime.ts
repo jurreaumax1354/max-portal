@@ -2,9 +2,8 @@ import { SessionEnded } from "../session-write.js";
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
-import { MemoryConsolidator } from "../bemax/memory-consolidation/consolidator.js";
+import { ChatTurn, chatTurnId, TurnConflict } from "../bemax/conversation/turn.js";
 import { ConversationRepository } from "../bemax/conversation/repository.js";
-import { MemoryGraph } from "../bemax/memory-graph/graph.js";
 import { D1MemoryRepository } from "../bemax/retrieval/d1-repository.js";
 import { MemoryRetrievalService } from "../bemax/retrieval/service.js";
 import { ContextReasoner } from "../bemax/reasoning/context-reasoner.js";
@@ -48,23 +47,34 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     return json({ error: "conversationId and message are required" }, 400);
   }
 
-  const configs = providerConfig(env);
-  const configured = env.BEEMAX_REASONING_PROVIDER === "workers-ai"
-    ? configs.find((provider) => provider.type === "workers-ai")
-    : configs.find((provider) => provider.type === "beemax") ??
-      configs.find((provider) => provider.enabled && provider.credentialConfigured && provider.models.length &&
-        (provider.capabilities.includes("reasoning") || provider.capabilities.includes("chat")));
-  if (!configured || !configured.enabled || !configured.credentialConfigured ||
-    !(configured.capabilities.includes("reasoning") || configured.capabilities.includes("chat")) ||
-    (configured.type === "workers-ai" ? false : configured.type === "beemax" ? !env.BEEMAX_MODEL : !env.INTELLIGENCE_GATEWAY))
-    return json({ error: configured?.type === "workers-ai" && !configured.credentialConfigured
-      ? "Workers AI is missing its account ID or API token on this Portal deployment."
-      : "No reasoning provider is configured" }, 503);
+  const key = request.headers.get("Idempotency-Key");
+  if (key !== null && !/^[A-Za-z0-9_.:-]{1,128}$/.test(key)) return json({ error: "Invalid Idempotency-Key" }, 400);
 
   try {
     const conversationRepository = new ConversationRepository(env.DB);
     const conversation = await conversationRepository.get(body.conversationId, identity.id);
-    if (!conversation) return json({ error: "Conversation not found" }, 404);
+    const turnId = await chatTurnId(identity.id, body.conversationId, key);
+    const turn = conversation ? new ChatTurn(env.DB, identity.id, conversation.id, turnId,
+      identity.sessionId ?? null, body.message.trim(), body.webSearch === true) : null;
+    if (turn && key !== null) {
+      const saved = await turn.replay();
+      if (saved) return json(saved);
+    }
+
+    const configs = providerConfig(env);
+    const configured = env.BEEMAX_REASONING_PROVIDER === "workers-ai"
+      ? configs.find((provider) => provider.type === "workers-ai")
+      : configs.find((provider) => provider.type === "beemax") ??
+        configs.find((provider) => provider.enabled && provider.credentialConfigured && provider.models.length &&
+          (provider.capabilities.includes("reasoning") || provider.capabilities.includes("chat")));
+    if (!configured || !configured.enabled || !configured.credentialConfigured ||
+      !(configured.capabilities.includes("reasoning") || configured.capabilities.includes("chat")) ||
+      (configured.type === "workers-ai" ? false : configured.type === "beemax" ? !env.BEEMAX_MODEL : !env.INTELLIGENCE_GATEWAY))
+      return json({ error: configured?.type === "workers-ai" && !configured.credentialConfigured
+        ? "Workers AI is missing its account ID or API token on this Portal deployment."
+        : "No reasoning provider is configured" }, 503);
+
+    if (!conversation || !turn) return json({ error: "Conversation not found" }, 404);
     // A configured private search service takes precedence. Exa can also run
     // within the Portal Worker when explicitly enabled by the administrator.
     const searchEnv = !env.BEEMAX_WEB_SEARCH && env.EXA_SEARCH_ENABLED === "true"
@@ -73,7 +83,6 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
     const webSources = body.webSearch === true ? await searchWeb(searchEnv, body.message) : [];
     const recentHistory = await conversationRepository.messages(conversation.id, identity.id, 6);
 
-    const graph = new MemoryGraph(env.DB);
     const memoryRepository = new D1MemoryRepository(env.DB);
     const retrieval = new MemoryRetrievalService(memoryRepository);
     const memories = await retrieval.retrieve(body.message, identity.id, 100);
@@ -82,26 +91,12 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
       configured.type === "beemax" || configured.type === "workers-ai" ? configured.id : undefined,
       { actorId: identity.id, conversationId: conversation.id });
     const reasoner = new ContextReasoner(provider);
-    const runtime = new BemaxRuntime(reasoner, new MemoryConsolidator(identity.id));
-
-    await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "user", content: body.message }, identity.sessionId);
-    const result = await runtime.process({ conversationId: conversation.id, message: body.message }, memories, webSources, recentHistory);
-
-    // Persist only the memories derived by this turn and then link them within this owner's graph.
-    const history = await conversationRepository.messages(conversation.id, identity.id, 2);
-    const exchange = history.filter((message) => message.role !== "system").map((message) => ({
-      id: message.id, conversationId: message.conversationId, role: message.role as "user" | "assistant",
-      content: message.content, timestamp: message.createdAt,
-    }));
-    const consolidation = new MemoryConsolidator(identity.id).consolidate(exchange);
-    for (const memory of consolidation.memories) await graph.addNode({ ownerId: identity.id, type: memory.type,
-      label: memory.title, content: memory.summary, metadata: { confidence: memory.confidence, sourceMessageIds: memory.sourceMessageIds ?? [], source: "conversation-consolidation" } }, identity.sessionId);
-    // Existing graph records are durable; generated link candidates are intentionally omitted here because
-    // addNode assigns canonical persisted IDs distinct from the consolidator's temporary candidate IDs.
-    await conversationRepository.append({ conversationId: conversation.id, ownerId: identity.id, role: "assistant",
-      content: result.response, metadata: { confidence: result.confidence, memoriesUsed: result.memoriesUsed, ...(webSources.length ? { webSources } : {}) } }, identity.sessionId);
-    return json(body.webSearch === true ? { ...result, webSources } : result);
+    const runtime = new BemaxRuntime(reasoner);
+    await turn.begin();
+    const result = await runtime.process({ conversationId: conversation.id, message: body.message }, memories, webSources, recentHistory.filter((message) => message.id !== turnId));
+    return json(await turn.complete(body.webSearch === true ? { ...result, webSources } : result));
   } catch (error) {
+    if (error instanceof TurnConflict) return json({ error: error.message }, 409);
     if (error instanceof SessionEnded) return json({ error: "Staff sign-in required" }, 401);
     const message = error instanceof Error ? error.message : "BEMAX request failed";
     return json({ error: message }, 503);

@@ -17,10 +17,10 @@ const settings: Partial<Env> = {
 };
 beforeAll(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 afterEach(() => { vi.restoreAllMocks(); });
-async function call(path: string, body: unknown, extra: Partial<Env> = {}, authorized = true) {
+async function call(path: string, body: unknown, extra: Partial<Env> = {}, authorized = true, key?: string) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(new Request(`https://portal.test${path}`, {
-    method: "POST", headers: authorized ? headers : { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { ...(authorized ? headers : { "Content-Type": "application/json" }), ...(key ? { "Idempotency-Key": key } : {}) }, body: JSON.stringify(body),
   }), { ...bindings, ...settings, ...extra }, ctx);
   await waitOnExecutionContext(ctx);
   return response;
@@ -177,10 +177,10 @@ describe("Workers AI BEEMAX chat", () => {
 
 it("discards a successful chat reply after the issuing session is revoked", async () => {
   const selected = {...bindings,...settings,STAFF_JWT_SECRET:"fixture-only-signing-key-of-sufficient-length"};
-  const post = async (path:string, body:unknown, token = "") => {
+  const post = async (path:string, body:unknown, token = "", key = crypto.randomUUID()) => {
     const ctx = createExecutionContext();
     const response = await worker.fetch(new Request("https://portal.test"+path,{method:"POST",headers:{
-      "Content-Type":"application/json","Idempotency-Key":crypto.randomUUID(), ...(token ? {Authorization:"Bearer "+token} : {})},
+      "Content-Type":"application/json","Idempotency-Key":key, ...(token ? {Authorization:"Bearer "+token} : {})},
       body:JSON.stringify(body)}),selected,ctx);
     await waitOnExecutionContext(ctx);
     return response;
@@ -193,8 +193,118 @@ it("discards a successful chat reply after the issuing session is revoked", asyn
     expect((await post("/api/auth/revoke",{sessionId},accessToken)).status).toBe(200);
     return Response.json({model,choices:[{message:{content:"Late answer"}}],usage:{prompt_tokens:20,completion_tokens:2}});
   });
-  const response = await post("/api/bemax/chat",{conversationId:id,message:"Remember that I prefer synthetic examples."},accessToken);
+  const request = {conversationId:id,message:"Remember that I prefer synthetic examples."};
+  const key = crypto.randomUUID();
+  const response = await post("/api/bemax/chat",request,accessToken,key);
   expect(response.status).toBe(401);
+  expect((await post("/api/bemax/chat",request,accessToken,key)).status).toBe(401);
   expect(send).toHaveBeenCalledOnce();
+  expect(await bindings.DB.prepare("SELECT id FROM bemax_memory_nodes WHERE content=?").bind(request.message).first()).toBeNull();
   expect(await bindings.DB.prepare("SELECT role FROM bemax_messages WHERE conversation_id=?").bind(id).all().then(r=>r.results)).toEqual([{role:"user"}]);
+});
+
+describe("chat memory receipts", () => {
+  const answer = () => Response.json({ model, choices: [{ message: { content: "Fixture answer" } }], usage: { prompt_tokens: 20, completion_tokens: 5 } });
+  const chat = (conversationId: string, message: string, key: string, extra = {}) =>
+    call("/api/bemax/chat", { conversationId, message }, extra, true, key);
+  const readMemory = async (id: string, token = "synthetic-test-token") => {
+    const ctx = createExecutionContext();
+    const response = await worker.fetch(new Request("https://portal.test/api/bemax/memory?id=" + id, {
+      headers: { Authorization: "Bearer " + token },
+    }), bindings, ctx);
+    await waitOnExecutionContext(ctx);
+    return response;
+  };
+  async function receipt(response: Response) {
+    const body = await response.json() as { memoriesCreated: string[]; memoryIdMap: Record<string, string> };
+    expect(response.status, JSON.stringify(body)).toBe(200);
+    return body;
+  }
+
+  it("maps duplicate candidates to a durable node and replays after a lost response", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => answer());
+    const repository = new ConversationRepository(bindings.DB);
+    const { id } = await repository.create({ ownerId: "governor" });
+    const sentence = "This is a unique provenance fixture.";
+    const message = sentence + " " + sentence;
+    const saved = await receipt(await chat(id, message, "receipt-replay"));
+    expect(saved.memoriesCreated).toHaveLength(1);
+    const [canonical] = saved.memoriesCreated;
+    const candidates = Object.keys(saved.memoryIdMap);
+    expect(candidates).toHaveLength(2);
+    expect(Object.values(saved.memoryIdMap)).toEqual([canonical, canonical]);
+    const [user, assistant] = (await new ConversationRepository(bindings.DB).messages(id, "governor"))
+      .sort((a, b) => Number(a.role === "assistant") - Number(b.role === "assistant"));
+    expect(user).toMatchObject({ content: message, role: "user" });
+    expect(assistant?.metadata).toMatchObject({ memoriesCreated: [canonical], memoryIdMap: saved.memoryIdMap });
+    expect(await (await readMemory(canonical!)).json()).toMatchObject({
+      id: canonical, content: sentence, provenance: { conversationId: id, sourceMessageIds: [user!.id] },
+    });
+    expect((await readMemory(canonical!, "synthetic-second-governor-token")).status).toBe(404);
+    expect((await readMemory(candidates[0]!)).status).toBe(404);
+    expect(await receipt(await chat(id, message, "receipt-replay", { CLOUDFLARE_API_TOKEN: undefined }))).toEqual(saved);
+    expect((await chat(id, message + " changed", "receipt-replay")).status).toBe(409);
+    expect(send).toHaveBeenCalledOnce();
+
+    await bindings.DB.prepare("DELETE FROM bemax_memory_nodes WHERE id=?").bind(canonical).run();
+    expect((await chat(id, message, "receipt-replay")).status).toBe(409);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("keeps interleaved turns and duplicate commits attributable to their own messages", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let entered = 0;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+      if (++entered === 4) release();
+      await gate;
+      return answer();
+    });
+    const repository = new ConversationRepository(bindings.DB);
+    const a = await repository.create({ ownerId: "governor" });
+    const b = await repository.create({ ownerId: "governor" });
+    const first = "Remember this first attribution fixture.";
+    const second = "Remember this second attribution fixture.";
+    const results = await Promise.all([
+      chat(a.id, first, "overlap-1"), chat(a.id, second, "overlap-2"),
+      chat(a.id, first, "overlap-1"), chat(b.id, first, "overlap-1"),
+    ]);
+    const receipts = await Promise.all(results.map(receipt));
+    expect(receipts[0]).toEqual(receipts[2]);
+    expect(new Set(receipts.flatMap((r) => r.memoriesCreated)).size).toBe(3);
+    for (const [i, conversation, content] of [[0, a, first], [1, a, second], [3, b, first]] as const) {
+      const history = await repository.messages(conversation.id, "governor");
+      const source = history.filter((m) => m.role === "user" && m.content === content);
+      expect(source).toHaveLength(1);
+      expect(history).toHaveLength(conversation === a ? 4 : 2);
+      expect(await (await readMemory(receipts[i]!.memoriesCreated[0]!)).json()).toMatchObject({
+        content, provenance: { conversationId: conversation.id, sourceMessageIds: [source[0]!.id] },
+      });
+    }
+  });
+
+  it("retains the input across inference and transactional storage failures, then commits once", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => new Response(null, { status: 503 }))
+      .mockImplementation(async () => answer());
+    const repository = new ConversationRepository(bindings.DB);
+    const { id } = await repository.create({ ownerId: "governor" });
+    const message = "Remember the rollback fixture. Remember a second rollback fixture.";
+    const attempt = () => chat(id, message, "failed-turn");
+    expect((await attempt()).status).toBe(503);
+    const [user] = await repository.messages(id, "governor");
+    expect(user).toMatchObject({ role: "user", content: message });
+    await bindings.DB.prepare(`CREATE TRIGGER fixture_fail_memory BEFORE INSERT ON bemax_memory_nodes
+      WHEN NEW.content='Remember a second rollback fixture.'
+      BEGIN SELECT RAISE(ABORT, 'fixture failure'); END`).run();
+    try {
+      expect((await attempt()).status).toBe(503);
+      expect(await repository.messages(id, "governor")).toEqual([user]);
+      expect(await bindings.DB.prepare("SELECT id FROM bemax_memory_nodes WHERE content LIKE '%rollback fixture.%'").all()
+        .then((r) => r.results)).toEqual([]);
+    } finally {
+      await bindings.DB.prepare("DROP TRIGGER fixture_fail_memory").run();
+    }
+    expect((await receipt(await attempt())).memoriesCreated).toHaveLength(2);
+    expect(await repository.messages(id, "governor")).toHaveLength(2);
+  });
 });

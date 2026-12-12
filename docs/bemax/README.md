@@ -105,7 +105,15 @@ ICV answers four questions:
 
 Track products, divisions, projects, strategies, goals, relationships, decisions and history. Identity survives renaming, UI changes and provider replacement. Factory projects reference existing factory run IDs. Revisions retain provenance and effective times; current state is a projection, not an overwritten history.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d03d63e46bb6f726b4da782e0989fa3ea9b9313196814dafef3cc815dc0125c3 -->
+
 ### Persistent memory
+
+Current implementation: [chat turn provenance](CHAT-TURN-PROVENANCE.md). The requirements below describe the broader target.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Store portfolio, project, product, forecast, approval, strategy, conversation, recommendation and historical context. Retrieval is scoped to the authenticated actor and authorised resources before ranking or model access. Personal conversations remain owner-only unless an explicit sharing policy is implemented. Governors do not gain implicit access to another staff member's private conversation.
 
