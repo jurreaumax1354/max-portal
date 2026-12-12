@@ -15,11 +15,11 @@ test("runs a local comparison and keeps the recorded scenario viewer available",
   await expect(lab.getByText("0 successes · 0.0%", { exact: false })).toBeVisible();
   await expect(lab.getByText("100 successes · 100.0%", { exact: false })).toBeVisible();
   await expect(lab.getByText(/Replay verified/)).toBeVisible();
-  await page.getByLabel("Game ID").fill("synthetic-game");
+  await page.getByRole("main").getByLabel("Game ID").fill("synthetic-game");
   await page.reload();
   await expect(lab.getByLabel("Option A success chance (%)")).toHaveValue("0");
   await expect(lab.getByText("100 successes · 100.0%", { exact: false })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Recorded game scenarios" })).toBeVisible();
-  await expect(page.getByLabel("Game ID")).toHaveValue("synthetic-game");
+  await expect(page.getByRole("main").getByLabel("Game ID")).toHaveValue("synthetic-game");
   expect(mutations).toEqual([]);
 });

@@ -45,6 +45,7 @@ import "./style.css";
 import "./hud.css";
 import "./bemax-console.css";
 import "./telemetry.css";
+import "./styles/portal-shell.css";
 
 function RoleHome() {
   return <Navigate replace to={resolveHome(useGovernor().role)} />;

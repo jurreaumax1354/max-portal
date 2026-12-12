@@ -4,7 +4,6 @@ import { api } from "../api/client";
 import type { MarketplaceOperations as Data } from "../api/universe";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
-import { BemaxHud } from "../components/bemax/BemaxHud";
 import { SellerReview } from "../components/SellerReview";
 import { OwnerUpload } from "../components/OwnerUpload";
 import { useGovernor } from "../layouts/GovernorLayout";
@@ -23,8 +22,6 @@ export default function MarketplaceOperations() {
   const state = useApi(load, 15000);
   const { role, actorId } = useGovernor();
   const [submissionRevision, setSubmissionRevision] = useState(0);
-  const [showBemax, setShowBemax] = useState(false);
-  const [openedBemax, setOpenedBemax] = useState(false);
   const [showSubmissions, setShowSubmissions] = useState(false);
   return (
     <>
@@ -43,15 +40,6 @@ export default function MarketplaceOperations() {
           <Link to="/portal/publishing">Publishing queue ↗</Link>
         </div>
       </div>
-      <section className="panel" aria-label="BEEMAX in Marketplace">
-        <button type="button" aria-expanded={showBemax} aria-controls="marketplace-bemax" onClick={() => { setOpenedBemax(true); setShowBemax(!showBemax); }}>
-          {showBemax ? "Hide BEEMAX" : "Ask BEEMAX"}
-        </button>
-        <div id="marketplace-bemax" hidden={!showBemax}>
-          <p className="muted">BEEMAX does not automatically receive Marketplace data. Include any details you want it to consider.</p>
-          {openedBemax && <BemaxHud />}
-        </div>
-      </section>
       {role === "Governor" && <OwnerUpload key={actorId} actorId={actorId} onComplete={() => setSubmissionRevision(value => value + 1)} />}
       {role === "Governor" && <section className="panel">
         <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide submissions" : "Review submissions"}</button>

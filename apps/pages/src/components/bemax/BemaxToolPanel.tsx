@@ -6,7 +6,7 @@ import { isString, useTabDraft } from "../../hooks/useTabDraft";
 
 export type BemaxToolStatus = "idle" | "running" | "completed" | "failed";
 export function BemaxToolPanel({ onStatus }: { onStatus?: (status: BemaxToolStatus) => void }) {
-  const { actorId } = useGovernor();
+  const { actorId, role } = useGovernor();
   const [gameId, setGameId, gameIdFailed] = useTabDraft(`staff:${actorId}`, "bemax-tool-game-id", "", isString); const [status, setStatus] = useState<BemaxToolStatus>("idle"); const [message, setMessage] = useState("");
   async function runMaxSim(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!gameId.trim()) return;
@@ -17,9 +17,9 @@ export function BemaxToolPanel({ onStatus }: { onStatus?: (status: BemaxToolStat
     } catch (cause) { setStatus("failed"); onStatus?.("failed"); setMessage(cause instanceof Error ? cause.message : "Tool execution failed."); }
   }
   return <section className="bemax-side-panel" aria-label="BEEMAX tools"><h3>Tools</h3>
-    <ul className="bemax-tool-list"><li><strong>MAX-SIM</strong><span className={`bemax-tool-status is-${status}`}>{status}</span>
+    <ul className="bemax-tool-list">{role !== "Read Only" && <li><strong>MAX-SIM</strong><span className={`bemax-tool-status is-${status}`}>{status}</span>
       <form onSubmit={runMaxSim}><label htmlFor="bemax-game-id">Game ID</label><input id="bemax-game-id" value={gameId} maxLength={120} onChange={(event) => setGameId(event.target.value)} placeholder="Recorded game ID" /><button disabled={status === "running" || !gameId.trim()}>{status === "running" ? "Loading…" : "Load latest"}</button></form>
-      {message && <p role={status === "failed" ? "alert" : "status"}>{message}</p>}</li>
+      {message && <p role={status === "failed" ? "alert" : "status"}>{message}</p>}</li>}
       <li><strong>Portfolio Tool</strong><Link to="/portal/portfolio">Open portfolio</Link></li><li><strong>Analytics Tool</strong><Link to="/portal/analytics">Open analytics</Link></li><li><strong>Marketplace Tool</strong><Link to="/portal/marketplace">Open Marketplace operations</Link></li>
     </ul>{gameIdFailed && <p role="alert">Draft recovery is unavailable in this browser.</p>}</section>;
 }

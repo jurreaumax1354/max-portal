@@ -9,11 +9,12 @@ test("opens Marketplace from BEEMAX and keeps BEEMAX available on the operations
   const storefront = page.getByRole("link", { name: /Open Marketplace storefront/ });
   await expect(storefront).toHaveAttribute("href", "https://market-place.maxjurrreau1350.workers.dev/");
   await expect(storefront).toHaveAttribute("target", "_blank");
-  await page.getByRole("button", { name: "Ask BEEMAX" }).click();
-  const panel = page.getByRole("region", { name: "BEEMAX in Marketplace" });
-  await expect(panel.getByText("BEEMAX does not automatically receive Marketplace data.", { exact: false })).toBeVisible();
+  const panel = page.getByRole("complementary", { name: "BE-MAX intelligence companion" });
+  await expect(panel.getByText("Workspace: Marketplace operations")).toBeVisible();
+  await expect(panel.getByRole("checkbox", { name: "Include workspace name in chat" })).not.toBeChecked();
   await panel.getByLabel("Ask BEEMAX").fill("Help me plan a Marketplace release");
-  await panel.getByRole("button", { name: "Hide BEEMAX" }).click();
-  await panel.getByRole("button", { name: "Ask BEEMAX" }).click();
+  await panel.getByRole("button", { name: "Collapse BE-MAX" }).click();
+  await expect(panel).toBeHidden();
+  await page.getByRole("button", { name: "Ask BE-MAX", exact: true }).click();
   await expect(panel.getByLabel("Ask BEEMAX")).toHaveValue("Help me plan a Marketplace release");
 });
