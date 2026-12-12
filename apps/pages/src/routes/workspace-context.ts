@@ -12,6 +12,12 @@ const maxProjects: Record<string, string> = {
 
 export const projectLifetimeMs = 30_000;
 
+function observationFreshness(observedAt: number, now: number) {
+  const age = now - observedAt;
+  if (!Number.isFinite(age) || age < 0 || observedAt <= 0) return "unavailable";
+  return age >= projectLifetimeMs ? "stale" : "current";
+}
+
 export type SelectedProject =
   | { id: string; name: string; module?: string; observedAt?: number }
   | { id: string; state: "unavailable" | "stale" };
@@ -50,9 +56,8 @@ export function resolveWorkspaceContext(
   if (selection && "state" in selection) projectState = selection.state;
   else if (selection && workspace?.id === "media" && selection.module !== "max-media") projectState = "unavailable";
   else if (selection?.observedAt !== undefined) {
-    const age = now - selection.observedAt;
-    if (!Number.isFinite(age) || age < 0 || selection.observedAt <= 0) projectState = "unavailable";
-    else if (age >= projectLifetimeMs) projectState = "stale";
+    const freshness = observationFreshness(selection.observedAt, now);
+    if (freshness !== "current") projectState = freshness;
   }
   const project = selection && "name" in selection && !projectState ? selection : null;
   return {
@@ -89,7 +94,9 @@ export function portableContext(context: WorkspaceContext | undefined, includeLa
   };
 }
 
-export function workspaceMessage(prompt: string, context: PortableContext) {
+export function workspaceMessage(prompt: string, context: PortableContext, now = Date.now()) {
+  // Rendering and project refresh timers can lag behind the submission event.
+  if (context.object && observationFreshness(context.object.observedAt, now) !== "current") return prompt;
   return context.sharing === "workspace-label" && context.freshness === "current" && context.label
     ? `Workspace: ${context.label}\n\n${prompt}` : prompt;
 }

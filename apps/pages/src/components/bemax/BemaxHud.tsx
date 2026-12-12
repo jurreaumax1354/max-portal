@@ -327,7 +327,8 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
           <summary>Context details</summary>
           <dl>
             <dt>Context</dt><dd>{context.freshness} · {context.source === "portal-os1:project-panel" ? "Project panel" : "Portal navigation"}</dd>
-            <dt>Chat context</dt><dd>{context.sharing === "workspace-label" ? "Workspace name only" : "Not shared"}</dd>
+            <dt>Chat context</dt><dd>{context.sharing === "workspace-label" ? "Workspace name only"
+              : includeWorkspace ? "Not shared while workspace context is unavailable" : "Not shared"}</dd>
             <dt>Staff role</dt><dd>{portalContext.role}</dd>
             {portalContext.workspace && <><dt>Route pattern</dt><dd>{portalContext.workspace.route}</dd></>}
             {portalContext.project ? <><dt>Project ID</dt><dd>{portalContext.project.id}</dd></>
@@ -335,7 +336,9 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
           </dl>
           <p>BE-MAX can open workspaces. {role === "Read Only" ? "Chat is read only." : "Chat and web search rely on configured services."} {role === "Governor" && "Governed commands use existing permission checks."}</p>
         </details>
-        {workspace && role !== "Read Only" && <label><input type="checkbox" checked={context.sharing === "workspace-label"} disabled={loading || context.freshness !== "current"} onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
+        {(workspace || includeWorkspace) && role !== "Read Only" && <label><input type="checkbox" checked={includeWorkspace}
+          disabled={!includeWorkspace && (loading || context.freshness !== "current")}
+          onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
       </div>}
       <div className="bemax-conversations">
         {role !== "Read Only" && <button type="button" onClick={() => void switchConversation()} disabled={loading || conversationBusy}>New conversation</button>}

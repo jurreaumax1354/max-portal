@@ -31,7 +31,7 @@ export default function Modules() {
         <div className="module-list">
           {modules.filter((module) => module.category === category).map((module) => <article className="module-card" key={module.id}>
             <strong>{module.name}</strong>
-            <span>{module.availability === "READ_ONLY" ? "Recorded data available" : "Planned"}</span>
+            <span>{module.availability === "READ_ONLY" ? "Declared read-only" : "Planned"}</span>
             <p>{module.description}</p>
             <small>Owner: {module.owners.length ? module.owners.join(", ") : "Not declared"} · Dependencies: {module.dependencies.length ? module.dependencies.join(", ") : "None declared"}</small>
             {module.id === "MAX-SIM" && <p><Link to="/portal/max-sim">View recorded scenarios →</Link></p>}

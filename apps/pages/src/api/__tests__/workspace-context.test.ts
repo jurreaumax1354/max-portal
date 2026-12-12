@@ -46,7 +46,14 @@ describe("MAX context 1.0 pilot", () => {
       workspaceId: "portal-os1:media", projectId: "max:media", label: "MAX-MEDIA", freshness: "current",
       sharing: "private", object: { kind: "Project", id: "p1", observedAt: 1000 } });
     expect(workspaceMessage("Help", portableContext(current))).toBe("Help");
-    expect(workspaceMessage("Help", portableContext(current, true))).toBe("Workspace: MAX-MEDIA\n\nHelp");
+    expect(workspaceMessage("Help", portableContext(current, true), 1100)).toBe("Workspace: MAX-MEDIA\n\nHelp");
+  });
+
+  it("checks project freshness at submission even if the projection has not rerendered", () => {
+    const optedIn = portableContext(current, true);
+    expect(workspaceMessage("Help", optedIn, 30_999)).toBe("Workspace: MAX-MEDIA\n\nHelp");
+    expect(workspaceMessage("Help", optedIn, 31_000)).toBe("Help");
+    expect(workspaceMessage("Help", optedIn, 999)).toBe("Help");
   });
 
   it("keeps MAX-SIM local for Read Only and drops previous project data", () => {

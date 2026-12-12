@@ -30,7 +30,16 @@ Scope: `jurreaumax1354/max-portal`. The [inventory](MAX-ECOSYSTEM-INTERFACE-INVE
 
 The Governor directed implementation to proceed with residual Phase 0 evidence gaps. Historical failed checks, missing formal review and unverified deployment authorization remain recorded. This direction authorizes no deployment.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:622cd0e4646ec61f7ba8474ee0ea3dc6ac63e11d027727ca8665bcf963cbc3af -->
+
+The [integration assessment](MAX-CROSS-PROJECT-INTEGRATION-ASSESSMENT.md) tracks PR #25 findings, verified corrections and remaining owner decisions.
+
 ## Original UX-001 brief: MAX-ECOSYSTEM-UX-002
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 
 <!-- /coderabbit-ai-generated:v1 -->

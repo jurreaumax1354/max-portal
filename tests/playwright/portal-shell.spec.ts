@@ -124,3 +124,44 @@ test("keeps three regions on narrow desktop and exposes disclosures on tablet", 
   expect(tabletPanel!.y + tabletPanel!.height).toBeLessThanOrEqual(tabletMain!.y);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
+
+test("revokes workspace consent while a project read is unavailable and keeps it revoked after retry", async ({ page, baseURL }) => {
+  const id = "media-context-fixture";
+  let available = false;
+  const messages: string[] = [];
+  await page.route(`**/api/projects/${id}`, (route) => available
+    ? route.fulfill({ json: { id, name: "Synthetic media context", module: "max-media", status: "queued",
+      factoryHandoff: null, steps: [], dependencies: [], events: [] } })
+    : route.fulfill({ status: 404, json: { error: "Project not found" } }));
+  await page.route("**/api/bemax/chat", (route) => {
+    messages.push(route.request().postDataJSON().message);
+    return route.fulfill({ json: { response: "Synthetic reply" } });
+  });
+  await page.goto(new URL("/portal/dashboard", baseURL).href);
+  const panel = page.getByRole("complementary", { name: "BE-MAX intelligence companion" });
+  const consent = panel.getByRole("checkbox", { name: "Include workspace name in chat" });
+  await consent.check();
+  // Retain the mounted companion while changing routes and applying a denied URL hint.
+  await page.getByRole("link", { name: "MAX-MEDIA", exact: true }).click();
+  await page.evaluate((id) => {
+    const url = new URL(location.href);
+    url.searchParams.set("project", id);
+    history.replaceState(history.state, "", url);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, id);
+  await panel.getByText("Context details").click();
+  await expect(panel.getByText("Not shared while workspace context is unavailable")).toBeVisible();
+  await expect(panel.getByText("Project reference from URL")).toBeVisible();
+  await expect(consent).toBeChecked();
+  await consent.uncheck();
+  await expect(consent).toBeDisabled();
+  available = true;
+  await page.getByRole("main").getByRole("button", { name: "Try again" }).click();
+  await expect(panel.getByText("Project: Synthetic media context")).toBeVisible();
+  await expect(consent).toBeEnabled();
+  await expect(consent).not.toBeChecked();
+  await expect(panel.getByText("Conversation ready")).toBeVisible();
+  await panel.getByRole("textbox", { name: "Ask BEEMAX" }).fill("What is worth checking?");
+  await panel.getByRole("button", { name: "Send", exact: true }).click();
+  await expect.poll(() => messages).toEqual(["What is worth checking?"]);
+});

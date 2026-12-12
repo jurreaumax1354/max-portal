@@ -15,6 +15,10 @@ Repository `jurreaumax1354/max-portal`, base `f2523560982458b00b6f445028c80675e5
 
 From repository root, Node 24.21.0, npm 11.19.0, existing lockfile and local Wrangler state. No dependency installation, hosted inference, migration, deploy or schedule change. Chromium used the shared Preview browser. Start `npm run dev:worker -- --local --var ENV:development --var ENVIRONMENT:development` and `npm run dev:pages` with prepared local D1 for browser tests.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e72b7d14100f0b508ab0060d8c8634cfa2a38f5aafd547df6c3f59554b623dc7 -->
+
 | Command | Observed result |
 | --- | --- |
 | `node --test apps/pages/src/styles/max-tokens.test.mjs` | 2 passed: schema, CSS equality, breakpoints and 37 contrast pairs. |
@@ -24,6 +28,8 @@ From repository root, Node 24.21.0, npm 11.19.0, existing lockfile and local Wra
 | `npm run openapi:lint` | 91 operations validated, 5 Redocly and 15 Spectral warnings, no errors. No general JS lint script is defined. |
 | `npm run openapi:test-rules` | RBAC negative examples rejected as expected. |
 | `PLAYWRIGHT_SHARED_CDP="$(coderabbit-agent-browser get cdp-url)" npm run test:e2e -- tests/playwright/portal-shell.spec.ts tests/playwright/bemax-simulation.spec.ts` | 5 passed: synthetic chat and project, expansion and return, local simulation, narrow desktop, tablet, mobile, keyboard, focus and overflow. |
-| `git diff --check origin/main` and `python3 /tmp/ux2verify.py` | Clean diff; the task-local script checked 44 relative links and anchors across the six changed UX documents before this report, inspected the path allowlist and compared TS import targets with the base. The only new production import edge is shell CSS to static token CSS. |
+| `git diff --check origin/main` and `python3 /tmp/ux2verify.py` | Clean diff and 44 relative links and anchors across the six changed UX documents before this report. The path and import target comparison did not detect type-only imports promoted to runtime. The two new runtime edges were shell CSS → static token CSS and BE-MAX HUD → the existing workspace-context module (`portableContext`, `workspaceMessage`); see the [follow-up trace](MAX-BEMAX-CONTEXT-INTEGRATION.md). |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 No browser-wide accessibility certification, Flutter build, hosted execution or third-party adoption is claimed. Independent PR review and remote CI remain pending. Keep release authority separate from this change. Reviewers should check role and consent isolation, stale data suppression and equivalence of the token export.

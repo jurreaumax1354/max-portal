@@ -47,6 +47,24 @@ describe("recorded MAX-SIM scenarios through the Portal Worker", () => {
     expect((await request(path, { method: "POST", headers: governor })).status).toBe(405);
   });
 
+  it.each([
+    ["pending-only", "PENDING", null],
+    ["completed-without-nodes", "COMPLETED", "sim-completed-without-nodes"],
+  ] as const)("preserves run metadata and distinguishes absent completed runs for %s", async (gameId, status, expectedId) => {
+    await bindings.DB.prepare("INSERT INTO max_sim_runs (id, game_id, sport, status) VALUES (?, ?, 'NBA', ?)")
+      .bind(`sim-${gameId}`, gameId, status).run();
+    const direct = await request(`/api/max-sim/games/${gameId}/latest`, { headers: governor });
+    expect(direct.status).toBe(200);
+    const result = await direct.json();
+    expect(result).toMatchObject({ run: expectedId ? { id: expectedId, gameId } : null, rootNode: null });
+    const tool = await request("/api/bemax/tools/execute", {
+      method: "POST", headers: { ...governor, "Content-Type": "application/json" },
+      body: JSON.stringify({ toolId: "max-sim.latest", input: { gameId } }),
+    });
+    expect(tool.status).toBe(200);
+    expect(await tool.json()).toEqual({ success: true, output: result });
+  });
+
   it("matches the existing BEEMAX tool result", async () => {
     const direct = await request(path, { headers: governor });
     const tool = await request("/api/bemax/tools/execute", {
