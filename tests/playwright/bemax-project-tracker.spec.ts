@@ -15,11 +15,12 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   let canResearch = false;
   let executorWaiting = false;
   const view = () => ({
-    id: projectId, name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, events: [], factoryHandoff: null,
+    id: projectId, correlationId: "trace-media", name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, events: [], factoryHandoff: null,
     status: stage < 0 ? "queued" : stage < maxLayerSteps.length ? "running" : stage === maxLayerSteps.length ? "review" : "completed",
     steps: maxLayerSteps.map((s, i) => ({
       id: s.key, stepKey: s.key, name: s.name, icvId: i === 0 ? "analysis-icv" : "synthetic-icv",
       status: i === 0 && executorWaiting ? "pending" : i < stage ? "completed" : i === stage ? "review" : "pending",
+      assignmentId: `assignment-${s.key}`, resultId: i <= stage && !executorWaiting ? `result-${s.key}` : null,
       attempts: i === 0 && executorWaiting ? 1 : 0,
       failureCode: i === 0 && executorWaiting ? "EXECUTOR_UNAVAILABLE" : null,
       payload: i <= stage && !executorWaiting ? i === 0 ? { discovery } : { draft: "Synthetic development evidence" } : null,
@@ -77,6 +78,10 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   await start.click();
   await expect(tracker.getByText("Waiting for recovery").first()).toBeVisible();
   await expect(tracker.getByText(/cause is not yet known/)).toBeVisible();
+  await tracker.getByText("Step evidence").click();
+  await expect(tracker.getByText("Project correlation: trace-media")).toBeVisible();
+  await expect(tracker.getByText("Assignment: assignment-discovery")).toBeVisible();
+  await expect(tracker.getByText(/Stored result:/)).toHaveCount(0);
   await expect(tracker.getByText(/Attempts: 1/)).toBeVisible();
   await expect(tracker.getByText("EXECUTOR_UNAVAILABLE")).toHaveCount(0);
   await tracker.getByRole("link", { name: "Open project in Mission Control" }).click();
@@ -84,6 +89,8 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   const projects = page.locator("#projects");
   await expect(projects.getByRole("heading", { name: "The Sound of Home · Waiting for recovery" })).toBeVisible();
   await expect(projects.getByText(/cause is not yet known/)).toBeVisible();
+  await projects.getByText("Step evidence").click();
+  await expect(projects.getByText("Project correlation: trace-media")).toBeVisible();
   await expect(projects.getByText(/Attempts: 1/)).toBeVisible();
   await expect(projects.getByText("EXECUTOR_UNAVAILABLE")).toHaveCount(0);
   await page.goBack();
@@ -94,6 +101,9 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   await page.reload();
   await expect(tracker.getByText(question, { exact: true })).toBeVisible();
 
+  await expect(tracker.getByText(/not verified research findings/)).toBeVisible();
+  await tracker.getByText("Step evidence").click();
+  await expect(tracker.getByText("Stored result: result-discovery")).toBeVisible();
   const approve = tracker.getByRole("button", { name: "Approve reviewed step" });
   const note = tracker.getByLabel("Review, retry or cancellation note");
   await expect(approve).toBeDisabled();
