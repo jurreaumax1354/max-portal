@@ -8,9 +8,67 @@
 
 Governor report for the specified baseline. Source inspection plus local synthetic tests, builds and shared Chromium smoke checks. No live account inspected.
 
-## Governor decision
+<!-- coderabbit-ai-generated:v1 -->
 
-Proceed with integration work on the existing Portal, Worker, D1 and core contracts. The strongest evidence is for bounded workflows, owner-scoped conversation and separate staff/customer routes. A general-purpose cognitive executive, production checkout and an evaluated learning loop are not established. Keep research gates and permissions intact. Start MAX-001–003 before broadening execution; prototype the companion inside MainLayout after establishing context ownership.
+<!-- coderabbit-ai-generated-section:v1:1ceee77889e85021486372c78a1330d2bcecd4bc84ed567a8fbbc1dc72d05ebd -->
+
+## A. Executive summary
+
+Continue development on the existing Portal, Worker, D1 and MAX-CORE contracts. Local tests support bounded execution, staff/customer separation and owner-scoped conversation. One targeted readback also confirmed that chat candidate IDs do not identify persisted memory nodes. No production change or contract change was made.
+
+## B. Overall MAX architecture assessment
+
+The architecture is integrated in specific paths. Domain replay, chat, projects and commerce have different authorities and persistence lifetimes. None of the evidence establishes system-wide autonomous improvement or production readiness.
+
+## C. Repository and application structure
+
+apps/pages and apps/marketplace are separate frontends. apps/worker contains distinct Portal and Marketplace entrypoints; customer identity and payments have their own Workers. Registries and OpenAPI describe boundaries; the binding and responsibility tables below identify their executable consumers.
+
+## D. BEEMAX cognitive architecture assessment
+
+The console connects owner-scoped history, keyword retrieval, evidence, inference and memory extraction. Semantic search is available as a library but is not injected in the traced chat path. Experience capture, offline evaluation and Governor decisions exist separately; there is no verified continuous promotion loop. See [cognitive processes](MAX-COGNITIVE-ARCHITECTURE-AUDIT.md) and [module and readback trace](BEEMAX-MODULE-INTEGRATION-MAP.md).
+
+## E. ICVS and ICV capability assessment
+
+Research and project routes check authority and active registration, fence writes by lease, bound retries and persist results. Four capability targets in the D1 resolver do not cover all eight JSON declarations. A demonstration result or model-generated review does not independently validate a research claim. See [execution trace](ICVS-ICV-CAPABILITY-AUDIT.md).
+
+## F. MAX-CORE integration assessment
+
+Identity, events, objects, simulation and provenance have concrete consumers, especially sports. The match service returns request-only replay evidence; cross-request durable provenance needs a separate round trip. See [core map](MAX-CORE-INTEGRATION-MAP.md).
+
+## G. Portal-OS1 interface and HUD assessment
+
+MainLayout already provides navigation and workspace; the standalone HUD and console reuse BemaxHud. MainLayout does not mount a persistent companion or provide workspace context. Pilot reuse there and retain existing routes. See [component and route inventory](PORTAL-OS1-UI-COMPONENT-AUDIT.md).
+
+## H. Marketplace assessment
+
+The local catalogue API served an empty page of results. Synthetic providers exercised sign-in, order settlement, entitlement, download and refund. The supplied payment adapter accepts test keys only. Production inventory, identity, settlement and delivery remain unverified. See [Marketplace audit](MARKETPLACE-APPLICATION-INTEGRATION-AUDIT.md).
+
+## I. Test and verification results
+
+The command ledger below records 494 root tests, 66 core tests, 23 Marketplace tests, seven offline model tests, builds, typechecks and nine Worker dry runs. A separate temporary test, npx --no-install vitest run apps/worker/test/wp001-readback.test.ts, reported “Test Files 1 passed (1); Tests 1 passed (1)”. Passing means the diagnostic observed a mismatch. Local health HTTP 200 says nothing about hosted inference.
+
+## J. Critical defects and architectural risks
+
+One qualifying owner message produced one returned candidate and one persisted node with the correct source-message ID, but zero owner-scoped rows for the returned ID. This is a consumer risk if the ID is treated as durable; the runtime type documents candidate semantics. Separately, both main schedules are paused; enabling the Portal timer activates multiple jobs. Preserve Governor control over changes to either boundary.
+
+## K. Technical debt and missing integrations
+
+Separate candidate/persistent IDs, optional provider bindings, overlapping navigation, divergent status labels, request-local provenance and missing approved export-to-learning lineage have different failure modes. The [debt register](MAX-TECHNICAL-DEBT-AND-GAPS.md) connects each to an owner decision or acceptance gate.
+
+## L. Prioritised implementation roadmap
+
+MAX-001–003: verify environment bindings and schedules, session revocation and ICV recovery, then the staging customer journey. MAX-004–006: reconcile memory identity, pilot the companion and verify durable core lineage. MAX-007–008: compare retrieval and evaluate an approved offline learning candidate. See [task dependencies and acceptance criteria](MAX-IMPLEMENTATION-ROADMAP.md).
+
+## M. Recommended WORK PACKAGE 002
+
+Take MAX-001 as a bounded staging readiness package. For each existing provider and executor, record the environment, responsible owner, budget, disabled/configured state, schedule and last synthetic success or explicit failure. Deliver a Governor-reviewed evidence matrix and recovery plan before enabling jobs or treating capabilities as available. The memory contract decision can proceed independently.
+
+## N. Outstanding questions and Governor approval
+
+Should clients receive a durable memory handle in addition to candidate IDs? Which staging providers, test transactions, data and spending limits are approved? Which recurring jobs should resume, with what recovery and rollback owner? No response-field redefinition, model promotion, schema migration, production sale, cron activation, merge or release is authorised by this audit.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Evidence vocabulary:** IMPLEMENTED = source exists; INTEGRATED = specific consumer/execution path identified; OPERATIONAL = observed running, qualified by environment; VERIFIED = the stated criterion passed; PLANNED = proposed only; BLOCKED = prerequisite missing in the examined configuration. No component is marked operational in production.
 

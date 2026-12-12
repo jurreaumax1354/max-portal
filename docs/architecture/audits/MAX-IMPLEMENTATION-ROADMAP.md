@@ -63,7 +63,13 @@ Sequence the release and authority checks first. Portal and Marketplace remain s
 
 ## MAX-004 · P1 · Reconcile memory candidates with durable nodes
 
-**Problem:** The runtime and HTTP route consolidate different exchanges; returned IDs may not resolve.
+**Problem:** <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aefb3fcb045731ee74ca14af2a1e46a6606aa98c75e7c3ff6ddea7e965d37973 -->
+
+The runtime and HTTP route consolidate separately. A local owner-scoped readback found one persisted node and zero matches for the returned candidate ID.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Required implementation:** Specify candidate versus persistent IDs with current consumers, then propose one owner-scoped write/readback flow; define retry behavior on partial writes.
 
@@ -73,7 +79,13 @@ Sequence the release and authority checks first. Portal and Marketplace remain s
 
 **Risk:** High — conversation integrity
 
-**Acceptance criteria:** Current assistant reply attributed to correct exchange; every ID advertised as durable can be read by owner only; replay does not duplicate.
+**Acceptance criteria:** <!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:858208cb104bdee8653309dc9e89a4fd4bd2de21972034b0fd0bafb743a4c064 -->
+
+User-derived nodes reference the durable user message from the correct turn; assistant text is not promoted as user evidence; every ID advertised as durable is readable by its owner only; replay does not duplicate a node.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Verification:** Fault at each persistence boundary, retry, compare history, graph IDs and source messages.
 

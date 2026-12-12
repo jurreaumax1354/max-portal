@@ -16,7 +16,25 @@ The engine extracts candidates from an in-memory user/assistant pair. The HTTP h
 
 ConversationService.send is an alternative: append user → generate over history → append assistant → optional best-effort ConversationAutoConsolidator. It is not the handler above. The tools endpoint directly invokes the allowlisted MaxSimTool; Governor command execution uses its own persisted proposal protocol. Neither grants a planner the ability to execute arbitrary model output.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f7031cd4ae4e4d9acf8a6c7e1fbb07b2561efaf313cd2837a0b1e566f1c65bd1 -->
+
+## Verified chat-to-D1 readback
+
+At the baseline, the exact execution path (relative to apps/worker/src/) is:
+
+1. routes/bemax-console.ts dispatches POST /api/bemax/chat to handleBemaxChat. routes/bemax-runtime.ts:86 appends the owner’s user message; line 87 invokes the runtime.
+2. bemax/runtime/engine.ts:27 calls MemoryConsolidator on an in-memory exchange. bemax/memory-consolidation/consolidator.ts delegates to extractor.ts, which considers only user statements and allocates a UUID per candidate. engine.ts:36 returns these IDs in memoriesCreated.
+3. routes/bemax-runtime.ts:95 performs another consolidation on recent persisted messages. At line 96 it passes content and sourceMessageIds to MemoryGraph.addNode, without the candidate ID. bemax/memory-graph/graph.ts allocates a new UUID, inserts it in bemax_memory_nodes and returns the canonical node. The handler does not use that returned ID. At line 100 it appends the assistant reply; at line 102 it sends the first runtime result to the client. The assistant reply is not itself a memory extraction source.
+
+**Observed locally:** Using the existing workers-ai-chat.test.ts fixture setup (migrated D1, synthetic staff credential and mocked HTTP inference), create a fresh conversation, then send one unique qualifying user sentence. HTTP status was 200, memoriesCreated contained one ID and there was exactly one node matching the owner and sentence. Its metadata referenced the actual user message in that conversation. Looking up the returned ID under the same owner found zero rows; it differed from the persisted ID. Diagnostic: npx --no-install vitest run apps/worker/test/wp001-readback.test.ts → 1 file, 1 test passed. The diagnostic was temporary and made no tracked code change. This verifies the discrepancy in a single-turn local fixture; it does not establish production data loss.
+
+**Contract and correction:** bemax/runtime/runtime.ts explicitly calls these newly extracted candidate IDs; apps/pages/src/api/bemax.ts exposes the optional field. Do not silently redefine it. If the Governor wants durable readback, retain candidate semantics, consolidate once against durable user-message IDs and collect the canonical IDs returned by addNode. Agree an additive mapping or versioned response with consumers first. Accept only when every advertised durable ID resolves to the right owner, other owners cannot read it, and retry after a partial write does not duplicate the node.
+
 ## Source index
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 All listed files are IMPLEMENTED. INTEGRATED specifically applies to the calls above and the separately traced command/project paths. Each row lists direct relative importers (including tests); barrel exports and explicit type-only imports are excluded. A named import may still be used only for typing. No listed importer means no direct consumer detected by this scan, not proof that an export is unreachable. Paths in the first column are relative to the scoped directory.
 
