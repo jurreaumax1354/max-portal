@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SQUARES, type Square } from "chess.js";
 import { ARENA_ORIGIN, READY, decodePosition, destinations } from "../../../marketplace/src/chess/spatialContract";
+import { localRoles, describeRoles } from "../../../marketplace/src/chess/careers";
 import { pressureShift } from "../../../marketplace/src/chess/battle";
 
 const symbols: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
@@ -57,6 +58,7 @@ export function ChessPosition() {
   const fen = frame?.game.fen();
   const before = frame?.move?.before;
   const shift = useMemo(() => fen ? pressureShift(before ?? fen, fen) : null, [before, fen]);
+  const roles = useMemo(() => frame?.move ? localRoles(frame.move) : null, [frame]);
   if (!frame || !shift) return <p role="status">{notice}</p>;
   const { game, move, replay } = frame;
   const focus = inspect ?? frame.selected;
@@ -80,6 +82,8 @@ export function ChessPosition() {
     <p aria-live="polite">{focus ? `${inspect ? "Inspect" : "Arena"} ${focus} · Legal: ${targets.join(", ") || "none"}` : "Select a square to inspect · Gold marks the last move"}</p>
     <button aria-pressed={pressure} onClick={() => setPressure(!pressure)}>MAX Intelligence · Pressure {pressure ? "on" : "off"}</button>
     {pressure && move && <p className="hud-chess-shift">Pressure change · {shift.largest.map(({ square, delta }) => `${square} ${delta > 0 ? "+" : ""}${delta.toFixed(2)}`).join(" / ") || "No change"} · Positive toward White</p>}
+    {move && roles && <p className="hud-chess-shift">Tactical event · {move.captured ? "Capture" : "No capture"}{game.isCheck() ? " · Check" : ""}{move.promotion ? ` · Promoted to ${move.promotion}` : ""}
+      <br />Role hypothesis · {move.from}: {describeRoles(roles.before.roles)} → {move.to}: {describeRoles(roles.after.roles)}</p>}
     {pressure && <small>Weighted attacks · Mint: White {details?.whitePressure.toFixed(1)} / Violet: Black {details?.blackPressure.toFixed(1)} · Heuristic only</small>}
   </div>;
 }

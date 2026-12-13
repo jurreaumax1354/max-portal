@@ -1,4 +1,5 @@
-import { Chess, type Move, type Square } from "chess.js";
+import { Chess, type Move } from "chess.js";
+import { advanceOrigins, originsOf } from "./careers";
 import { evaluateDoctrineTelemetry } from "./maxChessDoctrine";
 
 export function pressureShift(before: string, after: string) {
@@ -15,25 +16,19 @@ export function pressureShift(before: string, after: string) {
 
 /** Track the identity of the piece that made the displayed move, not just its type. */
 export function pieceCareer(history: readonly Move[], end: number) {
-  const last = history[end - 1];
-  if (!last) return [];
-  let square = last.to;
-  const path: string[] = [];
-  for (let i = end - 1; i >= 0; i--) {
-    const move = history[i];
-    if (move.color !== last.color) continue;
-    if (move.to === square) {
-      path.unshift(move.san);
-      square = move.from;
-    } else if (move.isKingsideCastle() || move.isQueensideCastle()) {
-      const kingSide = move.isKingsideCastle();
-      if (square === `${kingSide ? "f" : "d"}${move.from[1]}`) {
-        path.unshift(`${move.san} (rook)`);
-        square = `${kingSide ? "h" : "a"}${move.from[1]}` as Square;
-      }
-    }
-  }
-  return [square, ...path];
+  if (!history[end - 1]) return [];
+  const origins = originsOf(new Chess(history[0].before));
+  const path = history.slice(0,end).map(move => ({ ...advanceOrigins(origins, move), san: move.san }));
+  const id = path[end - 1].lineage;
+  return [id.slice(3), ...path.flatMap(e => e.lineage === id ? [e.san] : e.rook === id ? [`${e.san} (rook)`] : [])];
+}
+
+export function gameStatus(board: Chess) {
+  return board.isCheckmate()
+    ? `Checkmate — ${board.turn() === "w" ? "Black" : "White"} wins`
+    : board.isDraw()
+      ? "Draw"
+      : `${board.turn() === "w" ? "White" : "Black"} to move${board.isCheck() ? " — check" : ""}`;
 }
 
 export const flagship = {
