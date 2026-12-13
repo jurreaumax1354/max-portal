@@ -1,9 +1,11 @@
 /** A bounded grammar shared by the BEEMAX prompt and the Worker. */
-export type SportsCommand = { toolId: "sports.games" | "sports.accuracy" | "sports.highest" | "sports.changes" | "sports.simulate" | "sports.predict"; input: Record<string, string> };
+export type SportsCommand = { toolId: "sports.games" | "sports.nflSlate" | "sports.limitations" | "sports.accuracy" | "sports.highest" | "sports.changes" | "sports.simulate" | "sports.predict"; input: Record<string, string> };
 export function parseSportsCommand(value: unknown): SportsCommand | null {
   if (typeof value !== "string" || value.length > 1000) return null;
   const text = value.trim().replace(/[.!?]+$/, "").replace(/’/g, "'");
   let match: RegExpMatchArray | null;
+  if (/^show NFL slate$/i.test(text)) return { toolId: "sports.nflSlate", input: {} };
+  if (/^show NFL limitations$/i.test(text)) return { toolId: "sports.limitations", input: {} };
   if (/^(?:show|list)(?: me)? (?:current|upcoming|live) (?:sports )?games$/i.test(text)) return { toolId: "sports.games", input: {} };
   if (/^(?:show(?: me)?|what is) (?:my |the )?(?:sports |model |prediction )?accuracy$/i.test(text)) return { toolId: "sports.accuracy", input: {} };
   if ((match = text.match(/^(?:show(?: me)?|what is) (?:today's |the )?(?:highest[- ]confidence) (NFL|NBA) prediction(?: today)?$/i))) return { toolId: "sports.highest", input: { league: match[1]!.toUpperCase() } };
