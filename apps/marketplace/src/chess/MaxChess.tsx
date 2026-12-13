@@ -1,9 +1,10 @@
 import { Tournament } from "./Tournament";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { Link } from "react-router-dom";
 import { SharePosition } from "./SharePosition";
 import { destinations, position } from "./spatialContract";
+import BattleStudio from "./BattleStudio";
 import ChessScene from "./ChessScene";
 import ValidationLab from "./ValidationLab";
 import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
@@ -49,6 +50,13 @@ export default function MaxChess() {
     for (const move of history.slice(0, ply)) replay.move(move.san);
     return replay;
   }, [game, history, ply]);
+  const seek = useCallback((next: number | null) => {
+    setSelected(null);
+    setPly(next);
+  }, []);
+
+  const last = history[(ply ?? history.length) - 1];
+  const trail = last ? [last.from, last.to] : [];
   const snapshot = useMemo(() => position(board, selected, ply !== null), [board, selected, ply, revision]);
   const legalMoves = destinations(board, selected);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
@@ -149,7 +157,7 @@ export default function MaxChess() {
 
           <div className="chess-board-wrap">
             {view === "3d" ? (
-              <ChessScene game={board} selected={selected} moves={legalMoves} flipped={flipped} onSquare={chooseSquare} />
+              <ChessScene game={board} selected={selected} moves={legalMoves} flipped={flipped} last={last} onSquare={chooseSquare} />
             ) : (
               <div className="chess-2d" role="group" aria-label="Chess board">
                 {ranks.flatMap((rank) => [...files].map((file) => {
@@ -163,7 +171,7 @@ export default function MaxChess() {
                       type="button"
                       aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`}
                       aria-pressed={selected === square}
-                      className={`${dark ? "dark" : "light"}${highlighted ? " selected" : ""}`}
+                      className={`${dark ? "dark" : "light"}${highlighted ? " selected" : ""}${trail.includes(square) ? " trail" : ""}`}
                       onClick={() => chooseSquare(square)}
                     >
                       <span>{piece ? pieceSymbols[piece.color + piece.type] : ""}</span>
@@ -190,6 +198,8 @@ export default function MaxChess() {
         <aside className="chess-game-panel">
           <div className="chess-panel-head"><span className="chess-small-label">YOUR GAME</span><span className="chess-live">● LOCAL</span></div>
           <h3>Play the position.</h3>
+          <div className="chess-matchup"><span>♔ {game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}</span>
+            <span>♚ {game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}</span></div>
           <p>Two-player chess on this device. Select a piece, then choose a highlighted destination.</p>
           <div className="chess-move-list" aria-label="Move history">
             {history.length === 0 ? <p>Moves will appear here.</p> : history.map((move, index) => (
@@ -206,6 +216,7 @@ export default function MaxChess() {
       </section>
 
       <p className="chess-play-note">Local two-player chess · Standard rules · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
+      <BattleStudio fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} />
       <Tournament />
       <ValidationLab fen={game.fen()} onApplyFen={applyPositionFen} />
       <footer className="chess-end">

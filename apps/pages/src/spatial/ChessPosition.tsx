@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { SQUARES, type Square } from "chess.js";
 import { ARENA_ORIGIN, READY, decodePosition, destinations } from "../../../marketplace/src/chess/spatialContract";
-import { evaluateDoctrineTelemetry } from "../../../marketplace/src/chess/maxChessDoctrine";
+import { pressureShift } from "../../../marketplace/src/chess/battle";
 
 const symbols: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
 
@@ -55,19 +55,20 @@ export function ChessPosition() {
   }, []);
 
   const fen = frame?.game.fen();
-  const telemetry = useMemo(() => fen ? evaluateDoctrineTelemetry(fen) : null, [fen]);
-  if (!frame || !telemetry) return <p role="status">{notice}</p>;
+  const before = frame?.move?.before;
+  const shift = useMemo(() => fen ? pressureShift(before ?? fen, fen) : null, [before, fen]);
+  if (!frame || !shift) return <p role="status">{notice}</p>;
   const { game, move, replay } = frame;
   const focus = inspect ?? frame.selected;
   const targets = destinations(game, focus);
-  const details = telemetry.squareMap.find(item => item.square === focus);
+  const details = shift.squares.find(item => item.square === focus);
   return <div className="hud-position">
     <strong>MAX-CHESS / {replay ? "REPLAY" : "LIVE"} · READ ONLY</strong>
     <p>{game.turn() === "w" ? "White" : "Black"} to move · {move ? `${move.from} → ${move.to} · ${move.san}` : "Initial position"}</p>
     <div className="hud-board" role="group" aria-label="Inspect shared chess position">
       {SQUARES.map(square => {
         const piece = game.get(square);
-        const net = telemetry.squareMap.find(item => item.square === square)!.netPressure;
+        const net = shift.squares.find(item => item.square === square)!.netPressure;
         const tone = pressure && net ? (net > 0 ? "white-control" : "black-control") : "";
         return <button key={square} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
           className={`${game.squareColor(square)} ${tone} ${targets.includes(square) ? "legal" : ""} ${move && [move.from, move.to].includes(square) ? "trail" : ""}`}
@@ -78,6 +79,7 @@ export function ChessPosition() {
     </div>
     <p aria-live="polite">{focus ? `${inspect ? "Inspect" : "Arena"} ${focus} · Legal: ${targets.join(", ") || "none"}` : "Select a square to inspect · Gold marks the last move"}</p>
     <button aria-pressed={pressure} onClick={() => setPressure(!pressure)}>MAX Intelligence · Pressure {pressure ? "on" : "off"}</button>
+    {pressure && move && <p className="hud-chess-shift">Pressure change · {shift.largest.map(({ square, delta }) => `${square} ${delta > 0 ? "+" : ""}${delta.toFixed(2)}`).join(" / ") || "No change"} · Positive toward White</p>}
     {pressure && <small>Weighted attacks · Mint: White {details?.whitePressure.toFixed(1)} / Violet: Black {details?.blackPressure.toFixed(1)} · Heuristic only</small>}
   </div>;
 }

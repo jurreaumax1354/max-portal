@@ -48,3 +48,32 @@ fieldset.chess-scene-controls { min-width:0; border:0; padding:0; }
 .chess-players,.chess-bracket,.chess-match,.chess-form-bottom { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-block:12px; }
 .chess-players label { display:grid; gap:6px; font:12px monospace; }
 .chess-match button[aria-pressed=true] { background:#c5db9a; color:#142019; }
+
+.chess-matchup { display:flex; flex-wrap:wrap; gap:.5rem 1rem; margin:.75rem 0; color:#e8dbb9; overflow-wrap:anywhere; }
+.chess-2d .trail, .chess-perspective-board .trail { box-shadow:inset 0 0 0 3px #f3bd62; }
+.battle-studio { margin:clamp(2rem,5vw,4.5rem) 0; padding:clamp(1rem,3vw,2rem); border:1px solid #546047; border-radius:1.25rem; background:radial-gradient(ellipse at top left,#26372e,#101c18 65%); color:#f3ead5; }
+.battle-header { margin-bottom:1rem; }
+.battle-studio h2,.battle-studio h3 { margin:.35rem 0; }
+.battle-studio h4 { margin:1rem 0 .3rem; }
+.battle-studio p { margin:.5rem 0; line-height:1.5; }
+.battle-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; }
+.battle-grid article { min-width:0; padding:1rem; border:1px solid #43564a; border-radius:.8rem; background:#15231d; }
+.battle-grid dd { margin:0 0 .65rem; line-height:1.45; }
+.battle-grid dt { color:#edcb85; font-weight:650; }
+.battle-controls { display:flex; flex-wrap:wrap; gap:.5rem; margin:.7rem 0; }
+.battle-controls button,.battle-grid select { background:#25392f; color:#fff4d9; border:1px solid #718979; border-radius:.4rem; padding:.45rem .6rem; min-height:2.5rem; max-width:100%; }
+.battle-controls button[aria-pressed=true] { border-color:#edcb85; background:#3d3b23; }
+.battle-controls button:disabled { opacity:.55; }
+.battle-range input { display:block; width:100%; margin:.45rem 0; accent-color:#edcb85; }
+.battle-map { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); max-width:19rem; margin:.75rem auto; gap:2px; }
+.battle-map button { border:0; border-radius:3px; padding:0; cursor:pointer; display:grid; place-items:center; aspect-ratio:1; background:#273930; color:#f3ead5; font:600 clamp(.7rem,2vw,1rem)/1 monospace; }
+.battle-map button:is(:focus-visible,[aria-pressed=true]) { outline:2px solid #ffe3a3; outline-offset:-2px; }
+.battle-map .toward-white { background:#376858; }
+.battle-map .toward-black { background:#624981; }
+@media (max-width: 850px) { .battle-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width: 580px) { .battle-grid { grid-template-columns:minmax(0,1fr); } }
+.battle-highlights { max-height:6rem; overflow:auto; padding:.2rem; }
+.battle-map button { font-family:Georgia,serif; font-size:clamp(.9rem,2vw,1.4rem); }
+@media (prefers-reduced-motion:no-preference) {
+  .battle-map button { transition:background-color .22s ease; }
+}
