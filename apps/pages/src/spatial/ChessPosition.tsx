@@ -1,0 +1,83 @@
+import { useEffect, useMemo, useState } from "react";
+import { SQUARES, type Square } from "chess.js";
+import { ARENA_ORIGIN, READY, decodePosition, destinations } from "../../../marketplace/src/chess/spatialContract";
+import { evaluateDoctrineTelemetry } from "../../../marketplace/src/chess/maxChessDoctrine";
+
+const symbols: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
+
+export function ChessPosition() {
+  const [frame, setFrame] = useState<ReturnType<typeof decodePosition>>(null);
+  const [notice, setNotice] = useState("Open MAX-CHESS and choose Share with Spatial HUD to inspect a board.");
+  const [inspect, setInspect] = useState<Square | null>(null);
+  const [pressure, setPressure] = useState(true);
+  useEffect(() => {
+    if (!window.opener || location.hash !== "#max-chess") return;
+    const { port1, port2 } = new MessageChannel();
+    let sequence = 0;
+    let deadline = Date.now() + 12000;
+    let closed = false;
+    const end = () => {
+      if (closed) return;
+      closed = true;
+      clearInterval(timer);
+      port1.postMessage("detach");
+      port1.close();
+      port2.close();
+    };
+    const disconnect = () => {
+      end();
+      setFrame(null);
+      setNotice("Board disconnected. Share again from the Arena.");
+    };
+    const timer = window.setInterval(() => {
+      if (Date.now() > deadline || !window.opener || window.opener.closed) disconnect();
+    }, 2000);
+    port1.onmessage = ({ data }) => {
+      if (closed) return;
+      if (data === "pulse" && sequence) { deadline = Date.now() + 12000; return; }
+      const next = decodePosition(data, sequence);
+      if (!next) { disconnect(); return; }
+      sequence = next.sequence;
+      deadline = Date.now() + 12000;
+      setInspect(null);
+      setFrame(next);
+    };
+    // Only the exact Arena origin can receive this private reply port.
+    const ready = window.setTimeout(() => {
+      if (!closed) window.opener?.postMessage(READY, ARENA_ORIGIN, [port2]);
+    }, 0);
+    window.addEventListener("pagehide", disconnect);
+    return () => {
+      window.removeEventListener("pagehide", disconnect);
+      clearTimeout(ready);
+      end();
+    };
+  }, []);
+
+  const fen = frame?.game.fen();
+  const telemetry = useMemo(() => fen ? evaluateDoctrineTelemetry(fen) : null, [fen]);
+  if (!frame || !telemetry) return <p role="status">{notice}</p>;
+  const { game, move, replay } = frame;
+  const focus = inspect ?? frame.selected;
+  const targets = destinations(game, focus);
+  const details = telemetry.squareMap.find(item => item.square === focus);
+  return <div className="hud-position">
+    <strong>MAX-CHESS / {replay ? "REPLAY" : "LIVE"} · READ ONLY</strong>
+    <p>{game.turn() === "w" ? "White" : "Black"} to move · {move ? `${move.from} → ${move.to} · ${move.san}` : "Initial position"}</p>
+    <div className="hud-board" role="group" aria-label="Inspect shared chess position">
+      {SQUARES.map(square => {
+        const piece = game.get(square);
+        const net = telemetry.squareMap.find(item => item.square === square)!.netPressure;
+        const tone = pressure && net ? (net > 0 ? "white-control" : "black-control") : "";
+        return <button key={square} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
+          className={`${game.squareColor(square)} ${tone} ${targets.includes(square) ? "legal" : ""} ${move && [move.from, move.to].includes(square) ? "trail" : ""}`}
+          aria-pressed={focus === square} onClick={() => setInspect(inspect === square ? null : square)}>
+          <span className={piece?.color}>{piece && symbols[piece.type]}</span>
+        </button>;
+      })}
+    </div>
+    <p aria-live="polite">{focus ? `${inspect ? "Inspect" : "Arena"} ${focus} · Legal: ${targets.join(", ") || "none"}` : "Select a square to inspect · Gold marks the last move"}</p>
+    <button aria-pressed={pressure} onClick={() => setPressure(!pressure)}>MAX Intelligence · Pressure {pressure ? "on" : "off"}</button>
+    {pressure && <small>Weighted attacks · Mint: White {details?.whitePressure.toFixed(1)} / Violet: Black {details?.blackPressure.toFixed(1)} · Heuristic only</small>}
+  </div>;
+}

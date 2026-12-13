@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { Tournament } from "./Tournament";
+import { useEffect, useMemo, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { Link } from "react-router-dom";
+import { SharePosition } from "./SharePosition";
+import { destinations, position } from "./spatialContract";
 import ChessScene from "./ChessScene";
 import ValidationLab from "./ValidationLab";
 import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
@@ -12,6 +15,9 @@ const pieceSymbols: Record<string, string> = {
 };
 
 export default function MaxChess() {
+  useEffect(() => {
+    if (location.hash === "#validation") document.getElementById("validation")?.scrollIntoView();
+  }, []);
   const [savedPgn, setSavedPgn, storageFailed] = useTabDraft(
     "marketplace-tab",
     "chess-game-pgn",
@@ -35,19 +41,26 @@ export default function MaxChess() {
   const [view, setView] = useState<"3d" | "2d">("3d");
   const [message, setMessage] = useState("");
 
-  const legalMoves = selected
-    ? game.moves({ square: selected, verbose: true }).map((move) => move.to)
-    : [];
+  const [ply, setPly] = useState<number | null>(null);
+  const history = useMemo(() => game.history({ verbose: true }), [game, revision]);
+  const board = useMemo(() => {
+    if (ply === null || !history.length) return game;
+    const replay = new Chess(history[0].before);
+    for (const move of history.slice(0, ply)) replay.move(move.san);
+    return replay;
+  }, [game, history, ply]);
+  const snapshot = useMemo(() => position(board, selected, ply !== null), [board, selected, ply, revision]);
+  const legalMoves = destinations(board, selected);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? "hgfedcba" : "abcdefgh";
-  const history = game.history();
-  const status = game.isCheckmate()
-    ? `Checkmate — ${game.turn() === "w" ? "Black" : "White"} wins`
-    : game.isDraw()
+  const status = board.isCheckmate()
+    ? `Checkmate — ${board.turn() === "w" ? "Black" : "White"} wins`
+    : board.isDraw()
       ? "Draw"
-      : `${game.turn() === "w" ? "White" : "Black"} to move${game.isCheck() ? " — check" : ""}`;
+      : `${board.turn() === "w" ? "White" : "Black"} to move${board.isCheck() ? " — check" : ""}`;
 
   function persistGame() {
+    setPly(null);
     setSavedPgn(game.pgn());
     setRevision((value) => value + 1);
   }
@@ -68,6 +81,7 @@ export default function MaxChess() {
 
   function chooseSquare(square: Square) {
     setMessage("");
+    if (ply !== null || game.isGameOver()) return;
     if (selected && legalMoves.includes(square)) {
       const candidate = game.moves({ square: selected, verbose: true }).find((move) => move.to === square);
       try {
@@ -80,7 +94,7 @@ export default function MaxChess() {
       return;
     }
 
-    const piece = game.get(square);
+    const piece = board.get(square);
     setSelected(piece?.color === game.turn() ? square : null);
   }
 
@@ -108,11 +122,9 @@ export default function MaxChess() {
     URL.revokeObjectURL(url);
   }
 
-  // Keep the revision in the render path after mutating the chess.js game instance.
-  void revision;
 
   return (
-    <main className="max-chess">
+    <div className="max-chess">
       <nav className="chess-breadcrumb" aria-label="Breadcrumb">
         <Link to="/">Marketplace</Link><span>/</span><Link to="/games">Games</Link><span>/</span><strong>MAX-CHESS</strong>
       </nav>
@@ -128,7 +140,7 @@ export default function MaxChess() {
       <section className="chess-play" id="play" aria-label="Chess game">
         <div className="chess-board-area">
           <div className="chess-board-top">
-            <div><span className="chess-small-label">THE BOARD / LOCAL PLAY</span><h2>Make your move.</h2></div>
+            <div><span className="chess-small-label">THE BOARD / LOCAL PLAY</span><h2>{ply === null ? "Make your move." : `Replay · ${ply} / ${history.length}`}</h2></div>
             <div className="chess-view-toggle" role="group" aria-label="Board view">
               <button type="button" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
               <button type="button" aria-pressed={view === "2d"} onClick={() => setView("2d")}>2D</button>
@@ -137,12 +149,12 @@ export default function MaxChess() {
 
           <div className="chess-board-wrap">
             {view === "3d" ? (
-              <ChessScene game={game} selected={selected} moves={legalMoves} flipped={flipped} onSquare={chooseSquare} />
+              <ChessScene game={board} selected={selected} moves={legalMoves} flipped={flipped} onSquare={chooseSquare} />
             ) : (
               <div className="chess-2d" role="group" aria-label="Chess board">
                 {ranks.flatMap((rank) => [...files].map((file) => {
                   const square = `${file}${rank}` as Square;
-                  const piece = game.get(square);
+                  const piece = board.get(square);
                   const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 1;
                   const highlighted = selected === square || legalMoves.includes(square);
                   return (
@@ -166,7 +178,7 @@ export default function MaxChess() {
             <span><span className="chess-dot" /> {status}</span>
             <div>
               <button type="button" onClick={() => setFlipped((value) => !value)}>↻ Flip board</button>
-              <button type="button" onClick={undoMove} disabled={history.length === 0}>Undo</button>
+              <button type="button" onClick={undoMove} disabled={ply !== null || history.length === 0}>Undo</button>
               <button type="button" onClick={resetGame}>New game</button>
               <button type="button" onClick={exportGame}>Export PGN</button>
             </div>
@@ -181,21 +193,26 @@ export default function MaxChess() {
           <p>Two-player chess on this device. Select a piece, then choose a highlighted destination.</p>
           <div className="chess-move-list" aria-label="Move history">
             {history.length === 0 ? <p>Moves will appear here.</p> : history.map((move, index) => (
-              index % 2 === 0
-                ? <span key={index}>{Math.floor(index / 2) + 1}. {move}</span>
-                : <span key={index}>{move}</span>
+              <button key={index} aria-pressed={ply === index + 1} onClick={() => { setSelected(null); setPly(index + 1); }}>
+                {move.color === "w" ? `${move.before.split(" ")[5]}. ` : index === 0 ? `${move.before.split(" ")[5]}… ` : ""}{move.san}
+              </button>
             ))}
           </div>
+          {!!history.length && <button onClick={() => { setSelected(null); setPly(ply === null ? 0 : null); }}>
+            {ply === null ? "Replay from start" : "Return to live board"}
+          </button>}
+          <SharePosition snapshot={snapshot} />
         </aside>
       </section>
 
       <p className="chess-play-note">Local two-player chess · Standard rules · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
+      <Tournament />
       <ValidationLab fen={game.fen()} onApplyFen={applyPositionFen} />
       <footer className="chess-end">
         <span>MAX<span>CHESS</span></span>
         <p>Which reality will become the future?</p>
         <Link to="/games">← Back to Marketplace</Link>
       </footer>
-    </main>
+    </div>
   );
 }
