@@ -4,7 +4,68 @@
 
 December 13, 2026 · MAX-PORTAL · baseline `bb9eb63b328873fb26874766025bdcbd3f978f98`
 
-**Status: HUD sharing verified in development. Native Arena acceptance remains open.**
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a63d3d3a705002e1333c7085c61611263fdabd2fa3420c94e66f03362b53a2a5 -->
+
+December 13, 2026 · MAX-PORTAL · `coderabbit/phase-2-acceptance-verification/6764de0a`
+
+Tested PR #33 merge `ecad943bf82c8b388a5301a37bb41d00b040869e`. Its tree equals implementation `443c09084a556751c09c44bfcbd2fe515b3f7de6`. First parent `bb9eb63b328873fb26874766025bdcbd3f978f98` is the pre-Phase 2 baseline.
+
+**Decision: keep Phase 2 open.** Hardware WebGL2 and deployed staff authorization lack runtime evidence. The local HUD and playable fallback passed their observed flows.
+
+| Workstream | Classification | Evidence and limit |
+|---|---|---|
+| Implementation integrity | ACCEPTED | All 17 merge paths present and in scope. Initial tree clean. Three standalone reports absent at intake, supplied with this run. |
+| Arena native 3D | IMPLEMENTED · BLOCKED | No WebGL2 context; native test skipped. No native screenshot. |
+| Fallback and retry | RUNTIME VERIFIED | Mobile e4 persisted after another failed context request. Successful return to native remains open. |
+| Marketplace rules and review UI | TESTED · RUNTIME VERIFIED | All six original browser cases passed across runs, one after timeout. Account API mocked. |
+| Customer review Worker | BLOCKED | Existing suite requires D1 migrations in setup. |
+| Existing Spatial HUD | RUNTIME VERIFIED (development) | Explicit local sharing, live capture, replay, inspection, pressure, disconnect and fresh share. |
+| Production authentication and authorization | BLOCKED | Local built guest gate observed. No deployed staff or role checks. |
+
+`git status -sb`, `git log -- apps/marketplace/src/chess`, `git diff --name-status HEAD^1 HEAD` and `git diff --stat 443c090 HEAD` established scope. Earlier anchors include `a1f7e7d` (game/drafts), `bd3b631` (3D), `a725ca8` (rules), `bfb3d78` (doctrine), `5476902` (review scaffolds), `0cee1c0` (FEN) and `283acfe` (board). The merge touched eight Marketplace chess paths, five Pages paths including chess.js, the lockfile, Playwright configuration, spatial spec and architecture note. Original regression specs and Worker files were unchanged. No unrelated project changes found in the merge or this verification.
+
+**Rollback:** This run changes documentation only. For an implementation rollback, stop active shares and export local PGNs and reviews first. Review a coordinated reversal of PR #33 against its first parent, including both frontends, dependency and test configuration. Recheck drafts, brackets and review compatibility before release; mixed versions may leave a share waiting. No database rollback is indicated. No migration, deployment or rollback was performed.
+
+### Current verification run
+
+From the repository root on Ubuntu 26.04, Node 24.21.0, npm 11.19.0, Vitest 5.0.5, Vite 8.3.5 and Playwright 1.65.2. `npm ci --no-audit --no-fund` installed locked dependencies. Start `npm run dev:marketplace` and `npm run dev:pages` separately. Both returned HTTP 200. Preview entry points were opened with `coderabbit-agent-browser open http://localhost:5174/max-chess` and `coderabbit-agent-browser open http://localhost:5173/hud`.
+
+```bash
+export PLAYWRIGHT_SHARED_CDP="$(coderabbit-agent-browser get cdp-url)"
+export NODE_PATH="$PWD/node_modules"
+```
+
+| Command | Result |
+|---|---|
+| `npm run test -w @max/marketplace` | 27 passed: rules, illegal moves, special captures, promotion, PGN/FEN, doctrine, frame validation and SAN replay. |
+| `npx vitest run apps/worker/test/spatial.test.ts` | 3 passed, protocol only. |
+| `npm run build -w @portal/pages -w @max/marketplace` | Both passed, chunk warnings over 500 kB. |
+| `npm run test:e2e:marketplace -- max-chess --timeout=20000` | 7 passed, 1 skipped, 1 failed. Native unavailable. Account save after reload timed out at line 136. |
+| `npm run test:e2e:marketplace -- max-chess.spec.ts:108` | 1 passed in 6.7 s at configured default. Timeout cause unresolved. No expectations changed. |
+| `npx vitest run apps/worker/test/chess-reviews.test.ts` | Not run: beforeAll invokes applyD1Migrations. Prior results are historical only. |
+| `node_modules/.bin/vite preview apps/pages --host 0.0.0.0 --port 4173 --strictPort` | Local build served guest gate. |
+| `node /tmp/hud.cjs` and `node /tmp/boundary.cjs` | Both exited 0. For reproduction copy HUD probe and boundary probe to /tmp. HUD log · Boundary log. |
+
+Browser coverage included legal moves, reload recovery, undo, PGN download, bracket persistence, invalid PGN rejection, hidden metadata, scoring, JSON export, mocked save/conflict/load/source export/delete, replay and forced fallback promotion with recovery. No live customer storage exercised.
+
+At 1440 × 1000, explicit sharing showed e2 with e3/e4 destinations. HUD d2 inspection left Arena e2 selected. Initial pressure classes covered 22 white and 22 black squares; disabling cleared both. After 1. e4 d5 2. exd5 the gold 2 px inset marked e4 and d5. Replay at ply one showed e4 and Black to move, with the live PGN byte-identical during and after replay. The 390 × 844 overlay measured 390 px for both content and client width. These are viewport checks, not physical touch-device tests.
+
+Stop removed the board. A new explicit share restored exd5, followed undo to d5 and left the old view empty. Closing the popup ended sharing; switching to PATH-B detached in Playwright. Direct navigation showed instructions only. A non-Arena localhost:4173 opener timed out without a board. Exact sender, origin and single-port checks were also inspected in source. No port leak profiling or exhaustive negative handshake matrix was performed.
+
+Development used GovernorLayout’s development identity. The local production build at :4173 showed staff sign-in and no board as a guest. SpatialHUDPage checks actor and session and excludes the development token outside DEV; there is no separate chess role test there. Deployed sign-in, role decisions, expiry, actor replacement, popup headers and production origin pairing remain unverified. The media panel showed API 502 and entity connecting without the Worker; chess updates used the browser channel.
+
+Shared cloud Preview, Linux x86_64, Chromium 158.0.8127.107. CDP SystemInfo reported WebGL `disabled_off`, an empty device string and no separate WebGL2 status. Fresh canvas requests returned false for both WebGL2 and WebGL before instrumentation. No hardware renderer identity or frame could be obtained.
+
+At 390 × 844 the Arena exposed 64 fallback squares. Played e2–e4 and clicked Retry 3D. A pass-through counter observed two WebGL2 requests. The fallback returned with e4 occupied and byte-identical saved PGN. New game restored e2 and cleared history. Fallback screenshot only · Runtime log · Skipped native case.
+
+**Open:** actual Three.js initialization, mesh and material appearance, lighting and shadows, camera framing, orbit, zoom, rotation, flip/reset, raycast moves and replay, frame time and idle work, geometry/renderer reuse, loss and recovery. Visible camera buttons do not establish camera behavior.
+
+The original implementation notes and historical test results follow. The current run above governs acceptance.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## Ownership and use
 
