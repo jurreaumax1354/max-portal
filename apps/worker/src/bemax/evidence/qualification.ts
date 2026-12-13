@@ -139,8 +139,10 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
   else if (canonical && node.label === node.content.slice(0, 80)) {
     const separator = statementSeparator.exec(node.content);
     const year = /\bfor\s+(?:19|20)\d{2}$/iu.exec(node.content);
-    if (separator && year) subject = `${subject} ${year[0]}`;
-    else if (subject === node.label) {
+    if (separator) {
+      subject = node.content.slice(0, separator.index).trim();
+      if (year) subject = `${subject} ${year[0]}`;
+    } else if (subject === node.label) {
       // A stated total can precede a year or project number. Keep those qualifiers
       // in the subject. For other wording, only compare the final numeric token.
       const total = node.content.replace(/(\btotals?\s+)\d+(?:[.,]\d+)*/iu, "$1#");

@@ -205,6 +205,15 @@ it("keeps recognized-value statements separate by trailing year", async () => {
   });
 });
 
+it("compares the full canonical subject when its separator follows the label limit", async () => {
+  const subject = `The confirmed allocation for the North annex ${"refurbishment ".repeat(5)}procurement work package`;
+  await statement(`${subject}: approved`);
+  await statement(`${subject}: rejected`);
+  expect(await (await ask("Evidence: North annex allocation approved")).json()).toMatchObject({
+    status: "conflicting", abstained: true, attribution: [],
+  });
+});
+
 it("withholds a receipt-linked fragment that drops the end of a statement", async () => {
   await statement(`Release approval: ${"a".repeat(8000)} is denied.`);
   expect(await (await ask("Evidence: release approval")).json()).toMatchObject({ abstained: true, attribution: [] });
