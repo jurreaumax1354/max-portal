@@ -160,6 +160,27 @@ it("withholds a receipt-linked fragment that drops the end of a statement", asyn
   expect(await (await ask("Evidence: release approval")).json()).toMatchObject({ abstained: true, attribution: [] });
 });
 
+it("attributes only the matching full statement to its original turn and abstains on a missing subject", async () => {
+  const messageId = crypto.randomUUID();
+  const quote = "Archive location: North annex.";
+  const other = "Delivery window: Friday morning.";
+  const turn = new ChatTurn(db, owner, conversationId, messageId, null, `${quote} ${other}`, false);
+  await turn.begin();
+  const receipt = await turn.complete({ response: "Recorded", memoriesUsed: [], confidence: 0 });
+  const [archive, delivery] = receipt.memoriesCreated!;
+  const answer = await (await ask("Evidence: archive location")).json();
+  expect(answer).toMatchObject({
+    status: "verified", abstained: false, attribution: [archive],
+    evidence: [expect.objectContaining({ id: archive, messageId, conversationId, source: "memory" })],
+    response: expect.stringContaining(quote),
+  });
+  expect(JSON.stringify(answer)).not.toContain(other);
+  expect(JSON.stringify(answer)).not.toContain(delivery!);
+  expect(await (await ask("Evidence: lunar observatory")).json()).toMatchObject({
+    status: "insufficient", abstained: true, evidence: [], attribution: [], memoriesUsed: [],
+  });
+});
+
 it("withholds answers for an incomplete scope or a dangling correction", async () => {
   await new MemoryGraph(db).addNode({
     ownerId: owner,
