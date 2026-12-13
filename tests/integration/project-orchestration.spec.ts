@@ -1,3 +1,4 @@
+import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import { report } from "./individual-report";
 import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -124,8 +125,20 @@ describe("project orchestration", () => {
     expect((await approve("research")).status).toBe(200);
     expect((await approve("analysis")).status).toBe(200);
     expect((await view(project.id)).steps.find(s => s.stepKey === "draft")?.status).toBe("review");
+    const conversations = new ConversationRepository(bindings.DB);
+    const conversation = await conversations.create({ ownerId: "governor" });
+    const evidence = async (message: string) => (await call("/api/bemax/chat", {
+      conversationId: conversation.id, projectId: project.id, message,
+    })).json();
+    expect(await evidence("Synthetic research")).toMatchObject({
+      evidence: [expect.objectContaining({ status: "verified", assignmentId: step("research").assignmentId,
+        workflowId: step("research").workflowId, projectId: project.id })],
+    });
+    expect(await evidence("analysis")).toMatchObject({ status: "candidate", abstained: true });
     await bindings.DB.prepare("UPDATE orchestration_events SET details='{}' WHERE step_id=? AND event_type='result_stored'")
       .bind(step("research").id).run();
+    expect(await evidence("analysis")).toMatchObject({ evidence: [], attribution: [], abstained: true });
+    expect(await conversations.messages(conversation.id, "governor")).toEqual([]);
     expect((await approve("draft")).status).toBe(409);
     expect(await bindings.DB.prepare("SELECT id FROM orchestration_reviews WHERE step_id=?").bind(step("draft").id).first()).toBeNull();
   });
