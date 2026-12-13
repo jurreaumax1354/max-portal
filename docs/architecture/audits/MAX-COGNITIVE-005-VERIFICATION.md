@@ -1,6 +1,54 @@
 <!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:78e0a6db39ce3d61aa3d2d691adfc3fa248bdffa8062a9b0892e643abd170219 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bc3a29bea9a3e51240325e899eb018e1a10d2e77c00488c0ed40acfe55b2c44e -->
+
 # MAX-COGNITIVE-005 · P4 evidence-aware BE-MAX
+
+## ACC-002 · Corrective verification · December 13, 2026
+
+**Local fixes verified; P4 acceptance blocked.** Implementation `2d751a12bb274bfc9f504395f8e2ef6fc4005bf4` is based on PR #39 merge `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`. The follow-up still requires publication, hosted verification, independent human review, merge and disposition of earlier hosted failures. ACC-001 below describes the original merge.
+
+`2033535` allowed an unlabelled memory through a conversation link. The earlier scope patch was prepared locally against `0727f3d`; task branch permissions prevented pushing to #39. Its six commits ended at that head. No evidence shows a subsequent revert or a reviewer rejecting the patch. The corrected D1 query checks owner, explicit project metadata, consistent legacy label and applicable conversation link before ordering by creation time and ID. An unlinked owner conversation remains readable in owner scope. An oversized eligible set still fails closed at 201. Project review, ICV, receipt and correction guards remain in place.
+
+Complete canonical quotations now have a separate comparison value. Supported separators include colon, is, was, equals, costs and numeric total(s). Whitespace, terminal punctuation and leading decimal amount formatting are normalized for comparison only. Year and project suffixes remain in the subject. Original content and message IDs drive citations. This bounded grammar does not establish general semantic equivalence, interpret arbitrary locale formats, convert units or verify real-world facts.
+
+All four unchanged ACC-001 probes failed separately on the merge and passed separately on the correction. Use a fresh Vitest process per probe: the two budget examples intentionally need different database states. A combined preliminary run retained the contradictory statement and failed the equivalence case. The permanent suite uses distinct subjects and cleans up the overflow fixture. Focused suite: 19/19.
+
+### New adversarial slice (separate from the frozen comparison)
+
+Nine queries in the adversarial claims test yielded six correct citations across five answerable queries. Claim-ID precision 6/6, recall 6/6, original quotation and turn attribution 6/6, required abstentions 4/4, unnecessary abstentions 0/5, identical repeats 9/9. Two conflicts, missing evidence and expiry required abstention. Correction and supersession retired both originals. Window test: 5/5 datasets (0, 1, 200, 201, 512 unlabelled rows) retained the labelled receipt; 10/10 negative reads excluded the other project and other owner. Both projects also rejected conflicting metadata and stale links. These are synthetic, developer-labelled cases, not independent evaluation.
+
+### Hosted and human gates
+
+All six historical Workers Builds links still require Cloudflare sign-in. The account owner must supply authenticated transcripts or authorized exceptions. The Actions administrator must resolve the eight zero-job failures (archives HTTP 404); six manual successes do not replace them. Staging account authority must address 7403 separately from the production release owner's SHA gate. No waiver is recorded. The Governor must identify an eligible independent reviewer: GitHub lists only the previous author. No human disposition is recorded.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+## ACC-001 · December 13, 2026 · P4 acceptance blocked
+
+[PR #39](https://github.com/jurreaumax1354/max-portal/pull/39) merged at 04:16:01 UTC. The merge and observed remote main were `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`. The six commits from `95fbc63ed6fc4b0c4df1e98398357ff858d25e57` through `0727f3dd74c2589ff6cc628a35651d7de35b0fd9` produced the exact first-parent diff against `184c7ef587dde94c01abad1dd9afe00c5d49babf` (five files, +211/−16). The bundle and intervening #40 documentation are inherited, outside the diff.
+
+**Passed on the merge:** 134/134 checked-in tests across 15 files, including 16/16 focused evidence tests, synthetic evaluation and P3 owner review, duplicate prevention, receipt recovery, lease and revocation cases. The 42-record, 32-query fixture returned 25/25 relevant selections out of 27 relevant items, 14/14 attributed claims, 0/14 unsupported, 17/17 required abstentions, one unnecessary abstention, 0/25 cross-owner selections and 64/64 consistent repeats. These synthetic results establish neither independent factual accuracy nor production performance.
+
+**Failed in four additional local probes** (outside the checked-in counts):
+
+- `2033535` admits unlabelled memories by conversation link, contrary to the explicit metadata rule below. The same memory appeared in both linked projects of one owner. The single-project inclusion test does not enforce the original contract. The proposed scope patch is absent.
+- 201 unlabelled linked rows exhausted the 200-row project window. Preserve the completeness guard when restoring scope.
+- [Different amounts for 2026](https://github.com/jurreaumax1354/max-portal/pull/39#discussion_r4902245887) returned verified when one statement ended in a period. [Equivalent amounts](https://github.com/jurreaumax1354/max-portal/pull/39#discussion_r4902245896) using `:` versus `is` caused false conflict and abstention. Correct comparison without altering source quotations. Semantic contradiction detection remains limited.
+
+**Hosted evidence:** Workers Builds failed on both #38 and #39. In order marketplace, marketplace-worker-staging2, max-portal: #38 `150901408884`, `150901857332`, `150901640952`; #39 `150923411162`, `150923180153`, `150923660017`. No annotations or accessible build transcripts; phases and causes unresolved. Later merge builds passed on another revision. Eight automatic Actions runs on the #39 head failed with zero jobs; six manual workflows passed with deployment jobs skipped. Merge staging failed during D1 migration (7403); production stopped at the release SHA gate. No exception recorded.
+
+**Review:** CodeRabbit check `150923060923` completed successfully. Its first review’s long subject and numeric identifier findings have regression coverage in `fc88762` and `0727f3d`. Its final two inline findings and project window finding reproduce above. Both reviews were bot comments. The author merged; no independent human disposition is recorded. Require fixes, regression reruns, CI reconciliation and independent review before acceptance. P5 stays gated. The original local record follows.
+
+## Historical verification baseline
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 December 13, 2026 · [Discovery](MAX-COGNITIVE-005-ASSESSMENT.md) · [Maturity matrix](MAX-COGNITIVE-001-CAPABILITY-MATURITY-MATRIX.md) · [Roadmap](MAX-COGNITIVE-001-DEVELOPMENT-ROADMAP.md) · [P5 preparation](MAX-COGNITIVE-006-PREPARATION.md)
 
