@@ -32,7 +32,26 @@
 
 ## ACC-006 · DUAL-003 · December 13, 2026 · BLOCKED
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8996a7e7b65da3369e9d0d4adbbd47232e7062da2249463ec50d78d00c259575 -->
+
+### MASTER-BUILD-001 · Engineering delta · December 13, 2026 · BLOCKED
+
+Verified starting main `f11116c63a52805ecf56b1bb89e04da5d59909ca` includes #41 and #47. Preserve the #41 appointment packet, first-parent comparison and four probes below. This branch changes the evidence reader: require independent delta review and signed retest against the final proposed revision in addition to the historical review. No reviewer appointment, hosted disposition, exception or release approval is recorded here.
+
+| Change | Local evidence | Remaining acceptance work |
+|---|---|---|
+| `4458e48` registry correction | One strict registry timeout and scoped retry under two pending reads. Real GET 200, version restored and independent tracker error still visible in shared Chromium. | CI owner to retest hosted; Governor to dispose applicability. No waiver for #46. |
+| `ef974dd` spending intent and receipts | Frozen corpus unchanged: 42 records, 32 questions, three passes, limit 3. Qualified 26/27 relevant, 15/15 claims attributed, 0 unsupported, 17/17 required abstentions, 0 unnecessary, 0 observed leaks and 64/64 repeats. Fourth route record still beyond cutoff; conflict detected before selection. | Known paraphrase is development data. Require independent labels, new cases and review of aliases, numeric identifiers, temporal qualifiers, contradictions and window limits. |
+| `aaaaa1f`, `3628177`, `8af5cb4` project evidence | Local D1 with synthetic source and executor: approved research trace links the original assignment and workflow. Analysis stays candidate. A future review is unavailable; missing ancestor proof removes downstream support and blocks approval. Read-only chat records no evidence turns. | No remote database or hosted executor verified. Review D1 query costs with representative plans and confirm behavior under service failures. |
+| `a937edd` Portal trace | Browser fixture shows assignment, workflow, step, review, observation and low confidence on excluded evidence. | Display does not establish authority, truth or live runtime availability. |
+
+Current disposition: withhold acceptance. The Governor must appoint a qualified independent human, obtain signed findings and retests, route all 23 historical items below to the Cloudflare owner, Actions administrator, staging owners and production release authority, and record applicable dispositions and final acceptance separately. A skipped job and a local pass cannot authorize release.
+
 ### DUAL-005 · Appointment and evidence disposition
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **P4 BLOCKED.** Remote main remains `69b3a6e7887295409012caa3a3a3f42f305cdad4`. The #41 merge, first parent, tree and ACC-004 diff digest were verified again. GitHub shows zero #41 submitted reviews and zero review requests. The four probes and independence criteria below still govern the unsigned handoff.
 
