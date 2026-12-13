@@ -8,7 +8,62 @@
 
 <!-- coderabbit-ai-generated-section:v1:bc3a29bea9a3e51240325e899eb018e1a10d2e77c00488c0ed40acfe55b2c44e -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5a9380bb86e0fa9eb312821414a66f96b4639c8a210d767857ec1081d2ade5f9 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3cb0861edd066d891203f1af46e7a2b5a6ff94e2bf69cea5d1be0ceef45bb7ab -->
+
 # MAX-COGNITIVE-005 · P4 evidence-aware BE-MAX
+
+## ACC-005 · Formal decision: BLOCKED · December 13, 2026
+
+Verified `main` `bc8571ba9a157b0f22030acd225016b7b0950cb8` equals [PR #41](https://github.com/jurreaumax1354/max-portal/pull/41) merge, head `ff7c0756e2a35448f4a23b75c5630964e92f3fee`. Reviewed ACC-001, ACC-002 and ACC-004 against the same tree. Engineering checks below are carried forward from ACC-004. The GitHub review timeline, collaborators, run/job metadata and three preview dashboards were rechecked. **No human appointment, approval or authorized exception is recorded.** The authority requests are prepared, not delivered or decided. Existing audit sections remain historical.
+
+### Residual risk and exception register
+
+Each row names its source revision. #38 head `95fbc63ed6fc4b0c4df1e98398357ff858d25e57`; #39 head `0727f3dd74c2589ff6cc628a35651d7de35b0fd9`, merge `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`. #41 head and merge as above. Resolved rows apply only to the stated checks.
+
+| Issue | Category | Evidence | Owner | Risk | Required decision | Status |
+|---|---|---|---|---|---|---|
+| E1 Scope, window, numeric dissent and equivalence | Engineering | #41 merge ACC-004 4/4 isolated; parent 4 failures | BE-MAX owner | Regression outside supported grammar | Retain probes and bounded claims | Resolved |
+| E2 Local safeguards | Engineering | #41 merge 579/579 incl. 19 focused; MAX-CORE 66/66; builds, RBAC and typechecks | Verification lead | Local evidence cannot prove service behavior | Preserve denominators and independent challenge | Resolved |
+| H1 Successful checks | Hosted | #41 head 10 passes, four conditional skips; merge 10 passes incl. Workers 150940165625, 150940594292, 150940428217; one conditional skip | CI owner | False equivalence across refs | Credit only executed operations | Resolved |
+| H2 #38 Workers | Hosted | #38 head 150901408884, 150901857332, 150901640952 | Cloudflare owner | Unknown failure stages | Supply logs or refer distinct exceptions | Open |
+| H3 #39 Workers | Hosted | #39 head 150923411162, 150923180153, 150923660017 | Cloudflare owner | Unknown failures despite later builds | Diagnose per build or seek explicit disposition | Open |
+| H4 #39 automatic runs | Hosted | #39 head 49064331370, 49064331224, 49064331225, 49064331207, 49064331355, 49064331212, 49064328019, 49064328009; zero jobs, archives 404 | Actions administrator | Unproven scheduling and permissions | Recover event evidence; reconcile six manual successes without replacing history | Open |
+| H5 #41 previews | Hosted | #41 head marketplace 150937953509, staging2 150938441619, max-portal 150938209516; sign-in required | Cloudflare owner | Preview-only problem could persist | Compare UUID transcripts separately or document undetermined and refer to authority | Open |
+| H6 Staging | Hosted | #39 and #41 merges 150927648840 and 150940025653: D1 error 7403 | Staging account and service owners | Binding or grant mismatch | Verify account, target and authority; distinguish cause from symptom | Open |
+| G1 Production | Governance | #39 and #41 merges 150928665712 and 150940831120: approval SHA mismatch | Production release authority | Release without authorization | Keep gate; classify release-only scope or require remediation | Open |
+| R1 Independent review | Review | #41 zero submitted reviews, only author listed; 150937842960 cancelled on closure | Governor then independent human | Unchallenged assumptions and synthetic labels | Designate, arrange access, obtain signed SHA-specific findings and disposition | Open |
+| G2 Final decision | Governance | H2–H6, G1, R1; no authorized waivers | Governor with competent service authorities | Premature acceptance | Reconcile every open item, including adverse reviewer findings | Open |
+
+**ACCEPTED** requires preserved engineering evidence, completed independent human review and explicit closure or authorized residual disposition of every applicable hosted and governance item. **BLOCKED** otherwise. No administrative default, silence, successful later run or automated review substitutes. For every decision attach actor, delegated authority, UTC date, evidence reference, affected SHA and IDs, disposition and rationale. Exceptions also require compensating evidence, scope, expiry and reopening trigger. Record an undetermined diagnosis as open unless separately authorized. Do not grant release authority through this record. P5 preparation may proceed; implementation requires P4 acceptance and the [P5 decisions](MAX-COGNITIVE-006-DECISIONS.md).
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+## ACC-004 · December 13, 2026 · Formal P4 decision: BLOCKED
+
+[PR #41](https://github.com/jurreaumax1354/max-portal/pull/41) merged at 05:02:31 UTC. Current fetched `main` and merge: `bc8571ba9a157b0f22030acd225016b7b0950cb8`. Parents in order: `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`, `ff7c0756e2a35448f4a23b75c5630964e92f3fee`. The second parent and `2d751a1` are ancestors. Merge and corrective head share tree `692d61dfc4f19e596611af05da40465b9213422f`. No later change supersedes the correction at this snapshot. First-parent binary diff: five files (+214/−31), SHA-256 `9a15f3b6df60a5fc40721596c4590e94a4cafb877ada068307cbb9bf605fee3a` as documented.
+
+**Post-merge verification on that main SHA:** four isolated probes passed (shared conversation, 201 unlabelled rows, year punctuation and equivalent values). Full Vitest 579/579 across 94 files, including 19/19 BE-MAX evidence tests and P1 provenance, P2 ICV and P3 owner review, duplicate prevention, receipt recovery, lease and revocation tests. MAX-CORE 66/66 separately. Workspace and Worker typechecks, Pages and Marketplace production builds, OpenAPI lint (15 warnings, zero errors), RBAC rules and runtime validation passed. These counts overlap; do not add them.
+
+The frozen 42-record, 32-query synthetic evaluation returned 25/25 precision, 25/27 recall, 14/14 attributed claims, 0/14 unsupported, 17/17 required abstentions, one unnecessary abstention, 0/25 cross-owner selections and 64/64 consistent repeats. The ACC-002 adversarial tests also passed, including window sizes 0, 1, 200, 201 and 512. These cases do not demonstrate general semantic equivalence, independent factual correctness or production reliability.
+
+**Hosted:** [18 PR checks](https://github.com/jurreaumax1354/max-portal/pull/41/checks): 10 passed, four deployments skipped by ref/event, three previews failed (marketplace `150937953509`, staging2 `150938441619`, max-portal `150938209516`), CodeRabbit `150937842960` cancelled after closure. Empty annotations and sign-in barriers leave the preview causes undetermined. [Main checks](https://github.com/jurreaumax1354/max-portal/commit/bc8571ba9a157b0f22030acd225016b7b0950cb8/checks): 10 passed including three distinct Workers builds, one manual-only catalog job skipped, staging `150940025653` failed applying D1 migrations (7403), production `150940831120` stopped at the approval SHA gate. Later successes do not establish preview equivalence. Cloudflare account authority must supply transcripts or obtain authorized exceptions and separately resolve staging access. Actions administration must reconcile #39's eight zero-job failures. Release authority owns any future SHA decision. Earlier #38/#39 failures remain open; no exceptions evidenced.
+
+## Governor decision request · Independent human review outstanding
+
+Please designate a qualified reviewer other than the implementation author, arrange repository access and have them review `bc8571ba9a157b0f22030acd225016b7b0950cb8` against `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`. GitHub lists only `jurreaumax1354` as a collaborator; that account authored and merged [PR #41](https://github.com/jurreaumax1354/max-portal/pull/41). There are zero submitted reviews, zero inline comments and no pending reviewer request. The CodeRabbit check was cancelled after closure. Neither the bot walkthrough nor the merge supplies independent approval.
+
+Review the complete five-file diff, rerun the isolated probes and examine project ownership, conflicting labels, stale links, ordering before the 200-row limit, year/project qualifiers, decimal comparison, exact source quotation and attribution, justified and unnecessary abstention, P1–P3 regressions and synthetic limits. Record identity, independence, reviewed SHA, reproduction results, findings, requested changes and disposition. **Reviewer: unassigned. Reviewed SHA, findings, requests and decision: not supplied.**
+
+All branch-specific evidence is identified by immutable commits, runs and preserved artifacts. No further feature-branch work is required. The remote branch remains present; deletion is outside this task's permissions. Earlier sections below are historical snapshots.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## ACC-002 · Corrective verification · December 13, 2026
 
