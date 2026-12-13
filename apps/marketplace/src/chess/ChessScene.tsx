@@ -13,8 +13,8 @@ type Props = {
 
 const CLICK_SLOP_PX = 6;
 const YAW_EASING = 0.14;
-const CAMERA_RADIUS = 14;
-const CAMERA_HEIGHT = 12.5;
+const CAMERA_RADIUS = 11;
+const CAMERA_HEIGHT = 16;
 
 type PointerStart = { x: number; y: number; pointerId: number };
 
@@ -25,14 +25,15 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const targetYawRef = useRef<number | null>(null);
   const currentYawRef = useRef<number | null>(null);
-  const lastFlippedRef = useRef(flipped);
+  const updateBoard = useRef<((game: Chess, selection: Square | null, targets: Square[]) => void) | null>(null);
+  const invalidate = useRef<(() => void) | null>(null);
   const initialYawRef = useRef<number>(0);
   const [unavailable, setUnavailable] = useState(false);
   callback.current = onSquare;
 
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
+    if (!host || unavailable) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -46,36 +47,27 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.domElement.style.touchAction = "none";
     renderer.domElement.style.userSelect = "none";
     renderer.domElement.style.display = "block";
     host.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a2820);
+    scene.background = new THREE.Color(0x111e19);
 
     const camera = new THREE.PerspectiveCamera(34, 1, .1, 100);
     cameraRef.current = camera;
-    const baseYaw = flipped ? Math.PI : 0;
-    if (lastFlippedRef.current !== flipped) {
-      lastFlippedRef.current = flipped;
-      currentYawRef.current = baseYaw;
-      targetYawRef.current = baseYaw;
-    } else if (currentYawRef.current === null || targetYawRef.current === null) {
-      currentYawRef.current = baseYaw;
-      targetYawRef.current = baseYaw;
-    }
-    initialYawRef.current = baseYaw;
-    const initialYaw = currentYawRef.current ?? baseYaw;
+    const initialYaw = initialYawRef.current;
+    currentYawRef.current = targetYawRef.current = initialYaw;
     camera.position.set(Math.sin(initialYaw) * CAMERA_RADIUS, CAMERA_HEIGHT, Math.cos(initialYaw) * CAMERA_RADIUS);
     camera.lookAt(0, 0, 0);
 
-    scene.add(new THREE.HemisphereLight(0xfff7df, 0x344936, 2.2));
-    const key = new THREE.DirectionalLight(0xffedc7, 3.3);
+    scene.add(new THREE.HemisphereLight(0xfff7df, 0x344936, 1.45));
+    const key = new THREE.DirectionalLight(0xffedc7, 2.45);
     key.position.set(-5, 15, 8);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.left = -7;
     key.shadow.camera.right = 7;
     key.shadow.camera.top = 7;
@@ -83,7 +75,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     key.shadow.bias = -.00025;
     scene.add(key);
 
-    const fill = new THREE.DirectionalLight(0xbfd1ff, .7);
+    const fill = new THREE.DirectionalLight(0xd6edff, 1.2);
     fill.position.set(8, 8, -8);
     scene.add(fill);
 
@@ -98,15 +90,15 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
     const ivory = std(0xf4ecd7, .30, .03);
     const ivoryEdge = std(0xded3b8, .34, .02);
-    const ebony = std(0x26352d, .27, .08);
+    const ebony = std(0x233331, .22, .16);
     const ebonyEdge = std(0x162119, .30, .06);
     const maple = std(0xe9dfbd, .58);
     const walnut = std(0x8a6545, .62);
     const walnutEdge = std(0x674833, .55);
-    const gold = std(0xb6a977, .38, .45);
+    const gold = std(0xdba955, .3, .55);
     const frame = std(0x303e33, .40, .18);
     const selectedTile = std(0xd4df8a, .48);
-    const moveTile = std(0xa6b978, .52);
+    const moveTile = std(0x54bd99, .52);
 
     const addMesh = (
       geometry: THREE.BufferGeometry,
@@ -128,27 +120,25 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     addMesh(new THREE.BoxGeometry(8.82,.18,8.82), frame, scene, 0,-.35,0);
     addMesh(new THREE.BoxGeometry(8.58,.16,8.58), walnutEdge, scene, 0,-.23,0);
 
+    addMesh(new THREE.BoxGeometry(8.66,.035,8.66), gold, scene, 0,-.29,0);
+    addMesh(new THREE.BoxGeometry(8.10,.045,8.10), gold, scene, 0,-.13,0);
+    const tiles = new Map<Square, THREE.Mesh>();
+    const tileShape = new THREE.BoxGeometry(.995,.105,.995);
     for (let rank = 1; rank <= 8; rank++) {
       for (let file = 0; file < 8; file++) {
         const square = `${"abcdefgh"[file]}${rank}` as Square;
         const isLight = (file + rank - 1) % 2 === 1;
-        const tileMaterial = square === selected
-          ? selectedTile
-          : moves.includes(square)
-            ? moveTile
-            : isLight
-              ? maple
-              : walnut;
-
         const tile = addMesh(
-          new THREE.BoxGeometry(.992,.105,.992),
-          tileMaterial,
+          tileShape,
+          isLight ? maple : walnut,
           scene,
           file - 3.5,
           -.105,
           4.5 - rank,
         );
         tile.userData.square = square;
+        tile.userData.base = tile.material;
+        tiles.set(square, tile);
       }
     }
 
@@ -166,13 +156,14 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       const rank = Number(square[1]);
       const group = new THREE.Group();
       group.position.set(file - 3.5, -.045, 4.5 - rank);
-      scene.add(group);
+      group.userData.square = square;
 
       const main = piece.color === "w" ? ivory : ebony;
       const edge = piece.color === "w" ? ivoryEdge : ebonyEdge;
 
       addMesh(new THREE.CylinderGeometry(.31,.36,.10,40), edge, group, 0,.06,0);
       addMesh(new THREE.CylinderGeometry(.28,.31,.08,40), main, group, 0,.14,0);
+      addMesh(new THREE.TorusGeometry(.31,.014,8,32), gold, group, 0,.112,0).rotation.x = Math.PI/2;
       const points = profiles[piece.type].map(([x,y]) => new THREE.Vector2(x,y));
       addMesh(new THREE.LatheGeometry(points, 48), main, group, 0,.18,0);
 
@@ -192,12 +183,12 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       if (piece.type === "n") {
         const shape = new THREE.Shape();
         shape.moveTo(-.18,.28); shape.lineTo(-.21,.58); shape.lineTo(-.12,.84);
-        shape.lineTo(.04,.94); shape.lineTo(.17,.80); shape.lineTo(.31,.65);
+        shape.lineTo(-.04,1.04); shape.lineTo(.04,.94); shape.lineTo(.17,.80); shape.lineTo(.31,.65);
         shape.lineTo(.22,.53); shape.lineTo(.10,.56); shape.lineTo(-.05,.44);
         shape.lineTo(-.12,.30); shape.closePath();
-        const horse = addMesh(new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}), main, group, 0,.18,-.10);
-        horse.rotation.y = piece.color === "w" ? 0 : Math.PI;
-        addMesh(new THREE.SphereGeometry(.07,16,10), edge, group, -.05,.98,.03);
+        addMesh(new THREE.ExtrudeGeometry(shape,{depth:.20,bevelEnabled:true,bevelThickness:.035,bevelSize:.025,bevelSegments:3}), main, group, 0,.18,-.10);
+        group.rotation.y = piece.color === "w" ? .38 : Math.PI + .38;
+        addMesh(new THREE.SphereGeometry(.07,16,10), gold, group, .05,1.01,.14);
       }
 
       if (piece.type === "b") {
@@ -219,37 +210,52 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
       if (piece.type === "k") {
         addMesh(new THREE.TorusGeometry(.24,.032,12,32), edge, group, 0,.82,0).rotation.x = Math.PI/2;
-        addMesh(new THREE.BoxGeometry(.075,.34,.075), main, group, 0,1.05,0);
-        addMesh(new THREE.BoxGeometry(.25,.075,.075), main, group, 0,1.11,0);
+        addMesh(new THREE.BoxGeometry(.075,.34,.075), main, group, 0,1.16,0);
+        addMesh(new THREE.BoxGeometry(.25,.075,.075), main, group, 0,1.23,0);
         addMesh(new THREE.SphereGeometry(.09,16,10), gold, group, 0,.92,0);
       }
+      return group;
     };
 
-    for (const rank of [1,2,3,4,5,6,7,8] as const) {
-      for (const file of "abcdefgh" as const) {
-        const square = `${file}${rank}` as Square;
-        const piece = game.get(square);
-        if (piece) makePiece(square, piece);
+    const models = new Map<string, THREE.Group>();
+    const pieces = new THREE.Group();
+    scene.add(pieces);
+    let placement = "";
+    const draw = (game: Chess) => {
+      const next = game.fen().split(" ")[0];
+      if (placement !== next) {
+        placement = next;
+        pieces.clear();
+        for (const piece of game.board().flat()) {
+          if (!piece) continue;
+          const key = piece.color + piece.type;
+          if (!models.has(key)) models.set(key, makePiece(piece.square, piece));
+          const instance = models.get(key)!.clone();
+          const tile = tiles.get(piece.square)!;
+          instance.position.set(tile.position.x, -.052, tile.position.z);
+          instance.children.forEach(mesh => { mesh.userData.square = piece.square; });
+          pieces.add(instance);
+        }
       }
-    }
+      invalidate.current?.();
+    };
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controlsRef.current = controls;
     controls.target.set(0, 0.15, 0);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;
+    controls.enableDamping = false;
     controls.enablePan = false;
     controls.enableZoom = true;
-    controls.enableRotate = false;
+    controls.enableRotate = true;
     controls.mouseButtons = {
       LEFT: undefined,
       MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: undefined,
+      RIGHT: THREE.MOUSE.ROTATE,
     };
     controls.minDistance = 10;
     controls.maxDistance = 24;
-    controls.minPolarAngle = Math.PI * 0.2;
-    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minPolarAngle = Math.PI * 0.15;
+    controls.maxPolarAngle = Math.PI * 0.39;
     controls.saveState();
 
     const raycaster = new THREE.Raycaster();
@@ -257,7 +263,8 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     let pointerStart: PointerStart | null = null;
 
     const down = (event: PointerEvent) => {
-      if (event.button !== 0 || !event.isPrimary) return;
+      if (!event.isPrimary) { pointerStart = null; return; }
+      if (event.button !== 0) return;
       pointerStart = { x: event.clientX, y: event.clientY, pointerId: event.pointerId };
       try {
         renderer.domElement.setPointerCapture(event.pointerId);
@@ -300,6 +307,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      invalidate.current?.();
     };
 
     const observer = new ResizeObserver(resize);
@@ -308,12 +316,14 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
 
     let frameId = 0;
     const animate = () => {
+      frameId = 0;
       const targetYaw = targetYawRef.current;
       const currentYaw = currentYawRef.current;
       if (targetYaw !== null && currentYaw !== null) {
         const deltaYaw = targetYaw - currentYaw;
         if (Math.abs(deltaYaw) > 0.0005) {
           const nextYaw = currentYaw + deltaYaw * YAW_EASING;
+          invalidate.current?.();
           currentYawRef.current = nextYaw;
           const offset = camera.position.clone().sub(controls.target);
           const radius = Math.hypot(offset.x, offset.z);
@@ -324,10 +334,31 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
         }
       }
       controls.update();
-      renderer.render(scene, camera);
-      frameId = requestAnimationFrame(animate);
+      try {
+        renderer.render(scene, camera);
+      } catch {
+        setUnavailable(true);
+      }
     };
-    animate();
+    invalidate.current = () => {
+      if (!frameId) frameId = requestAnimationFrame(animate);
+    };
+    const orbit = () => {
+      currentYawRef.current = targetYawRef.current = controls.getAzimuthalAngle();
+    };
+    const lost = (event: Event) => {
+      event.preventDefault();
+      setUnavailable(true);
+    };
+    controls.addEventListener("change", invalidate.current);
+    controls.addEventListener("end", orbit);
+    renderer.domElement.addEventListener("webglcontextlost", lost);
+    updateBoard.current = (position, selection, targets) => {
+      for (const [square, tile] of tiles) {
+        tile.material = square === selection ? selectedTile : targets.includes(square) ? moveTile : tile.userData.base;
+      }
+      draw(position);
+    };
 
     return () => {
       cancelAnimationFrame(frameId);
@@ -336,20 +367,35 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       renderer.domElement.removeEventListener("pointerup", click);
       renderer.domElement.removeEventListener("pointercancel", cancelPointer);
       renderer.domElement.removeEventListener("lostpointercapture", cancelPointer);
+      renderer.domElement.removeEventListener("webglcontextlost", lost);
+      controls.removeEventListener("change", invalidate.current!);
+      controls.removeEventListener("end", orbit);
+      invalidate.current = null;
+      updateBoard.current = null;
+      key.shadow.dispose();
       controls.dispose();
       controlsRef.current = null;
       cameraRef.current = null;
-      geometries.forEach((geometry) => geometry.dispose());
+      new Set(geometries).forEach((geometry) => geometry.dispose());
       materials.forEach((material) => material.dispose());
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [game, game.fen(), selected, moves.join(" "), flipped]);
+  }, [unavailable]);
+
+  useEffect(() => {
+    initialYawRef.current = flipped ? Math.PI : 0;
+    targetYawRef.current = initialYawRef.current;
+    invalidate.current?.();
+  }, [flipped]);
+
+  useEffect(() => { updateBoard.current?.(game, selected, moves); });
 
   function rotate(delta: number) {
     const targetYaw = targetYawRef.current;
     if (targetYaw === null) return;
     targetYawRef.current = targetYaw + delta;
+    invalidate.current?.();
   }
 
   function zoom(delta: number) {
@@ -375,6 +421,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       target.z + Math.cos(currentYaw) * CAMERA_RADIUS,
     );
     targetYawRef.current = initialYawRef.current;
+    invalidate.current?.();
     controls.update();
   }
 
@@ -412,13 +459,16 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
           </div>
         )}
       </div>
-      <div className="chess-scene-controls" aria-label="3D board controls">
+      {unavailable && <div role="status" className="chess-scene-controls">2D fallback · WebGL unavailable
+        <button onClick={() => { setUnavailable(false); }}>Retry 3D</button>
+      </div>}
+      <fieldset disabled={unavailable} className="chess-scene-controls" aria-label="3D board controls">
         <button type="button" aria-label="Rotate board left" onClick={() => rotate(-Math.PI / 8)}>←</button>
         <button type="button" aria-label="Rotate board right" onClick={() => rotate(Math.PI / 8)}>→</button>
         <button type="button" aria-label="Zoom in" onClick={() => zoom(-1)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(1)}>−</button>
         <button type="button" aria-label="Reset 3D board view" onClick={resetView}>Reset view</button>
-      </div>
+      </fieldset>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API_URL } from "../api/client";
 import { useGovernor } from "../layouts/GovernorLayout";
@@ -7,17 +7,22 @@ import { SpatialWSManager, type SpatialConnectionState } from "../spatial/Spatia
 import type { SpatialCursor, SpatialFrame } from "../spatial/protocol";
 import { PortalVideoPanel } from "../stream/PortalVideoPanel";
 
+const ChessPosition = lazy(() => import("../spatial/ChessPosition").then(module => ({ default: module.ChessPosition })));
+const CHESS = "MAX Chess Platform";
+
 export function SpatialHUDPage({ panelOpen, togglePanel }: { panelOpen: boolean; togglePanel: () => void }) {
-  const { token: sessionToken } = useGovernor();
+  const { token: sessionToken, actorId } = useGovernor();
   const webglCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fallbackCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<HUDRenderer | null>(null);
   const peersRef = useRef(new Map<string, SpatialCursor>());
   const managerRef = useRef<SpatialWSManager | null>(null);
-  const [activeMode, setActiveMode] = useState("PATH-B GRID // STABLE");
+  const [activeMode, setActiveMode] = useState(location.hash === "#max-chess" ? CHESS : "PATH-B GRID // STABLE");
   const [resonanceActive, setResonanceActive] = useState(true);
   const [connection, setConnection] = useState<SpatialConnectionState>("connecting");
   const [rendererMode, setRendererMode] = useState<"webgl" | "2d">("2d");
+  const chess = activeMode === CHESS;
+  const canInspect = !!actorId && !!sessionToken && (import.meta.env.DEV || sessionToken !== "dev-bypass");
   const modeRef = useRef(activeMode);
   modeRef.current = activeMode;
 
@@ -134,7 +139,7 @@ export function SpatialHUDPage({ panelOpen, togglePanel }: { panelOpen: boolean;
     <main id="main-content" className="spatial-hud" aria-label="Portal spatial HUD">
       <canvas ref={webglCanvasRef} className={`spatial-hud__canvas spatial-hud__webgl ${rendererMode === "webgl" ? "is-visible" : ""}`} aria-hidden="true" />
       <canvas ref={fallbackCanvasRef} className={`spatial-hud__canvas spatial-hud__fallback ${rendererMode === "2d" ? "is-visible" : ""}`} aria-hidden="true" />
-      <div className="spatial-hud__overlay">
+      <div className={`spatial-hud__overlay ${chess ? "with-position" : ""}`}>
         <header className="spatial-hud__header">
           <h1>PORTAL-OS1 // SPATIAL HUD</h1>
           <nav className="spatial-hud__navigation" aria-label="Spatial HUD navigation">
@@ -150,11 +155,13 @@ export function SpatialHUDPage({ panelOpen, togglePanel }: { panelOpen: boolean;
         <aside className="spatial-hud__panel" aria-label="Simulation nodes">
           <h2>SIMULATION // NODES</h2>
           <button onClick={selectMode("PATH-B Sector 01 Active")}>PATH-B Sector 01 <small>1Hz deterministic simulation</small></button>
-          <button onClick={selectMode("MAX Chess Platform Active")}>MAX Chess Platform <small>Chess engine</small></button>
+          <button aria-pressed={chess} onClick={() => { setActiveMode(CHESS); if (panelOpen) togglePanel(); }}>MAX Chess Platform <small>Shared board · inspection</small></button>
           <button onClick={selectMode("Quantum Sports Grid Active")}>Quantum Sports Grid <small>Telemetry integration pending</small></button>
         </aside>
         <section className="spatial-hud__center">
-          <p>CORE MODE: <strong>{activeMode}</strong></p>
+          {chess && !canInspect && <p role="status">Staff sign-in required for board sharing.</p>}
+          {chess && canInspect && <Suspense fallback={<p>Opening board…</p>}><ChessPosition key={actorId} /></Suspense>}
+          {!chess && <p>CORE MODE: <strong>{activeMode}</strong></p>}
           <button aria-pressed={resonanceActive} onClick={() => setResonanceActive((value) => !value)}>Toggle Entity Pulse</button>
           <small>{peersRef.current.size} connected peer(s)</small>
         </section>

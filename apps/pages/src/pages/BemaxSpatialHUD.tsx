@@ -3,7 +3,7 @@ import { SpatialHUDPage } from "./SpatialHUDPage";
 import { BemaxHud } from "../components/bemax/BemaxHud";
 
 export function BemaxSpatialHUD() {
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(location.hash !== "#max-chess");
   return (
     <>
       <SpatialHUDPage panelOpen={panelOpen} togglePanel={() => setPanelOpen((open) => !open)} />
