@@ -1,4 +1,4 @@
-import { approvedEvidence, claimCount, completedReceipt, storedEvidence } from "../project-evidence.js";
+import { approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
 import { factoryGrant } from "../factory-authority.js";
 import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
@@ -259,13 +259,19 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const reviewedAt = new Date().toISOString();
       // A missing scalar subquery yields NULL: the NOT NULL constraint aborts the whole
       // sequential creation batch, including child workflows, on lost authority/evidence.
+      // Keep the lineage guard in the same atomic statement but outside the
+      // nested receipt check to respect D1's expression depth limit.
+      const checkParents = stepId && decision === "approved";
+      const guard = checkParents ? `WITH eligible AS MATERIALIZED (
+        SELECT s.id FROM orchestration_steps s WHERE s.id=? AND ${readyDependencies})` : "";
       const evidence = stepId
-        ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence})`
+        ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence}
+            ${checkParents ? "AND dep.id IN (SELECT id FROM eligible)" : ""})`
         : `EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id) AND NOT EXISTS (
             SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})`;
-      const statements = [env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at)
+      const statements = [env.DB.prepare(`${guard} INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at)
         VALUES(?,(SELECT p.id FROM orchestration_projects p WHERE p.id=? AND p.actor=? AND ${liveGovernor} AND ${evidence}),?,?,?,?,?,?)`)
-        .bind(crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
+        .bind(...(checkParents ? [stepId] : []),crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
           ...(stepId ? [stepId] : []),stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
       if (stepId && decision === "approved") {
         const sequential = await env.DB.prepare(`SELECT p.module,p.actor,p.correlation_id,s.step_key FROM max_layer_sequential_projects m

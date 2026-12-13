@@ -109,6 +109,26 @@ describe("project orchestration", () => {
     }
     expect((await view(project.id)).steps.find(s=>s.stepKey==="analysis")?.status).toBe("pending");
   });
+  it("withholds a third ICV's approval when an earlier ancestor loses its proof", async () => {
+    const project = await (await call("/api/projects", { ...plan, steps: [...plan.steps,
+      { key:"draft", name:"Draft reviewed analysis", capability:"writing", dependsOn:["analysis"] },
+    ] })).json() as View;
+    const local = { ...runtime, PROJECT_ICV_EXECUTOR: { fetch: async (_: string, init: RequestInit) => {
+      const { projectId, stepId, assignmentId, icvId } = JSON.parse(init.body as string);
+      return Response.json({ projectId, stepId, assignmentId, icvId, summary:"Scoped draft", payload:{ text:"Draft" } });
+    } } as unknown as Fetcher };
+    const step = (key: string) => project.steps.find(s => s.stepKey === key)!;
+    const approve = (key: string) => call(`/api/projects/${project.id}/steps/${step(key).id}/review`,
+      { reason:"Checked lineage" }, crypto.randomUUID(), local);
+    expect((await call(`/api/projects/${project.id}/start`, {}, crypto.randomUUID(), local)).status).toBe(202);
+    expect((await approve("research")).status).toBe(200);
+    expect((await approve("analysis")).status).toBe(200);
+    expect((await view(project.id)).steps.find(s => s.stepKey === "draft")?.status).toBe("review");
+    await bindings.DB.prepare("UPDATE orchestration_events SET details='{}' WHERE step_id=? AND event_type='result_stored'")
+      .bind(step("research").id).run();
+    expect((await approve("draft")).status).toBe(409);
+    expect(await bindings.DB.prepare("SELECT id FROM orchestration_reviews WHERE step_id=?").bind(step("draft").id).first()).toBeNull();
+  });
   it("detects a completed dependency without a stored result or approval",async()=>{
     const project=await createProject();
     await bindings.DB.prepare("UPDATE orchestration_steps SET status='completed' WHERE project_id=? AND step_key='research'").bind(project.id).run();

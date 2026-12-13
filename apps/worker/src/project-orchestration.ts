@@ -1,4 +1,4 @@
-import { approvedEvidence, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
+import { brokenDependency, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { parseDiscovery } from "./max-layer-discovery.js";
 import { staffStillConfigured } from "./access.js";
@@ -12,9 +12,6 @@ const liveSession = `(p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessio
   AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))`;
 const activeCapability = `EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
   WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')`;
-const brokenDependency = `EXISTS (SELECT 1 FROM orchestration_dependencies d
-  JOIN orchestration_steps dep ON dep.id=d.depends_on
-  WHERE d.step_id=s.id AND dep.status='completed' AND NOT ${approvedEvidence})`;
 
 async function authorized(env: Env, project: Project): Promise<boolean> {
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
