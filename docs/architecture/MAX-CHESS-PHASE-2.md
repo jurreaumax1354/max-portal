@@ -1,6 +1,78 @@
 <!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:59bc521694642daf8f1646fe3e2ce3844a6e752dca361bedab30a2aa9f80f971 -->
+
 # MAX-CHESS Phase 2 · Architecture and implementation status
+
+## Authoritative Phase 2 evidence register · December 13, 2026
+
+**BLOCKED — 0 of 4 gates closed.** This section governs acceptance. The dated reports below and the investigation branch remain historical records, including their failures and narrower uses of “accepted”. No independent gate approval is recorded. This reconciliation used Git, source and task reports only; no browser, Worker, SQL, authentication or deployment procedure ran.
+
+### Which revision governs?
+
+**Canonical acceptance target: `ecad943bf82c8b388a5301a37bb41d00b040869e`** (PR #33). Its tree `6a9b2a4bd7351adce9e47c86079d1aec3a64762a` is identical to the implementation. The latest committed investigation is D below. The later recovery claim is a task report, not part of D.
+
+| Key | MAX-PORTAL revision | Parentage and provenance |
+|---|---|---|
+| A | `443c09084a556751c09c44bfcbd2fe515b3f7de6` | Implementation, remote `coderabbit/chess-spatial-hud-integration/b6c41fec`; parent `bb9eb63b328873fb26874766025bdcbd3f978f98`. |
+| B | `ecad943bf82c8b388a5301a37bb41d00b040869e` | Main merge, first parent the same `bb9eb63`, second parent A. Verification reports clean intake at B. |
+| C | `5b3d904df9ec50dbb3e8fd8773b20792df235d59` | Parent B; initial verification report. PR #35 included C as second parent of `6f02616e8232706e605ed0570e0e2588cca42350`. |
+| D | `43612186944bf4475901b3b80b85197fd8e695a5` | Parent C; remote `coderabbit/phase-2-acceptance-verification/6764de0a`. Reports clean start at C. D is outside the inspected main ancestry. |
+
+Exact pairwise Git differences (insertions/deletions): A→B empty; A→C and B→C **+62/−1**; C→D **+60/−0**; A→D and B→D **+122/−1**. Every nonempty comparison modifies only `docs/architecture/MAX-CHESS-PHASE-2.md`. No test, timeout, fixture, application or schema delta among these four.
+
+**One Git lineage, separate task workspaces.** The [verification task](/code/tasks/6764de0a-143f-450b-b4b3-90d76422937d) reported recovery in message 218 at D, with further documentation edits. The [readiness task](/code/tasks/3421c6b4-bd2e-48da-be3b-bc5d9118ffca) reported a checkout based on C without D or the evidence files (message 103). Those working states are reported, not recoverable from commit trees. Here `coderabbit/phase-two-evidence-reconciliation/4e429a43` started clean at local and remote main `df874e223ddfcd827ac09bc2fc10dbfdf07be22d`, containing C's register verbatim before this insertion. This later main is the documentation host, not the tested build. Task output paths do not establish transfer between workspaces.
+
+### Gate 4 · Account review timeout — BLOCKED, diagnosis unverified
+
+C records a **20 s whole-test timeout** at `tests/playwright/marketplace/max-chess.spec.ts:136`, after reload at 135. The test starting at 108 intercepts review requests at 110. Waiting for the second Save click does not measure backend latency or establish what document was active. D reports only `.last-run.json` at intake, with the original packaged trace and error context missing. Message 218 later claims surviving raw files, 27 archived files and eight verified trace-file checksums. Missing packaging and later raw recovery are compatible; neither the archive contents nor the hashes could be checked here.
+
+**Artifact inventory.** All paths below are historical references under the originating task's `outputs/`. None was available in this checkout, staged inputs, current outputs or local scratch search. No corresponding evidence bundle was found in inspected Git history. Absence here does not establish deletion elsewhere.
+
+| Requested material | Reported result or gap |
+|---|---|
+| `readiness/intake.zip`, `readiness.sha256` | Archive and manifest reported; no bytes or verified member list here. |
+| Original `trace.zip`, error context, raw browser events and network recordings | Original package missing by report; no original event streams, network files, resource mapping or independently verified filenames here. |
+| `readiness/timeout-timeline.log`, `readiness/recover.py`, `readiness/traces.sha256` | Derived timeline, extractor and raw checksums unavailable. No extraction or reconstruction performed. |
+| `e2e.log`, `account.log` | C: 7 passed, 1 native skip, 1 timeout; isolated `max-chess.spec.ts:108` passed in 6.7 s at configured default. |
+| `blockers/chess-suite.log` | D: 20 s repeat, account passed in 5.2 s; 7 passed, 1 native skip, separate PGN read `ENOENT` failure. Its cause remains unknown. |
+| `blockers/chess-serial.log`, `blockers/timing.log`, `blockers/timing.py`, serial trace | D: 20 s traced run, 8 passed, 1 native skip; account 5.4 s, mocked save/conflict/load/delete 200/409/200/200. A successful run cannot identify the original failure. |
+
+**Independent assessment of message 218:** shared Preview navigation interference is a hypothesis. Each finding below is **unverified**.
+
+| Claim | What QA must establish from the original run |
+|---|---|
+| Same page and main frame | Match stable page and main-frame IDs across reload, navigation and failed action. No IDs available for comparison. |
+| Portal sign-in replaced Marketplace | Correlate committed document URL and sign-in snapshot with those IDs; a separate guest observation is insufficient. |
+| Marketplace module aborted | Match module URL, request ID, frame and cancellation event to that navigation. |
+| Navigation prevented Save | Align document replacement, locator wait, document contents and teardown; the timeout alone cannot distinguish absence, disabled state or delayed rendering. |
+| No second review request | Inspect complete request and route/mock events from first save through teardown, including intercepted calls. Missing logs cannot prove absence. |
+
+**Required decision:** originating task owner to supply originals, run identifiers, archive, manifests, extractor and rerun evidence. Independent QA must verify hashes and coverage, reproduce the extraction, assess all five links and unchanged assertions/limits, and record acceptance. If originals cannot be supplied, capture a recurrence under the existing criterion with one controller, separate guest checks, distinct output directories, trace, network, actionability and draft evidence. A new run cannot retroactively authenticate the historical events.
+
+### Gate 3 · Customer review Worker — BLOCKED
+
+A reports `npx vitest run apps/worker/test/chess-reviews.test.ts` **2 passed with local fixtures**. A–D contain exactly the same two cases under `customer chess review storage`. There is no separate fixture-only variant in that file. The reported count maps to these cases by source, without a per-case runner log:
+
+1. `requires authentication and isolates, protects, and deletes account records` — synthetic accounts and sessions, authentication, origin, isolation, revision conflicts, update and deletion. With a saved row, it calls `DB.exec` on `0041_chess_reviews.down.sql` and expects `_rollback_guard` to reject with `CHECK` before table removal. This is not a successful rollback.
+2. `rejects invalid snapshots and unbounded bodies` — expects 400 for invalid and oversized payloads.
+
+At A–D `vitest.config.ts` disables remote bindings and uses `wrangler.toml`; the suite uses Cloudflare test `env.DB` (`bindings.DB`, local D1), not `OTHER_DB` or the Playwright mock. Later main explicitly lists both Miniflare databases (introduced by `f33a809`); that line was absent at A–D. No historical database instance or ledger is attested.
+
+An unchanged full pass requires `beforeAll` to invoke `applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS)` and case 1 to exercise the guard. Invocation does not tell which migrations, if any, were newly applied. **Historical execution, actual database state, applied migrations and guard outcome cannot be independently confirmed.** C and D withheld the suite; neither supplies a new pass. The three spatial protocol passes and mocked browser results are separate.
+
+**Required decision:** DB/CI owner to provide a disposable isolated binding, attest all 52 Worker migration names through 0052 in `d1_migrations` and the 0006 account/session and 0041 review schema, and explicitly authorize both migration setup and the rollback-guard procedure. Even provisioned setup can issue SQL. Independent QA must review binding identity, ledger, setup output, both unchanged test results and expected guard rejection.
+
+### Gates 1 and 2 · Existing blockers retained
+
+- **1 — BLOCKED.** Reported Chromium 158 returned null contexts, `disabled_off`, no GPU identity and a native skip. Fallback and retry do not verify native rendering. Infrastructure must provide authorized hardware WebGL2. Independent visual/runtime review requires the existing native case to execute and pass, GPU/renderer identity, native captures, geometry, materials, lighting, shadows, framing, camera controls, picking, moves and replay isolation, performance, reuse, context loss, fallback and successful native recovery.
+- **2 — BLOCKED.** Reported local build `index-DR-do-_3.js` showed sign-in; deployed `index-CmBfqDQX.js` showed guest workspace navigation without a board. Neither shell proves authorization or denial. Release owner must attest revision, build, release history, host/route and bundle mapping, auth configuration, intended guest behavior and server enforcement. Identity owner must sanction two distinct staff actors and a fresh guest. Independent verification must cover access, guest denial, roles, renewal, expiry, revocation, actor changes, spatial presence authentication, cross-origin popup sharing, disconnect and cleanup on that deployment.
+
+## Historical reports · preserved as recorded
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 December 13, 2026 · MAX-PORTAL · baseline `bb9eb63b328873fb26874766025bdcbd3f978f98`
 
