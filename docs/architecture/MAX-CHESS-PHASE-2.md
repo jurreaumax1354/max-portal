@@ -1,6 +1,66 @@
 <!-- coderabbit-ai-generated:v1 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5a50d63a3df298cc7754bfa23bdf4a1deab323bc6433ec4cf91b8bb5b85efb20 -->
+
 # MAX-CHESS Phase 2 · Architecture and implementation status
+
+## Blocker investigation · December 13, 2026 · BLOCKED
+
+Branch `coderabbit/phase-2-acceptance-verification/6764de0a`, clean starting HEAD `5b3d904df9ec50dbb3e8fd8773b20792df235d59`. `git diff --stat ecad943 HEAD` showed only the earlier architecture report relative to `ecad943bf82c8b388a5301a37bb41d00b040869e` (implementation `443c09084a556751c09c44bfcbd2fe515b3f7de6`). No application, fixture, schema, test or deployment change. The current decision supersedes prior status. See the original reports in the evidence archive.
+
+| Gate | Decision | Evidence still required |
+|---|---|---|
+| Native WebGL2 | BLOCKED | Hardware renderer, executed test, native captures and recovery |
+| Staff access | BLOCKED | Confirm deployment and verify guest denial and two staff identities |
+| Review Worker | BLOCKED | Isolated provisioned binding and permitted rollback guard exercise |
+| Account timeout | BLOCKED | Evidence identifying the original stall or a traced reproduction |
+
+**0/4 closed. Do not accept Phase 2.**
+
+### 1 · Hardware WebGL2 — BLOCKED
+
+The authorized shared Preview browser was Chromium 158.0.8127.107 on Linux. Both new canvas contexts returned null; CDP reported `webgl: disabled_off`, no separate WebGL2 status and a blank device string. Both runs reached the existing native case and skipped on its capability guard. No authorized hardware alternative was attached. No native frame, screenshot, appearance, shadow, camera, picking, performance, reuse, context loss or restoration result. The earlier fallback capture remains fallback evidence only. Require a hardware-backed Preview and a non-skipped native case, then complete the visual and recovery checks below.
+
+### 2 · Deployed staff authorization — BLOCKED
+
+The configured Portal URL returned HTTP 200 in a fresh guest context with empty cookies and origins. It displayed Governor workspace navigation without a password field, Spatial HUD, chess node or board. The normal Preview tab showed the same result. Module `/assets/index-CmBfqDQX.js` was observed; its source revision is unconfirmed. This differs from the earlier local build’s sign-in gate. A rendered shell establishes neither protected data access nor successful denial. No credentials were submitted and no private actions were attempted.
+
+Confirm the deployed revision and intended guest behavior with the deployment owner. A sanctioned staff test session and second actor are required to check authorized access, denial, expiry, actor transitions, the deployed Marketplace popup and disconnect/cleanup. No development identity was used as production evidence.
+
+### 3 · Customer review Worker — BLOCKED before execution
+
+`npx vitest run apps/worker/test/chess-reviews.test.ts` was withheld. No pre-provisioned test DB was supplied. `vitest.config.ts` disables remote bindings and loads all 52 Worker migration files through 0052. The suite calls `applyD1Migrations` unconditionally in `beforeAll`. The installed helper issues CREATE TABLE IF NOT EXISTS for `d1_migrations` and applies any names missing from its ledger. A schema without a complete ledger is insufficient.
+
+`0006_ecosystem.sql` defines customer_accounts (id, identity_subject, name, created_at) and customer_sessions (token_hash, customer_id, expires_at). `0041_chess_reviews.sql` adds chess_reviews (customer_id primary key referencing accounts with cascade delete, revision, payload, updated_at). The first case also executes `0041_chess_reviews.down.sql`: it creates/clears `_rollback_guard` and expects a CHECK rejection with a saved row before DROP statements. The second covers invalid and oversized bodies. A provisioned schema alone does not remove that rollback attempt. Require an isolated, fully provisioned test binding with verified ledger and an authorized way to exercise the guard. Neither test ran; no SQL applied.
+
+### 4 · Account timeout — TESTED, cause BLOCKED
+
+The preserved failure was a whole-test 20 s timeout at `max-chess.spec.ts:136` waiting for Save after reload, not evidence of a 20 s API call. The earlier isolated pass took 6.7 s. At intake only `.last-run.json` remained under test-results; the original trace and error context referenced by the log were absent. The case intercepts all review requests. Live review API latency is excluded. `main.tsx` lazy-loads MaxChess; `useTabDraft` restores games synchronously on mount and ValidationLab disables Save while busy or empty. The original log cannot distinguish late rendering, state loss or browser scheduling.
+
+Both new runs kept the 20 s limit and unchanged assertions. First: account passed in 5.2 s; 7 passed, 1 skipped and a separate PGN file read failed with ENOENT. A second CDP client connected during that run; Playwright configures a context download path, so interference is plausible but unproven. Serial traced run: 8 passed, native skipped, account 5.4 s. Reload 1,370 ms, subsequent Save click 981 ms, conflict assertion 88 ms. Mock responses: save 200, stale save 409, load 200, delete 200. No reproduced application defect. Keep the gate open pending the original trace or a captured recurrence. Use separate output directories and one CDP client during tests; retain trace, actionability log and draft presence on failure.
+
+### Reproduction and evidence
+
+Ubuntu 26.04, Node 24.21.0, Playwright 1.65.2, Vite 8.3.5; repository root, two separate Vite processes, shared cloud Preview. Run the probe separately from Playwright to avoid competing CDP clients. The first repeat overlapped the probe. Trace timings are from the second run only.
+
+```bash
+npm run dev:marketplace
+npm run dev:pages
+coderabbit-agent-browser open http://localhost:5174/max-chess
+coderabbit-agent-browser eval '({ua:navigator.userAgent,gl2:!!document.createElement("canvas").getContext("webgl2"),gl:!!document.createElement("canvas").getContext("webgl")})'
+coderabbit-agent-browser open 'https://portal-os1.pages.dev/hud#max-chess'
+export NODE_PATH="$PWD/node_modules" PLAYWRIGHT_SHARED_CDP="$(coderabbit-agent-browser get cdp-url)"
+node "$WORKSPACE_ROOT/output/blockers/probe.cjs"
+npm run test:e2e:marketplace -- max-chess --timeout=20000 --output=/tmp/chess-suite
+npm run test:e2e:marketplace -- max-chess --trace=on --timeout=20000 --output=/tmp/chess-serial
+python "$WORKSPACE_ROOT/output/blockers/timing.py" /tmp/chess-serial/*explicitly*/trace.zip
+```
+
+## Prior acceptance record · retained verbatim below
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 December 13, 2026 · MAX-PORTAL · baseline `bb9eb63b328873fb26874766025bdcbd3f978f98`
 
