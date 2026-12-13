@@ -136,11 +136,16 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
   }
   let subject = node.label.split(statementSeparator)[0]!;
   if (typeof meta.subject === "string" && meta.subject.trim()) subject = meta.subject;
-  else if (canonical && subject === node.label && node.label === node.content.slice(0, 80)) {
-    // A stated total can precede a year or project number. Keep those qualifiers
-    // in the subject. For other wording, only compare the final numeric token.
-    const total = node.content.replace(/(\btotals?\s+)\d+(?:[.,]\d+)*/iu, "$1#");
-    subject = total !== node.content ? total : node.content.replace(/\d+(?:[.,]\d+)*(?=[^\d]*$)/u, "#");
+  else if (canonical && node.label === node.content.slice(0, 80)) {
+    const separator = statementSeparator.exec(node.content);
+    const year = /\bfor\s+(?:19|20)\d{2}$/iu.exec(node.content);
+    if (separator && year) subject = `${subject} ${year[0]}`;
+    else if (subject === node.label) {
+      // A stated total can precede a year or project number. Keep those qualifiers
+      // in the subject. For other wording, only compare the final numeric token.
+      const total = node.content.replace(/(\btotals?\s+)\d+(?:[.,]\d+)*/iu, "$1#");
+      subject = total !== node.content ? total : node.content.replace(/\d+(?:[.,]\d+)*(?=[^\d]*$)/u, "#");
+    }
   }
   return { evidence, subject, value: node.content.trim(), text: `${node.label} ${node.content}`, node };
 }

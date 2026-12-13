@@ -34,6 +34,13 @@ async function statement(content: string) {
   const result = await turn.complete({ response: "Recorded", memoriesUsed: [], confidence: 0 });
   return result.memoriesCreated![0]!;
 }
+async function createProject(id: string) {
+  await db.batch([
+    db.prepare(`INSERT INTO orchestration_projects VALUES(?,?,'max-media','queued',?,NULL,?,?,?,'2025-01-01','2025-01-01')`)
+      .bind(id, id, owner, id, id, id),
+    db.prepare(`INSERT INTO orchestration_max_layer VALUES(?,'max-layer-discovery-v1','sample','auto')`).bind(id),
+  ]);
+}
 it("traces canonical statements, surfaces disagreement and follows owner corrections without rewriting history", async () => {
   const first = await statement("Meeting venue: Studio Amber.");
   const second = await statement("Meeting venue: Studio Copper.");
@@ -87,6 +94,24 @@ it("separates project access from owner memory and rejects mixed scopes", async 
     abstained: true,
   });
 });
+it("includes conversation-backed memories only in their linked project scope", async () => {
+  const projectId = "conversation-evidence-project";
+  const conversation = (await conversations.create({ ownerId: owner })).id;
+  const turn = new ChatTurn(db, owner, conversation, crypto.randomUUID(), null, "Project archive: North annex.", false);
+  await turn.begin();
+  const receipt = await turn.complete({ response: "Recorded", memoriesUsed: [], confidence: 0 });
+  const memoryId = receipt.memoriesCreated![0]!;
+  await createProject(projectId);
+  await db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(projectId, conversation).run();
+
+  const repository = new D1MemoryRepository(db);
+  const projectFindings = await repository.evidence(owner, projectId, Date.now());
+  expect(projectFindings.find((finding) => finding.evidence.id === memoryId)).toMatchObject({
+    evidence: { status: "verified", conversationId: conversation },
+  });
+  expect((await repository.evidence(owner, null, Date.now())).some((finding) => finding.evidence.id === memoryId)).toBe(false);
+  expect((await repository.evidence("operator", projectId, Date.now())).some((finding) => finding.evidence.id === memoryId)).toBe(false);
+});
 it("does not treat a completed MAX-SIM tree as an observed outcome", async () => {
   await db
     .prepare(
@@ -124,15 +149,20 @@ it("keeps a correction private without resurrecting the original after linking i
   for (const hidden of [replacement, other, "Copper"]) expect(JSON.stringify(answer)).not.toContain(hidden);
 });
 
-it("respects a metadata correction even when the replacement is outside personal scope", async () => {
+it("withholds a scoped correction when its target is outside project scope", async () => {
   const original = await statement("Launch venue: Studio Amber.");
+  const projectId = "scoped-correction-project";
+  await createProject(projectId);
   const replacement = await new MemoryGraph(db).addNode({
     ownerId: owner, type: "evidence", label: "Launch venue", content: "Restricted location",
-    metadata: { projectId: "linked", supersedes: original },
+    metadata: { projectId, supersedes: original },
   });
-  const answer = await (await ask("Evidence: launch venue")).json();
-  expect(answer).toMatchObject({ status: "unavailable", abstained: true, attribution: [] });
-  expect(JSON.stringify(answer)).not.toContain(replacement.id);
+  await new MemoryGraph(db).link(owner, replacement.id, original, "corrects");
+  const findings = await new D1MemoryRepository(db).evidence(owner, projectId, Date.now());
+  expect(findings.find((finding) => finding.evidence.id === replacement.id)).toMatchObject({
+    evidence: { status: "unavailable" },
+  });
+  expect(findings.some((finding) => finding.evidence.id === original)).toBe(false);
 });
 
 it("compares statement values without changing the original quotations", async () => {
@@ -162,6 +192,17 @@ it("distinguishes trailing years from the quantity in a stated total", async () 
   expect(await (await ask(query)).json()).toMatchObject({ status: "verified" });
   await statement("Project 9 budget totals 50 credits for 2026");
   expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", abstained: true, attribution: [] });
+});
+
+it("keeps recognized-value statements separate by trailing year", async () => {
+  await statement("Project 10 budget is 90 credits for 2026");
+  await statement("Project 10 budget is 90 credits for 2027");
+  const query = "Evidence: Project 10 budget is 90 credits for 2026";
+  expect(await (await ask(query)).json()).toMatchObject({ status: "verified" });
+  await statement("Project 10 budget is 50 credits for 2026");
+  expect(await (await ask(query)).json()).toMatchObject({
+    status: "conflicting", abstained: true, attribution: [],
+  });
 });
 
 it("withholds a receipt-linked fragment that drops the end of a statement", async () => {
