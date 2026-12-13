@@ -25,6 +25,11 @@ export async function sportsGameSnapshot(env: Env, command: SportsCommand): Prom
 
 /** Dispatch to existing sports data, simulation, prediction and accuracy boundaries. */
 export async function invokeSportsCommand(env: Env, command: SportsCommand): Promise<Response> {
+  if (command.toolId === "sports.limitations") return json({ limitations: ["Feed licensing, health and freshness are unverified.", "SICM measurement and calibration are not approved.", "The MAX baseline is synthetic and its 55% confidence is uncalibrated.", "Specialist ICV registration and health are unverified."] });
+  if (command.toolId === "sports.nflSlate") {
+    const games = (await env.DB.prepare(`SELECT g.id,g.game_date AS gameDate,g.status,g.home_score AS homeScore,g.away_score AS awayScore,h.city || ' ' || h.name AS home,a.city || ' ' || a.name AS away FROM sports_games g JOIN sports_teams h ON h.id=g.home_team_id JOIN sports_teams a ON a.id=g.away_team_id WHERE g.league_id='league_nfl' AND g.season=2026 AND g.week_number=14 ORDER BY g.game_date,g.id`).all()).results;
+    return json({ season: 2026, week: 14, games, sourceState: "catalog data; freshness and licensing unverified" });
+  }
   if (command.toolId === "sports.simulate" || command.toolId === "sports.predict") {
     const game = JSON.parse(await sportsGameSnapshot(env, command)) as { id: string };
     const path = command.toolId === "sports.simulate" ? "simulate" : "predict";

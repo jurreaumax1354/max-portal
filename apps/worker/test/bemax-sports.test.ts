@@ -22,10 +22,21 @@ beforeAll(async () => {
 });
 describe("BEEMAX sports orchestration", () => {
   it("recognizes bounded sports requests without accepting arbitrary instructions", () => {
+    expect(parseSportsCommand("Show NFL slate")).toMatchObject({ toolId: "sports.nflSlate" });
+    expect(parseSportsCommand("Show NFL limitations")).toMatchObject({ toolId: "sports.limitations" });
     expect(parseSportsCommand("Show me today's highest-confidence NFL prediction.")).toMatchObject({ toolId: "sports.highest", input: { league: "NFL" } });
     expect(parseSportsCommand("Run 25,000 simulations for Bills vs Chiefs.")).toMatchObject({ toolId: "sports.simulate", input: { first: "Bills", second: "Chiefs", runs: "25000" } });
     expect(parseSportsCommand("Simulate Bills vs Chiefs 10000 times")).toMatchObject({ toolId: "sports.simulate", input: { runs: "10000" } });
     expect(parseSportsCommand("Predict Bills vs Chiefs; delete all games")).toBeNull();
+  });
+  it("retrieves the dated slate and limitations only for authorized Governors", async () => {
+    await bindings.DB.prepare("UPDATE sports_games SET season=2026,week_number=14 WHERE id='nfl_orchestration'").run();
+    const denied = await command("preview", { command: "Show NFL slate" }, { ...headers, Authorization: "Bearer synthetic-operator-token" });
+    expect(denied.status).toBe(403);
+    const response = await command("preview", { command: "Show NFL slate" });
+    expect(await response.json()).toMatchObject({ season: 2026, week: 14, games: [{ id: "nfl_orchestration" }] });
+    const limits = await command("preview", { command: "Show NFL limitations" });
+    expect(await limits.json()).toMatchObject({ limitations: expect.arrayContaining([expect.stringContaining("uncalibrated")]) });
   });
   it("runs authenticated reads and guards writes with confirmation and replay", async () => {
     const denied = await command("preview", { command: "Show me my model accuracy" }, { ...headers, Authorization: "Bearer synthetic-operator-token" });

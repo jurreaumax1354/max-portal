@@ -5,6 +5,11 @@ const percentage = (value: unknown) => typeof value === "number" ? `${(value * 1
 const number = (value: unknown) => typeof value === "number" ? value.toFixed(1) : "—";
 export function sportsResponse(tool: SportsCommand["toolId"], result: unknown): string {
   const data = object(result);
+  if (tool === "sports.limitations") return Array.isArray(data.limitations) ? data.limitations.join("\n") : "NFL limitations are unavailable.";
+  if (tool === "sports.nflSlate") {
+    const games = Array.isArray(data.games) ? data.games.map(object) : [];
+    return `2026 NFL Week 14. Catalog freshness and licensing are unverified.\n${games.length ? games.map(game => `${game.away} at ${game.home} · ${game.status} · ${game.gameDate}`).join("\n") : "No Week 14 games are in the catalog."}`;
+  }
   if (tool === "sports.games") {
     const games = Array.isArray(data.games) ? data.games.map(object) : [];
     return games.length ? games.map(game => `${game.away} at ${game.home} · ${game.status} · ${game.gameDate}${game.homeScore == null || game.awayScore == null ? "" : ` · ${game.awayScore}–${game.homeScore}`}`).join("\n") : "No current or upcoming NFL or NBA games are in the catalog.";
