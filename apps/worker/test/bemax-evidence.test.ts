@@ -106,6 +106,60 @@ it("does not treat a completed MAX-SIM tree as an observed outcome", async () =>
     evidence: [expect.objectContaining({ id: "sim", kind: "hypothesis" })],
   });
 });
+it("keeps a correction private without resurrecting the original after linking its conversation", async () => {
+  const original = await statement("Conference venue: Studio Amber.");
+  const other = (await conversations.create({ ownerId: owner })).id;
+  const turn = new ChatTurn(db, owner, other, crypto.randomUUID(), null, "Conference venue: Studio Copper.", false);
+  await turn.begin();
+  const replacement = (await turn.complete({ response: "Saved", memoriesUsed: [], confidence: 0 })).memoriesCreated![0]!;
+  await new MemoryGraph(db).link(owner, replacement, original, "corrects");
+  expect(await (await ask("Evidence: conference venue")).json()).toMatchObject({ attribution: [replacement] });
+  await db.batch([
+    db.prepare(`INSERT INTO orchestration_projects VALUES('linked','linked','max-media','queued',?,NULL,'linked','linked','linked','2025-01-01','2025-01-01')`).bind(owner),
+    db.prepare(`INSERT INTO orchestration_max_layer VALUES('linked','max-layer-discovery-v1','sample','auto')`),
+    db.prepare(`INSERT INTO bemax_conversation_projects VALUES('linked',?)`).bind(other),
+  ]);
+  const answer = await (await ask("Evidence: conference venue")).json();
+  expect(answer).toMatchObject({ abstained: true, attribution: [], evidence: [] });
+  for (const hidden of [replacement, other, "Copper"]) expect(JSON.stringify(answer)).not.toContain(hidden);
+});
+
+it("respects a metadata correction even when the replacement is outside personal scope", async () => {
+  const original = await statement("Launch venue: Studio Amber.");
+  const replacement = await new MemoryGraph(db).addNode({
+    ownerId: owner, type: "evidence", label: "Launch venue", content: "Restricted location",
+    metadata: { projectId: "linked", supersedes: original },
+  });
+  const answer = await (await ask("Evidence: launch venue")).json();
+  expect(answer).toMatchObject({ status: "unavailable", abstained: true, attribution: [] });
+  expect(JSON.stringify(answer)).not.toContain(replacement.id);
+});
+
+it("compares statement values without changing the original quotations", async () => {
+  await statement("Repair budget: 90 credits");
+  await statement("Repair budget is 90 credits");
+  expect(await (await ask("Evidence: repair budget")).json()).toMatchObject({ status: "verified" });
+  await statement("Repair budget costs 50 credits");
+  await statement("Repair budget costs 90 credits");
+  expect(await (await ask("Evidence: repair budget costs 50")).json()).toMatchObject({
+    status: "conflicting", abstained: true, attribution: [],
+  });
+});
+
+it("checks numeric peers even when a value-specific query uses an unrecognized verb", async () => {
+  await statement("Project 7 budget totals 90 credits");
+  await statement("Project 8 budget totals 50 credits");
+  const query = "Evidence: Project 7 budget totals 90";
+  expect(await (await ask(query)).json()).toMatchObject({ status: "verified" });
+  await statement("Project 7 budget totals 50 credits");
+  expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", abstained: true, attribution: [] });
+});
+
+it("withholds a receipt-linked fragment that drops the end of a statement", async () => {
+  await statement(`Release approval: ${"a".repeat(8000)} is denied.`);
+  expect(await (await ask("Evidence: release approval")).json()).toMatchObject({ abstained: true, attribution: [] });
+});
+
 it("withholds answers for an incomplete scope or a dangling correction", async () => {
   await new MemoryGraph(db).addNode({
     ownerId: owner,

@@ -73,6 +73,16 @@ export function timestamp(value: unknown) {
     : NaN;
 }
 
+const statementSeparator = /:|\s+(?:is|was|equals|costs)\s+/i;
+
+// Compare the predicate only for a recognized subject; always quote the original text.
+function comparisonValue(row: Finding) {
+  if (!row.node) return row.value;
+  const separator = statementSeparator.exec(row.value);
+  if (!separator || row.value.slice(0, separator.index).trim() !== row.subject.trim()) return row.value;
+  return row.value.slice(separator.index + separator[0].length).trim();
+}
+
 export function memoryFinding(node: MemoryNode, canonical: boolean, replacements: string[], now: number): Finding {
   const meta = node.metadata ?? {};
   const created = timestamp(node.createdAt),
@@ -124,10 +134,13 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
     evidence.status = "verified";
     evidence.reason = "Verified quotation of the owner message, not independent verification of its contents";
   }
-  const subject =
-    typeof meta.subject === "string" && meta.subject.trim()
-      ? meta.subject
-      : node.label.split(/:|\s+(?:is|was|equals)\s+/i)[0]!;
+  let subject = node.label.split(statementSeparator)[0]!;
+  if (typeof meta.subject === "string" && meta.subject.trim()) subject = meta.subject;
+  else if (canonical && subject === node.label && node.label === node.content.slice(0, 80)) {
+    // For otherwise unparsed P1 statements compare the same wording with a different
+    // final quantity. Preserve earlier identifiers, e.g. “Project 7 totals 50 credits”.
+    subject = node.content.replace(/\d+(?:[.,]\d+)*(?=[^\d]*$)/u, "#");
+  }
   return { evidence, subject, value: node.content.trim(), text: `${node.label} ${node.content}`, node };
 }
 
@@ -150,7 +163,7 @@ export function selectFindings(query: string, records: Finding[], limit: number)
     groups.set(key, group);
   }
   for (const group of groups.values()) {
-    if (new Set(group.map((r) => r.value)).size > 1)
+    if (new Set(group.map(comparisonValue)).size > 1)
       for (const row of group) {
         row.evidence.status = "conflicting";
         row.evidence.reason = "Current records disagree on the same subject";

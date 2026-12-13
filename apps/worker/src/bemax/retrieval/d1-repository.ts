@@ -1,3 +1,4 @@
+import { statements } from "../memory-consolidation/extractor.js";
 import { memoryFinding } from "../evidence/qualification.js";
 import type { MemoryNode, MemoryNodeType } from "../memory-graph/types.js";
 import type { MemoryRepository } from "./repository.js";
@@ -31,18 +32,24 @@ export class D1MemoryRepository implements MemoryRepository {
           SELECT 1 FROM bemax_conversations c WHERE c.owner_id=?1 AND c.id=json_extract(meta,'$.conversationId')
           AND ((?2 IS NULL AND NOT EXISTS (SELECT 1 FROM bemax_conversation_projects l WHERE l.conversation_id=c.id))
             OR EXISTS (SELECT 1 FROM bemax_conversation_projects l WHERE l.conversation_id=c.id AND l.project_id=?2))))
+    ), hidden AS (
+      SELECT meta FROM scoped WHERE id NOT IN (SELECT id FROM eligible)
     ) SELECT n.id,n.owner_id,n.type,n.label,n.content,n.created_at,n.metadata,
-      EXISTS (SELECT 1 FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
+      (SELECT u.content FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
         WHERE u.conversation_id=json_extract(n.meta,'$.conversationId') AND u.id=json_extract(n.meta,'$.sourceMessageIds[0]')
         AND json_extract(n.meta,'$.source')='conversation-consolidation' AND u.role='user' AND a.role='assistant'
-        AND instr(u.content,n.content)>0 AND u.created_at<=n.created_at AND a.created_at=n.created_at
-        AND EXISTS (SELECT 1 FROM json_each(a.metadata,'$.memoriesCreated') WHERE value=n.id)) AS canonical,
+        AND u.created_at<=n.created_at AND a.created_at=n.created_at
+        AND EXISTS (SELECT 1 FROM json_each(a.metadata,'$.memoriesCreated') WHERE value=n.id)) AS source_text,
+      EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.target_id=n.id
+        AND e.relation IN ('corrects','supersedes') AND NOT EXISTS (SELECT 1 FROM eligible x WHERE x.id=e.source_id))
+      OR n.id IN (SELECT json_extract(meta,'$.corrects') FROM hidden
+        UNION ALL SELECT json_extract(meta,'$.supersedes') FROM hidden) AS hidden_correction,
       (SELECT json_group_array(e.source_id) FROM bemax_memory_edges e JOIN eligible newer ON newer.id=e.source_id
         WHERE e.owner_id=?1 AND e.target_id=n.id AND e.relation IN ('corrects','supersedes')) AS corrections
       FROM eligible n ORDER BY n.created_at DESC,n.id LIMIT 201`,
       )
       .bind(owner, project)
-      .all<MemoryRow & { canonical: number; corrections: string }>();
+      .all<MemoryRow & { source_text: string | null; hidden_correction: number; corrections: string }>();
     if (rows.results.length > 200) throw new Error("Evidence scope exceeds the safe evaluation window");
     const nodes = rows.results.map((row) => this.toNode(row));
     const ids = new Set(nodes.map((n) => n.id));
@@ -57,9 +64,13 @@ export class D1MemoryRepository implements MemoryRepository {
       for (const id of replaced.get(node.id) ?? []) replacements.add(id);
       const successor = node.metadata?.supersededBy;
       if (typeof successor === "string" && ids.has(successor)) replacements.add(successor);
-      const finding = memoryFinding(node, !!rows.results[i]!.canonical, [...replacements].sort(), now);
+      const row = rows.results[i]!;
+      const canonical = row.source_text !== null && statements(row.source_text).includes(node.content);
+      const finding = memoryFinding(node, canonical, [...replacements].sort(), now);
       const links = [node.metadata?.supersedes, node.metadata?.corrects, successor];
       if (
+        // Preserve retirement across scope changes without returning private successor IDs.
+        row.hidden_correction ||
         links.some(
           (target) =>
             target !== undefined && (typeof target !== "string" || !ids.has(target) || target === node.id),
