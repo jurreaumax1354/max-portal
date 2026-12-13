@@ -21,6 +21,31 @@ December 13, 2026 · jurreaumax1354/max-portal · `bc8571ba9a157b0f22030acd22501
 | D9 | Individual vs collective: isolate one ICV. Freeze other units, coordination and shared state | Later P7 transfer comparison only after its prerequisites and a new decision | Contagion or negative transfer. Record recipient set, dissent handling, source and destination regression limits | Governor, ICVS coordination owner and every participating unit owner |
 | D10 | Cross-project reuse: deny by default, including same-owner linked threads | Separately authorize one source-to-recipient purpose and withdrawal chain; no general federation | Owner or project disclosure. Require bilateral scope grants, recipient revalidation and downstream revocation receipts | Governor and both project/data owners, with boundary and custody review |
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:862b7d875de58279aebd2d28873986a4e2a359d52a062e15f9ac08003057bc12 -->
+
+## DUAL-002 · Dependencies and requested disposition
+
+All ten decisions are **OPEN**. The table above specifies the recommendation, alternative, risk and authorities for each; record individual dispositions before any P5-01 execution. The operational effects and dependencies are:
+
+| ID | Consequence and gate | Status |
+|---|---|---|
+| D1 | Scope fixes the one ICV/project and budget; depends on D2, D9 and D10. Blocks fixture freeze. | Open |
+| D2 | Only manifest entries with purpose and rights may be used; depends on D1, D3 and D4. Blocks read or export. | Open |
+| D3 | Sets permitted artifact lifetime and custodian; depends on D2. Blocks persistence and later replay until terms set. | Open |
+| D4 | Withdrawal invalidates descendants; depends on D2, D3 and D8. Blocks use if exclusion and disposal cannot be proven. | Open |
+| D5 | Independent custody and reviewers separate authors from adjudication; depends on D1 and D2. Blocks evidentiary evaluation. | Open |
+| D6 | Predeclared bounds prevent retrospective acceptance; depends on D5. Blocks scoring or later treatment comparison. | Open |
+| D7 | Explicitly exclude weights, routing and serving changes for this package; depends on D1. Any model proposal needs separate authority. | Open |
+| D8 | Defines operator and current-policy restoration; depends on D3 and D4. Blocks execution without a safe predecessor and test plan. | Open |
+| D9 | Freeze other ICVs and coordination; depends on D1. Blocks shared state or collective changes. | Open |
+| D10 | No cross-project reuse in this proposal; depends on D1, D2 and D4. Blocks transfer or mixed-scope inputs. | Open |
+
+Return signed decisions against the [P5-01 proposal](MAX-COGNITIVE-006-P5-01.md). Deferral preserves the block where the package depends on that decision.
+
 ## Decision receipt and exit
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 For each ID supply decision (approved, rejected or deferred), accountable person and delegated role, co-signers, document version and SHA, chosen option and exact parameters, exclusions, effective time, expiry, rationale, evidence reference, revocation process and UTC signature. Bind the set to one proposal digest. Superseded signatures remain history only. No unanswered field defaults to permission. Formal P4 acceptance and a complete, consistent, in-force set of D1–D10 decisions are required before [implementation](MAX-COGNITIVE-006-ROADMAP.md). Model, deployment, transfer and schedule authority remain separate even if every decision is recorded.

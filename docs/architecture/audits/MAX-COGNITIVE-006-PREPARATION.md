@@ -18,7 +18,17 @@
 
 # MAX-COGNITIVE-006 · P5 Governed Measurable Learning, Retention and Reversal
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:aa91b3d7ee5cd426ccba2eeca60cc118ba6d670b885729dc7ccba945a33606af -->
+
+## DUAL-002 · P5-01 proposal ready for review
+
+[PR #43](https://github.com/jurreaumax1354/max-portal/pull/43) published the DUAL-001 preparation. Review [the P5-01 specification](MAX-COGNITIVE-006-P5-01.md) and [Governor dossier](MAX-COGNITIVE-006-DECISIONS.md). Project and purpose grant, formal P4 acceptance, D1–D10 and separate implementation authorisation remain outstanding.
+
 ## DUAL-001 · Preparation ready for review · December 13, 2026
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Preparation is complete; implementation and activation are blocked.** [P4 ACC-005](MAX-COGNITIVE-005-VERIFICATION.md) remains BLOCKED at `bc8571ba9a157b0f22030acd225016b7b0950cb8`. This is an inspection reference, not an approved experimental baseline. All D1–D10 decisions are open.
 
