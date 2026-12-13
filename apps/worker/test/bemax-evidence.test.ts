@@ -385,3 +385,21 @@ it("checks adversarial claims, original receipts and repeat ordering across corr
     metadata: { createdAt: "2020-01-01T00:00:00Z", observedAt: "2020-01-01T00:00:00Z", expiresAt: "2021-01-01T00:00:00Z" } });
   await check("Obsolete tariff", "historical", []);
 });
+
+it("limits spending questions to budget subjects and retains plural dissent", async () => {
+  const id = await statement("Upgrade budget: 2026 credits.");
+  await statement("Workshop notes: Upgrade budget discussion.");
+  const query = "Evidence: How much may I spend on upgrades?";
+  expect(await (await ask(query)).json()).toMatchObject({ attribution: [id] });
+  expect(await (await ask("Evidence: How much can we spend on upgrades 2026?")).json())
+    .toMatchObject({ abstained: true });
+  await statement("Upgrades budget: 800 credits.");
+  expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", attribution: [] });
+});
+
+it("does not attribute a single-turn receipt to a node claiming multiple sources", async () => {
+  const id = await statement("Dock location: West terminal.");
+  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_insert(metadata,'$.sourceMessageIds[#]','unknown') WHERE id=?")
+    .bind(id).run();
+  expect(await (await ask("Evidence: Dock location")).json()).toMatchObject({ abstained: true, attribution: [] });
+});
