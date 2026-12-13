@@ -1,3 +1,4 @@
+import { ProjectObjective } from "../../../components/ProjectObjective";
 import { ProjectStepEvidence } from "../../../components/ProjectStepEvidence";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
 import { DiscoveryResult } from "./DiscoveryResult";
@@ -93,6 +94,7 @@ export function ProjectPanel() {
     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
     {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
       <h3>{detail.data.name} · {projectStatus(detail.data)}</h3>
+      {!busy && !detail.error && !error && <ProjectObjective project={detail.data} selected={selected} actor={actorId} observedAt={detail.updatedAt} />}
       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
       {detail.data.discovery && detail.data.steps.length < 5 && <p>Each next stage is created after the Governor approves the current result.</p>}
       {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
