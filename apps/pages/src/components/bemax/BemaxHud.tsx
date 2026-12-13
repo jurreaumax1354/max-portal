@@ -1,7 +1,7 @@
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit, type MaxLayerFormat } from "../../../../../icvs/max-layer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
+import { askEvidence, chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseSportsCommand, type SportsCommand } from "../../../../../services/sports-orchestrator/commands";
 import { sportsResponse } from "../../bemax/routing/sports-response";
 import { previewBemaxCommand, executeBemaxCommand, type BemaxCommandPreview } from "../../api/bemax-commands";
@@ -134,6 +134,26 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     scrollBody.current?.scrollTo(0, 0);
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    // Evidence questions never enter command routing, web search or provider history.
+    if (/^evidence\s*[:[]/i.test(prompt.trim())) {
+      setMemories([]); setMemoryError("");
+      const match = /^evidence(?:\[(project|game):([^\]]+)\])?:\s*(.+)$/is.exec(prompt.trim());
+      if (!match || !match[3]?.trim()) { setError("Use Evidence: question or Evidence[project:ID]: question."); return; }
+      if (!conversationId || role === "Read Only") { setError("An active conversation with write access is required."); return; }
+      const scope = match[1]?.toLowerCase();
+      const id = match[2]?.trim();
+      setLoading(true); setActiveTools("running");
+      try {
+        const result = await askEvidence(conversationId, match[3], scope === "project" ? { projectId: id } : scope ? { gameId: id } : {});
+        const trace = [result.evidence, result.excluded].flatMap((rows, i) => rows.map(row =>
+          `${i ? "Excluded" : "Matched"} ${row.id} (${row.status}): ${row.reason}${row.messageId ? ` · message ${row.messageId}` : ""}${row.reviewId ? ` · review ${row.reviewId}` : ""}`));
+        const content = [scope ? `${scope}: ${id}` : "Personal memory", result.response, ...trace].join("\n");
+        setResponse(content); setMessages(previous => [...previous, { role: "user", content: prompt }, { role: "assistant", content }]);
+        setActiveTools("completed");
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "Evidence unavailable."); setActiveTools("failed"); }
+      finally { setLoading(false); }
+      return;
+    }
     const sports = parseSportsCommand(prompt);
     if (sports) {
       setMemories([]); setMemoryError("");

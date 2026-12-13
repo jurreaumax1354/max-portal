@@ -21,6 +21,13 @@ export function getConversationMessages(conversationId: string) {
 export function chatBemax(conversationId: string, message: string, webSearch = false, turnKey: string = crypto.randomUUID()) {
   return api<BemaxChatResponse>("/api/bemax/chat", { method: "POST", headers: { "Idempotency-Key": turnKey }, body: JSON.stringify({ conversationId, message, ...(webSearch ? { webSearch: true } : {}) }) });
 }
+interface EvidenceTrace { id: string; status: string; reason: string; messageId?: string; reviewId?: string; }
+export function askEvidence(conversationId: string, message: string, scope: { projectId?: string; gameId?: string }) {
+  return api<{ response: string; evidence: EvidenceTrace[]; excluded: EvidenceTrace[] }>("/api/bemax/chat", {
+    method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ conversationId, message, evidence: true, ...scope }),
+  });
+}
 export function searchMemory(query: string) {
   return apiWithRetry<BemaxMemory[]>(`/api/bemax/memory?q=${encodeURIComponent(query)}`);
 }

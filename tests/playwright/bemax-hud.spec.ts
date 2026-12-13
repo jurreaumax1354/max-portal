@@ -63,3 +63,18 @@ test("distinguishes provider read failure and administrative ICV status from liv
   await expect(operations.getByText("Provider status unavailable.", { exact: false })).toBeVisible();
   await expect(operations.getByText("Fixture provider")).toHaveCount(0);
 });
+
+test("keeps scoped evidence queries out of command routing and shows exclusions", async ({ page, baseURL }) => {
+  await page.route("**/api/bemax/chat", async route => {
+    expect(route.request().postDataJSON()).toEqual({ conversationId: expect.any(String), evidence: true,
+      message: "run research", projectId: "north" });
+    await route.fulfill({ json: { response: "Only retired records.", evidence: [],
+      excluded: [{ id: "sample", status: "historical", reason: "Replaced by a correction" }] } });
+  });
+  await page.goto(new URL("/portal/bemax", baseURL).href);
+  const hud = page.getByRole("region", { name: "BEEMAX command surface" });
+  await expect(hud.getByText("Conversation ready")).toBeVisible();
+  await hud.getByLabel("Ask BEEMAX").fill("Evidence[project:north]: run research");
+  await hud.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(hud.getByRole("log")).toContainText("Excluded sample (historical): Replaced by a correction");
+});
