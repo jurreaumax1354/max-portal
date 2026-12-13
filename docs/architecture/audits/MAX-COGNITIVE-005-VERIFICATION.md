@@ -16,8 +16,122 @@
 
 <!-- coderabbit-ai-generated-section:v1:3cb0861edd066d891203f1af46e7a2b5a6ff94e2bf69cea5d1be0ceef45bb7ab -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8433886265a97ce864a0ec76895e95ca27300b18daa0fbd0bb8017d9d7f32091 -->
+
 # MAX-COGNITIVE-005 · P4 evidence-aware BE-MAX
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9a07d4d15202c78fc3f1faa1e26d9d9950d2381de4ecbdc789698b293d4f41f7 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2e20bfe9c6bea4ffe2dd2042f787c98746f9f6c5b34d031f2bdd8ee5fa558161 -->
+
+## ACC-006 · DUAL-003 · December 13, 2026 · BLOCKED
+
+### DUAL-005 · Appointment and evidence disposition
+
+**P4 BLOCKED.** Remote main remains `69b3a6e7887295409012caa3a3a3f42f305cdad4`. The #41 merge, first parent, tree and ACC-004 diff digest were verified again. GitHub shows zero #41 submitted reviews and zero review requests. The four probes and independence criteria below still govern the unsigned handoff.
+
+| Item | Evidence and status | Responsible action |
+|---|---|---|
+| R1 | Unappointed; no independent verdict | Governor signs appointment against exact merge and first parent, arranges fixture access, and obtains a signed, reproducible review. |
+| H2/H3/H5 | Nine historical failures, zero annotations; no diagnostic return | Cloudflare owner provides per-build logs and disposition. |
+| H4 | Eight historical failures still have zero jobs; no administrative findings | Actions administrator returns admission and policy evidence by suite. |
+| H6 | Three staging failures rechecked; previous logs document 7403 | Staging account and service owners attest binding, authorization and corrective disposition. |
+| G1 | Two approval-gate failures and one production skip; no release decision | Release authority records per-SHA approval or applicability decision. Production gate remains in force. |
+| H7 | Test-only proposal held outside repository; shared Chromium scratch run 3/3 | CI/Mission Control owners authorize separately, verify in CI and return result; Governor determines applicability to #41. |
+
+Each hosted item remains open. No signed authority response or exception is recorded. Use the DUAL-005 per-ID response register for routing. Accept only after qualified review and independent verification of all applicable criteria, resolution of findings and competent, documented disposition of each hosted residual. A skip, local test or author/bot review grants no acceptance.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+### DUAL-004 · ACC-006 evidence update · December 13, 2026
+
+**BLOCKED.** This update governs the earlier ACC-006 snapshot below. P4 target **M41** = `bc8571ba9a157b0f22030acd225016b7b0950cb8`; current **M46** = `69b3a6e7887295409012caa3a3a3f42f305cdad4`. The review target has not moved. Carry forward E1/E2/H1 only for their recorded revisions.
+
+#### R1 · Appointment and reproducibility
+
+GitHub: zero submitted #41 reviews, no pending users or teams, only the author listed as collaborator. **Governor action:** sign a dated appointment naming a qualified human, M41 and its first parent, mandate, evidence access, due date and reporting destination. Arrange least-privilege access through the repository owner. Require demonstrated Worker/D1 and Vitest experience, project isolation and provenance review, numerical comparison and abstention evaluation. Obtain a signed declaration covering authorship, labels, reporting relationships, financial interests and responsibility for release. Exclude implementers, original adjudicators and anyone with a material conflict; replace or recuse on discovery. Neither a bot nor author sign-off qualifies.
+
+Use separate clean local checkouts of M41 and `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c`. Record `git rev-parse HEAD HEAD^{tree}` and `git status --porcelain`; verify M41 tree and binary diff against ACC-004. Use Node 24.21.0, `npm ci`, then `npx vitest run apps/worker/test/bemax-evidence.test.ts tests/integration/bemax-evidence-evaluation.spec.ts --silent=false --reporter=verbose` in each checkout. At M41 also run `npm test` and `npm run typecheck`. Record suite overlap and actual denominators. These are reviewer instructions, not new results.
+
+Independently label the four ACC-001 probes before comparison. In isolated local D1 processes test a shared unlabelled turn (neither project), 201 unlabelled linked rows (eligible labelled result retained), same-year unequal amounts with terminal punctuation (conflict), and equivalent amounts with different separators (no false conflict, exact quotes). Run each unchanged probe separately on both revisions. Attach source, hashes and commands for any reconstructed fixture; do not claim byte identity without originals. Record discrepancies, limitations, requested fixes, retest and signed verdict as specified below. Reviewer and decision outstanding.
+
+#### H2–H6 and G1 · Diagnostic evidence requests
+
+**For Governor routing to the named service roles.** Each ID below is an individual request. No verified service contacts or signed returns were supplied; no external delivery or waiver is recorded. For every ID return signer, delegated authority, UTC date, revision, redacted primary evidence and decision or explicit inability to determine. Append responses individually; missing evidence stays open.
+
+| Head revision | marketplace | marketplace-worker-staging2 | max-portal |
+|---|---|---|---|
+| #38 `95fbc63ed6fc4b0c4df1e98398357ff858d25e57` | 150901408884 | 150901857332 | 150901640952 |
+| #39 `0727f3dd74c2589ff6cc628a35651d7de35b0fd9` | 150923411162 | 150923180153 | 150923660017 |
+| #41 `ff7c0756e2a35448f4a23b75c5630964e92f3fee` | 150937953509 | 150938441619 | 150938209516 |
+
+**Cloudflare account owner (H2/H3/H5):** all nine checks reconfirmed failed with zero annotations. Please return build UUID, environment, phase, redacted transcript, diagnosis and comparable retest per check. Prior dashboard access barrier remains unresolved. Successful merge builds do not answer these requests.
+
+**Actions administrator (H4):** all rows below are on the #39 head above, failure with zero jobs. These are run and check-suite IDs, not job IDs. Please supply event admission, workflow revision, applicable policy and audit evidence per suite, explaining any difference from subsequent manual runs. No cause established.
+
+| Event | Workflow under `.github/workflows/` | Run | Check suite |
+|---|---|---|---|
+| pull_request | cloudflare-ci.yml | 49064331370 | 132640815849 |
+| pull_request | openapi.yml | 49064331224 | 132640815867 |
+| pull_request | ci-marketplace.yml | 49064331225 | 132640815865 |
+| pull_request | runtime-e2e.yml | 49064331207 | 132640815824 |
+| pull_request | max-core.yml | 49064331355 | 132640815876 |
+| pull_request | typecheck.yml | 49064331212 | 132640815845 |
+| push | cloudflare-ci.yml | 49064328019 | 132640806105 |
+| push | typecheck.yml | 49064328009 | 132640806071 |
+
+| Merge | H6 staging D1 apply: 7403 | G1 production gate |
+|---|---|---|
+| #39 `6e95e2c6df78b7f9e715ffc8d7289132a0dd819c` | 150927648840 | 150928665712 failed |
+| M41 | 150940025653 | 150940831120 failed |
+| M46 | 151225621397 | 151226565437 skipped |
+
+**Staging account and service owners:** please attest intended account, database binding, effective authorization and corrective disposition per staging failure. Error 7403 does not identify which condition failed. **Production release authority:** please classify applicability to P4 separately for each revision, document the release decision and gate evidence. The prior approval-SHA failures and later skip grant no release. Never set or bypass the gate as part of acceptance review.
+
+#### H7 · Mission Control stalled registry investigation
+
+**Classification: timing-sensitive E2E test isolation failure.** M46 push, `.github/workflows/cloudflare-ci.yml` (Cloudflare build, test and deploy), [run 49159690784, attempt 1, Build and test job 151225411677](https://github.com/jurreaumax1354/max-portal/actions/runs/49159690784/job/151225411677), step 16 `npm run test:e2e`. `tests/playwright/mission-control-loading.spec.ts:3` failed at line 15 before retry. The strict locator matched two timeout alerts, one in `#main-content`, one in the MAX-MEDIA project tracker. The run listed no downloadable artifacts. The exact scheduling of the hosted reads remains unknown.
+
+- In `apps/pages/src/`, `pages/mission-control/MissionControlPage.tsx` loads `/api/registries` with a 30-second refresh. `hooks/useApi.ts` aborts each outstanding read at 15 seconds. `components/AsyncState.tsx` renders the same alert and retry label for each. Retry increments the hook revision; success supplies `pages/mission-control/components/DeclaredTopologyPanel.tsx` with registry version.
+- `layouts/MainLayout.tsx` can also mount `components/bemax/BemaxHud.tsx` outside main. Its `BemaxProjectTracker.tsx` reads `/api/projects?conversationId=…` via `api/projects.ts`. The test advances the **page** clock by 15,001 ms after observing the registry request. Another pending read can therefore time out too. The test, hook, tracker, Mission Control page and alert component match M41. No new product regression established.
+- `apps/worker/src/routes/api.ts` requires a Governor for the registry GET and returns `declaredRegistries()` from `routes/ecosystem-routing.ts` (static declarations and validated topology). This is not P2 runtime continuity. No P1 receipt replay, P3 lease/retry/compensation or P4 evidence qualification is required by this read. A parallel project list is not evidence of a failed recovery operation.
+
+**Observed locally:** Node 24.21.0, Playwright 1.65.2, local D1/Worker, Pages, shared Chromium. After locked installation and `NODE_ENV=production npm run build`, `CI= PLAYWRIGHT_SHARED_CDP="$(coderabbit-agent-browser get cdp-url)" npm run test:e2e -- tests/playwright/mission-control-loading.spec.ts --repeat-each=5 --workers=1` passed 5/5. Separate temporary challenge (1/1): at 1280×800 hold both registry and conversation project-list GETs, wait for both before the same clock advance. Assert two alerts and the original strict-mode error. Unroute only the registry, retry via `#main-content .page-shell > [role=alert]`, require registry HTTP 200, visible version, cleared registry error and still-visible tracker error. All held. This reproduces the collision under controlled timing, not its natural frequency or a hosted infrastructure outage.
+
+**Recommendation to CI and Mission Control owners:** separately authorize a test-only change scoping both timeout assertions and retry to the registry alert, retaining strict uniqueness, the real local retry and version check. Keep the concurrent-read challenge. Do not use the first match, relax timeouts or change application behavior. Return a focused repeat and full E2E result on the proposed revision. H7 stays open for hosted verification and Governor applicability to M41.
+
+**G2:** retain the exact engineering record. Require independent human disposition and resolution of material findings, signed service returns or competent documented exceptions under ACC-005 for each applicable residual, and a final Governor decision on M41. A different target requires renewed verification. No release or implementation authority follows.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+**Governor recommendation: withhold acceptance.** Review target: [#41 merge](https://github.com/jurreaumax1354/max-portal/commit/bc8571ba9a157b0f22030acd225016b7b0950cb8) `bc8571ba9a157b0f22030acd225016b7b0950cb8`. Remote `main` now points to [#46](https://github.com/jurreaumax1354/max-portal/commit/69b3a6e7887295409012caa3a3a3f42f305cdad4) `69b3a6e7887295409012caa3a3a3f42f305cdad4`. Both #41 and #44 are ancestors. Recomputed the ACC-004 first-parent binary diff digest and confirmed identical #41 head/merge trees. The two corrected Worker files and `apps/worker/test/bemax-evidence.test.ts` are unchanged through #46. The wider tree changed, including BE-MAX commands and D1 migrations 0053–0056. No transfer of acceptance or test counts to #46.
+
+### Residual register update to ACC-005
+
+The original IDs, scopes and exception requirements below still apply. E1/E2/H1 retain their bounded results, including ACC-004’s 4 isolated probes, 19 focused within 579 tests and 66 separate core tests. No local rerun claimed. These are the outstanding items:
+
+| ID | Evidence and risk | Accountable authority and required return | State |
+|---|---|---|---|
+| H2/H3/H5 | GitHub still shows nine failed Workers previews across #38/#39/#41. #41 has zero annotations on each; dashboard verification blocked transcript access. Later successful builds cannot identify the preview failure. | Cloudflare account owner: return redacted build log, UUID, ref, environment, first failing phase, cause and corrective/retest evidence per ID. Compare like-for-like with merge builds; identify unavailable records individually. | Open |
+| H4 | All eight #39 runs in ACC-005 still return zero jobs; archive spot check `49064331370` still HTTP 404. Neither establishes why no job started. | Actions administrator: supply event, workflow revision, check-suite or policy diagnostics and audit finding per ID, with remedy or documented evidence loss. Reconcile six manual runs separately. | Open |
+| H6 | #41 D1 apply and [#46 staging](https://github.com/jurreaumax1354/max-portal/actions/runs/49159690819/job/151225621397) both report 7403 (account invalid or unauthorized). Actual cause unknown. | Staging account and service owners: attest intended binding, target and effective authorization; return grant/denial and remediation or scoped exception decision. No migration authorized here. | Open |
+| G1 | #41 job `150940831120` failed release verification. #46 production `151226565437` skipped; no decision inferred. | Release authority: sign whether this is release-only or acceptance-blocking for each SHA and cite evidence. Keep [production gate](../../PRODUCTION_CI_RELEASE_GATE.md) mandatory for any release. | Open |
+| H7 | [#46 build and test](https://github.com/jurreaumax1354/max-portal/actions/runs/49159690784/job/151225411677) failed `tests/playwright/mission-control-loading.spec.ts:15` (stalled registry recovery). #46 checks: 8 passed, 2 failed, 3 skipped. No causal attribution to #41. | CI and Mission Control owners: reproduce on #46, supply trace and scope assessment. Governor must record applicability to #41; require fresh affected checks before adopting a later baseline. | Open |
+| R1 | #41 still has zero submitted reviews, only bot issue comments, no merge comments and only the author listed as collaborator. | Governor appoints an independent qualified human and arranges access. Reviewer returns signed finding ledger below. | Open |
+| G2 | No signed authority responses or waivers evidenced. Missing independent labels and service rules limit claims. | Governor records each closure or competent exception under ACC-005, addresses reviewer findings, and signs the exact scope and SHA. | Blocked |
+
+**Next action — R1 handoff.** Record appointment, independence declaration, access confirmation and UTC review date. In a clean checkout of the target, verify `git diff --binary HEAD^1 HEAD | sha256sum` against ACC-004. Inspect all five files against the first parent. Use the Governor decision request below, rerun the focused suite and reproduce the four ACC-001 cases in separate processes on parent and merge. Attach fixture hashes, commands, expected/observed results and independent labels, including the known paraphrase and cutoff misses. Distinguish checked-in regressions from reconstructed probes. Record each finding, severity, requested change, owner, retest and signed accept/request changes/inconclusive verdict. A changed target requires a new comparison and sign-off.
+
+Collect the service returns in parallel. Record service-owner boundaries for attribution, freshness, retention, binding and scope; require representative evidence for any field claim. Silence cannot authorize an exception. Reopen on expired evidence, scope change or new adverse results. P4 acceptance conveys neither release authority nor P5 implementation authority.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 ## ACC-005 · Formal decision: BLOCKED · December 13, 2026
 
 Verified `main` `bc8571ba9a157b0f22030acd225016b7b0950cb8` equals [PR #41](https://github.com/jurreaumax1354/max-portal/pull/41) merge, head `ff7c0756e2a35448f4a23b75c5630964e92f3fee`. Reviewed ACC-001, ACC-002 and ACC-004 against the same tree. Engineering checks below are carried forward from ACC-004. The GitHub review timeline, collaborators, run/job metadata and three preview dashboards were rechecked. **No human appointment, approval or authorized exception is recorded.** The authority requests are prepared, not delivered or decided. Existing audit sections remain historical.

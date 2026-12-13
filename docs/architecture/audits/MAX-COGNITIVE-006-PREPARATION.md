@@ -16,8 +16,38 @@
 
 <!-- coderabbit-ai-generated-section:v1:028288539bf041bcec66d8d3bb8b3dd112e4dc046cd1c2413c94ad6e955e54bd -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1fbb12a2d350eb0fdd83533b58805eeaeffa3fc13f39cdbf29ae2a759b247514 -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:efb8376fc7a7b0520dc1cd0545000bd40cc4885babb3bcc39965dc242ad95d3b -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f538ac93de19f0be2f4d4eb6cfad0932a69b3386c531f74536c9e08fb2a59115 -->
+
 # MAX-COGNITIVE-006 · P5 Governed Measurable Learning, Retention and Reversal
 
+## DUAL-005 · Decision package ready for completion
+
+See [ACC-006](MAX-COGNITIVE-005-VERIFICATION.md), the [open motions and unissued project record](MAX-COGNITIVE-006-DECISIONS.md) and the [authorization recommendation](MAX-COGNITIVE-006-P5-01.md). P4 and P5 implementation remain blocked. No signed appointments, disposition receipts, project grants or implementation mandate are recorded.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+## DUAL-004 · Governor session ready · December 13, 2026
+
+Start with the [ordered motions and unissued project authorization](MAX-COGNITIVE-006-DECISIONS.md). All ten decisions remain OPEN. Review the separate [implementation recommendation and six evidence claims](MAX-COGNITIVE-006-P5-01.md). Defer implementation pending formal [P4 acceptance](MAX-COGNITIVE-005-VERIFICATION.md), signed decisions, explicit owner and Governor grant and a separate mandate. No experiment or activation. Earlier entries describe prior snapshots.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+## DUAL-003 · Decision packet · December 13, 2026
+
+[ACC-006](MAX-COGNITIVE-005-VERIFICATION.md) recommends **BLOCKED** on the #41 merge. [P5-01](MAX-COGNITIVE-006-P5-01.md) is ready for proposal review only. The [Governor return sheet](MAX-COGNITIVE-006-DECISIONS.md) has ten OPEN decisions. Next: identify the project owner and obtain a specific grant, independent evaluator and signed parameters. No authorized assignment, implementation, execution or activation. Earlier revision statements below are historical.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 <!-- coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated-section:v1:aa91b3d7ee5cd426ccba2eeca60cc118ba6d670b885729dc7ccba945a33606af -->
