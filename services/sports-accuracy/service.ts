@@ -43,7 +43,28 @@ interface PredictionVersionJoinRow {
   confidence: number;
 }
 
-/** Grades every stored prediction version for a completed game. */
+export function gradePrediction(
+  prediction: { homeWinProbability: number; projectedSpread: number; projectedTotal: number },
+  homeScore: number,
+  awayScore: number,
+) {
+  const actualMarginHome = homeScore - awayScore;
+  const actualTotal = homeScore + awayScore;
+  const homeWon = actualMarginHome > 0;
+  const actualOutcome = actualMarginHome > 0 ? 1 : actualMarginHome === 0 ? 0.5 : 0;
+  const predictedHomeWin = prediction.homeWinProbability >= 0.5;
+  const winCorrect = actualMarginHome !== 0 && predictedHomeWin === homeWon;
+  // A negative projected spread favors the home team, so negate it to get the expected home margin.
+  const expectedMarginHome = -prediction.projectedSpread;
+  const spreadError = Number(Math.abs(actualMarginHome - expectedMarginHome).toFixed(3));
+  const spreadAccurate = spreadError <= 3.5;
+  const totalError = Number(Math.abs(actualTotal - prediction.projectedTotal).toFixed(3));
+  const totalAccurate = totalError <= 4.5;
+  const brierScore = Number(Math.pow(prediction.homeWinProbability - actualOutcome, 2).toFixed(4));
+  return { winCorrect, spreadError, spreadAccurate, totalError, totalAccurate, brierScore };
+}
+
+/** Returns newly settled versions only. Corrections require a separate authorized operation. */
 export class SportsAccuracyService {
   constructor(private readonly db: D1Database) {}
 
@@ -77,10 +98,6 @@ export class SportsAccuracyService {
       .bind(gameId, game.game_date)
       .all<PredictionVersionJoinRow>();
 
-    const actualMarginHome = game.home_score - game.away_score;
-    const actualTotal = game.home_score + game.away_score;
-    const homeWon = actualMarginHome > 0;
-    const actualOutcome = actualMarginHome > 0 ? 1 : actualMarginHome === 0 ? 0.5 : 0;
     const settledAt = new Date().toISOString();
     const settled: SportsAccuracyRecord[] = [];
 
@@ -90,18 +107,12 @@ export class SportsAccuracyService {
 
     for (const row of versionsResult.results) {
       if (row.projected_spread === null) throw new Error("Spread convention is unknown");
-      const predictedHomeWin = row.home_win_prob >= 0.5;
-      const winCorrect = actualMarginHome !== 0 && predictedHomeWin === homeWon;
-      // A negative projected spread favors the home team, so negate it to get the expected home margin.
-      const expectedMarginHome = -row.projected_spread;
-      const spreadError = Number(Math.abs(actualMarginHome - expectedMarginHome).toFixed(3));
-      const spreadAccurate = spreadError <= 3.5;
-      const totalError = Number(Math.abs(actualTotal - row.projected_total).toFixed(3));
-      const totalAccurate = totalError <= 4.5;
-      const brierScore = Number(Math.pow(row.home_win_prob - actualOutcome, 2).toFixed(4));
+      const { winCorrect, spreadError, spreadAccurate, totalError, totalAccurate, brierScore } = gradePrediction({
+        homeWinProbability: row.home_win_prob, projectedSpread: row.projected_spread, projectedTotal: row.projected_total,
+      }, game.home_score, game.away_score);
       const accuracyId = `acc_${row.version_id}`;
 
-      await this.db
+      const write = await this.db
         .prepare(
           `INSERT INTO sports_accuracy (
              id, prediction_id, prediction_version_id, game_id, home_team_id, away_team_id,
@@ -109,17 +120,7 @@ export class SportsAccuracyService {
              actual_home_score, actual_away_score, win_correct, spread_error, spread_accurate,
              total_error, total_accurate, brier_score, settled_at
            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(id) DO UPDATE SET
-             predicted_spread = excluded.predicted_spread,
-             actual_home_score = excluded.actual_home_score,
-             actual_away_score = excluded.actual_away_score,
-             win_correct = excluded.win_correct,
-             spread_error = excluded.spread_error,
-             spread_accurate = excluded.spread_accurate,
-             total_error = excluded.total_error,
-             total_accurate = excluded.total_accurate,
-             brier_score = excluded.brier_score,
-             settled_at = excluded.settled_at`,
+           ON CONFLICT(prediction_version_id) DO NOTHING`,
         )
         .bind(
           accuracyId,
@@ -145,6 +146,8 @@ export class SportsAccuracyService {
         )
         .run();
 
+      // A concurrent settlement or a newer final score must never replace an earlier grade.
+      if (write.meta?.changes === 0) continue;
       settled.push({
         id: accuracyId,
         predictionId: row.prediction_id,

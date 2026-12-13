@@ -1,9 +1,15 @@
+import GeometryReview, { type GeometryReviewData } from "./GeometryReview";
 import { useMemo, useState } from "react";
 import { useLiveGames, useTeams } from "../../hooks/useSports";
 import { AsyncState } from "../../components/AsyncState";
 import LeagueFilterBar, { type LeagueFilterValue } from "./LeagueFilterBar";
 
-export default function GameCenter() {
+export default function GameCenter({ research }: { research?: GeometryReviewData } = {}) {
+  if (research) return <GeometryReview data={research} />;
+  return <Catalog />;
+}
+
+function Catalog() {
   const games = useLiveGames();
   const teams = useTeams();
   const [selectedLeague, setSelectedLeague] = useState<LeagueFilterValue>("ALL");

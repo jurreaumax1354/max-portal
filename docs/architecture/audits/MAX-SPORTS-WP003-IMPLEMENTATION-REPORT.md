@@ -1,0 +1,38 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# MAX-SPORTS-WP003 — Implementation report
+
+`jurreaumax1354/max-portal` · `coderabbit/max-sports-repository-audit/4552b5cc` · starting HEAD `c1694b65b0fc05d09183278f2be7b01852fa40f2` · December 13, 2026. WP003 is an uncommitted working-tree change.
+
+**Offline acceptance: met. Live forecasting and production release: NO-GO.** The test database now demonstrates frozen pregame evidence, explicit abstentions, reproducible simulation and an append-only sequence of accepted results and grades. A failed second grade rolls back the entire correction. These are integrity properties of synthetic fixtures. No predictive accuracy or provider authenticity was evaluated.
+
+## Starting state and contracts
+
+`git remote -v` identified `https://github.com/jurreaumax1354/max-portal.git` for fetch/push. `git status -sb -uall` showed only the requested branch (no staged, unstaged or untracked files); `git rev-parse HEAD` matched the requested SHA. All three inspection commands succeeded. WP002's two documents were read from task Outputs at `docs/architecture/audits/MAX-SPORTS-WP002-ACTUAL-REPOSITORY-STATE-AUDIT.md` and `docs/architecture/audits/MAX-SPORTS-WP002-GAP-REGISTER.md`; they were never tracked in this checkout. No source revision discrepancy was found. The checkout initially lacked dependencies. A locked installation enabled local regression and D1 fixture testing in WP003.
+
+- `apps/pages/src/pages/sports/PredictionStudio.tsx`, `SimulationStudio.tsx`, `AccuracyCenter.tsx` and `SportsPortalRouter.tsx` use the existing Portal surface. `apps/worker/src/routes/sports.ts` persists simulations and versioned predictions; `apps/worker/src/scheduled.ts` selects outstanding final games. `services/sports-data/repository.ts` writes mutable catalog results. `scripts/capture-nfl-readiness.mjs` is a separate network/file capture path and was not run.
+- `apps/worker/d1/migrations/0043_max_sports_core.sql`, `0044_max_sports_accuracy.sql`, `0045_sports_accuracy_clv.sql`, `0046_sports_mlb_nhl_partitions.sql` and `0047_sports_mvp_governance.sql` provide catalog, version, scoring and governance structures. `sports_accuracy` is unique by prediction version. It cannot retain successive grades for the same version. Prediction/simulation immutability does not provide a result ledger.
+- `apps/worker/src/routes/bemax-commands.ts` and `apps/worker/src/bemax/sports-orchestrator.ts` govern existing BEEMAX requests. `apps/worker/src/access.ts` resolves staff identity. WP003 exposes no HTTP, BEEMAX, UI, Marketplace or scheduled correction action. There is no implied operational authorization.
+
+## Implementation
+
+| Area | Behavior and boundary |
+|---|---|
+| Evidence | `apps/worker/src/sports-offline.ts` copies the request before asynchronous work, looks up the scheduled game's teams, league and kickoff, requires a pre-kickoff UTC assessment, and stores an immutable JSON snapshot with the fixture evidence, source, capture/expiry times, game ID, timestamp and SHA-256 digests. Updates use distinct IDs. A later read returns independent objects. |
+| Decision | Only an explicit `fixture-forecast` with matched, present, sufficient and timely inputs runs the neutral baseline. Missing, empty, stale, mismatched, future or insufficient evidence produces an abstention; an explicit abstention remains one. Invalid timestamps or invalid run parameters reject the operation. Fixture-provided sufficiency and expiration are test inputs, not production policy. Abstentions have no simulation and never contribute grades. |
+| Simulation | `services/sports-data/baseline.ts` extracts the original Worker arithmetic unchanged. `apps/worker/src/routes/sports.ts` imports it. Replay verifies the snapshot, assessment ID, evidence digest, recorded configuration, version, output and regenerated digest. Inputs retain league, runs, seed and version. The baseline ignores team strength and evidence content and has uncalibrated confidence. The hashes cover serialized JSON, not signed attestations. |
+| Ordinary grading | `services/sports-accuracy/service.ts` shares the existing grade calculation with the fixture workflow. Previously a repeat could update scores, metrics and settlement time on conflict. As required by WP003, existing prediction-version grades are now skipped; `settleGame` returns newly inserted records only. Its scheduled caller counts those records. Normalized historical spreads, kickoff eligibility, ties, thresholds and Brier calculation retain their prior semantics. Ordinary settlement still inserts per version; it does not transactionally regrade a game. |
+| Corrections | `acceptResult` uses the existing staff identity resolver for the initial final and each correction. A Governor must explicitly confirm an amendment, supply a nonblank reason and target the current result. Each event stores actor, final scores, source, reported/accepted times, revision and preceding ID. A grade is identified by `(result ID, assessment ID)`; follow the previous result with the same assessment to recover the prior grade. The highest committed revision is current. Exact retries return the stored event, conflicting IDs fail, and stale predecessors or backdated amendments fail. |
+| Persistence | `apps/worker/test/sports-offline.test.ts` installs fixture-only tables `offline_assessments`, `offline_results`, `offline_grades` in the local Worker test pool. Each acceptance batches the result and all eligible grades in D1. Unique revisions and predecessor constraints prevent forks. Triggers block updates/deletes and additional assessments after settlement and verify the assessment count at insertion. Test storage is reset per case. History is retained within that fixture, not across resets. |
+
+## Verification and remaining limits
+
+[Exact test evidence](MAX-SPORTS-WP003-TEST-EVIDENCE.md): 14 focused tests passed on the final run, plus two separate regression selections (8 and 30 passed). Worker type checking passed. An initial test isolation failure was corrected. No existing test expectation changed. There were no remaining failures in executed checks. Browser, full workspace, hosted and production verification are outstanding as detailed there.
+
+## Proposed durable design — no deployable migration added or applied
+
+After Governor approval, allocate the next unused additive Worker migration (0053 at this baseline). Keep 0043–0047 intact. Store private source snapshots and abstentions with game foreign keys, capture policy/version, provenance digests and linked immutable simulation/prediction versions. Add immutable result revisions with a game-scoped predecessor key and unique revision and receipt IDs. Add grade events keyed by result and prediction version, with game-consistent foreign keys and grader version. Index history by game/revision and prediction version. In one transaction validate the active predecessor, record the authorized receipt and grade all frozen eligible versions. Expose a current-only projection to accuracy, telemetry and BEEMAX readers so revisions do not inflate sample counts.
+
+Backfill only known originals from existing accuracy rows, distinguish unknown provenance, and quarantine inconsistent historical finals for review. Validate rollback, retries, data volume, conflicting writers and access boundaries on an isolated copy before rollout. Retain old records and a reversible reader cutover. The fixture schema is not a production migration. No production database, service, feed, permission, payment or release was changed.
+
+**Next:** [cumulative gap register](MAX-SPORTS-WP003-GAP-REGISTER.md). Governor approval remains required.
