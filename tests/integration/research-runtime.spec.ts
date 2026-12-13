@@ -1,3 +1,4 @@
+import { report } from "./individual-report";
 import { authorityEvent } from "../../apps/worker/src/research-authority";
 import { ProvenanceRecorder } from "../../max-core/provenance/ProvenanceRecorder";
 import { applyD1Migrations, createExecutionContext, createScheduledController, env, reset, waitOnExecutionContext } from "cloudflare:test";
@@ -336,17 +337,21 @@ describe("supervised research demonstration", () => {
 
   it("requeues expired work, fences the old owner, and lets one new owner complete", async () => {
     const { workflowId, assignmentId } = await prepared();
+    const observation=async()=> (await report(bindings))?.observations.find(r=>r.assignmentId===assignmentId);
+    expect(await observation()).toMatchObject({phase:"assigned",executionId:null});
     await call(`/api/assignments/${assignmentId}/accept`, "POST");
     const now = new Date().toISOString();
     const old: ResearchExecution = { id: crypto.randomUUID(), assignment_id: assignmentId, workflow_id: workflowId,
       actor: "governor", request_id: crypto.randomUUID(), status: "running", started_at: now, retry_count: 0, lease_owner: "expired-owner" };
     await insertRunningExecution(old, true);
+    expect(await observation()).toMatchObject({phase:"interrupted",executionId:old.id});
     await sweepExpiredResearchExecutions(bindings.DB);
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(assignmentId).first()).toEqual({ status: "assigned" });
     expect(await bindings.DB.prepare("SELECT lease_owner,retry_count FROM research_executions WHERE id=?").bind(old.id).first()).toEqual({ lease_owner: null, retry_count: 1 });
     const claims = await Promise.all([claimPendingResearchExecution(bindings.DB, old.id), claimPendingResearchExecution(bindings.DB, old.id)]);
     const claimed = claims.filter((item): item is ResearchExecution => item !== null);
     expect(claimed).toHaveLength(1);
+    expect(await observation()).toMatchObject({phase:"executing",executionId:old.id,interrupted:true});
     expect(claimed[0]!.lease_owner).not.toBe(old.lease_owner);
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(assignmentId).first()).toEqual({ status: "running" });
     expect(await heartbeatResearchExecution(bindings.DB, old)).toBe(false);
@@ -357,6 +362,7 @@ describe("supervised research demonstration", () => {
     await runResearchDemonstration(bindings.DB, claimed[0]!);
     expect(await (await call(`/api/workflows/${workflowId}`)).json()).toMatchObject({ status: "completed" });
     expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_results WHERE workflow_id=?").bind(workflowId).first()).toEqual({ n: 1 });
+    expect(await observation()).toMatchObject({phase:"completed",executionId:old.id,origin:"demonstration",evidence:null,evidenceExpected:false});
     const events = await bindings.DB.prepare("SELECT event_type FROM research_runtime_events WHERE workflow_id=? ORDER BY rowid").bind(workflowId).all<{ event_type: string }>();
     expect(events.results.map((event) => event.event_type)).toEqual(["workflow_created", "capability_resolved", "assignment_created", "assignment_accepted", "execution_started", "lease_expired", "assignment_requeued", "retry_scheduled", "assignment_accepted", "execution_started", "result_stored", "workflow_completed"]);
     await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0032_research_execution_leases"]!)).rejects.toThrow(/CHECK/);
@@ -575,6 +581,9 @@ describe("MAX-002B revoked research retries", () => {
     await db.prepare(`INSERT INTO research_runtime_events SELECT 'redelivery',workflow_id,assignment_id,icv_id,
       correlation_id,actor,event_type,created_at,details FROM research_runtime_events WHERE event_type='execution_failed'`).run();
     expect(await state()).toEqual(reconciled);
+    const trace = await report(bindings);
+    expect(trace?.observations).toMatchObject([{assignmentId:old.assignment_id,revoked:true,interrupted:true,resultId:null}]);
+    expect(trace?.baselines?.[0].current).toMatchObject({assignments:1,revoked:1,failures:0,delivery:{value:null}});
     expect((await db.prepare("SELECT id FROM slot_deletions").all()).results).toEqual([{ id: old.assignment_id }]);
     expect(await heartbeatResearchExecution(db, old, true)).toBe(false);
     expect(await claimPendingResearchExecution(db, old.id, true)).toBeNull();

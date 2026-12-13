@@ -13,7 +13,7 @@ const routedInference:Inference=(env,model,input,operationId,lineage,outputProfi
 type Step = { id:string;project_id:string;workflow_id:string;assignment_id:string;icv_id:string;capability:string;name:string;actor:string;step_key:string;template:string|null;raw_idea:string|null;preferred_format:MaxLayerFormat|null };
 type Operation = { request_hash:string;status:"running"|"completed"|"uncertain";response:string|null;lease_until:string };
 const validId=(value:unknown):value is string=>typeof value==="string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
-const targets:Record<string,string>={analysis:"analysis-icv",writing:"writer-icv",review:"review-icv"};
+export const gatewayTargets = Object.freeze({analysis:"analysis-icv",writing:"writer-icv",review:"review-icv"});
 const json=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
 
 /** Only the private service binding can invoke this handler; results require Governor review. */
@@ -26,7 +26,7 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
   const body=raw as Record<string,unknown>;
   if (Object.keys(body).some((key)=>!["projectId","stepId","workflowId","assignmentId","icvId","capability","task","reviewedInputs"].includes(key)) ||
       ![body.projectId,body.stepId,body.workflowId,body.assignmentId,body.icvId].every(validId) ||
-      typeof body.capability!=="string" || !Object.hasOwn(targets,body.capability) || targets[body.capability]!==body.icvId ||
+      typeof body.capability!=="string" || !Object.hasOwn(gatewayTargets,body.capability) || gatewayTargets[body.capability as keyof typeof gatewayTargets]!==body.icvId ||
       typeof body.task!=="string" || !body.task.trim() || body.task.length>160 || !Array.isArray(body.reviewedInputs) || body.reviewedInputs.length>7 ||
       request.headers.get("Idempotency-Key")!==body.stepId) return json({error:"Invalid project ICV request"},400);
   const stepId=body.stepId as string, now=new Date().toISOString(), production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";

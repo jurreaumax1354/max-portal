@@ -1,4 +1,5 @@
-import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import { report } from "./individual-report";
+import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
@@ -21,14 +22,15 @@ const executor = { fetch: async (_url: string, init: RequestInit) => {
   return Response.json({ projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Synthetic analysis",payload:{ text:"Analysis for testing" } });
 } } as unknown as Fetcher;
 const runtime = { ...bindings, ENV:"test", ENVIRONMENT:"test",RESEARCH_SOURCE:source,PROJECT_ICV_EXECUTOR:executor };
-beforeAll(async () => {
+async function seed() {
   await applyD1Migrations(bindings.DB,bindings.TEST_MIGRATIONS);
   const now = new Date().toISOString();
   for (const [id,role] of [["research-icv","research"],["analysis-icv","analysis"],["writer-icv","writing"],["review-icv","review"]]) {
     await bindings.DB.prepare("INSERT INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at) VALUES(?,?,?,'global','inactive','governor','governor',?,?)").bind(id,id,role,now,now).run();
     await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(id).run();
   }
-});
+}
+beforeAll(seed);
 async function call(path:string, body?:unknown, key=crypto.randomUUID(), selected=runtime, token="synthetic-test-token") {
   const ctx=createExecutionContext();
   const response=await worker.fetch(new Request(`https://portal.test${path}`,body === undefined ? {headers:{Authorization:`Bearer ${token}`}} : {
@@ -279,6 +281,11 @@ describe("project authorization changes during execution",()=>{
     expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),production,token)).status).toBe(202);
     unblock();await stale;
     const current=await view(project.id);expect(current.status).toBe("running");expect(current.steps[0]?.status).toBe("review");
+    const revokedToken=await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId:firstSession,tokenId:crypto.randomUUID()});
+    await expect(report(production,"analysis-icv",revokedToken)).rejects.toThrow("Governor required");
+    const trace=await report(production,"analysis-icv",token);
+    const recovered=trace?.observations.find(r=>r.assignmentId===current.steps[0]!.assignmentId);
+    expect(recovered).toMatchObject({interrupted:true,projectId:project.id,resultId:current.steps[0]!.resultId});
     expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Session 2"});
   });
   it("does not overwrite a child workflow cancelled during execution",async()=>{
@@ -400,4 +407,72 @@ describe("project retry exhaustion",()=>{
     expect((await view(project.id)).status).toBe("failed");
     expect(await bindings.DB.prepare("SELECT failure_code FROM orchestration_steps WHERE project_id=?").bind(project.id).first()).toEqual({failure_code:"RETRIES_EXHAUSTED"});
   });
+});
+
+it('reconstructs concurrent assignments under the same identity and isolates owners and units',async()=>{
+  await reset();
+  await seed();
+  const projects=await Promise.all([createProject(),createProject()]);
+  await Promise.all(projects.map(p=>call(`/api/projects/${p.id}/start`,{})));
+  const trace=await report(runtime);
+  expect(trace?.available).toBe(true);
+  expect(trace?.observations.map(r=>r.projectId).sort()).toEqual(projects.map(p=>p.id).sort());
+  expect(new Set(trace?.observations.map(r=>r.assignmentId)).size).toBe(2);
+  expect(await report({...runtime})).toEqual(trace);
+  const other=(env as unknown as {OTHER_DB:D1Database}).OTHER_DB;
+  await applyD1Migrations(other,bindings.TEST_MIGRATIONS);
+  await other.exec((env as unknown as {TEST_RUNTIME_SEED:string}).TEST_RUNTIME_SEED);
+  expect((await report({...runtime,DB:other}))?.observations).toEqual([]);
+  expect((await report(runtime,'analysis-icv'))?.observations).toEqual([]);
+  expect((await report(runtime,'research-icv','synthetic-second-governor-token'))?.observations).toEqual([]);
+  await expect(report(runtime,'research-icv','synthetic-operator-token')).rejects.toThrow('Governor required');
+  await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='research-icv'").run();
+  expect(await report(runtime)).toMatchObject({available:false,registration:'suspended',observations:trace!.observations});
+});
+
+it('compares repeated tasks across assignment windows without scoring rejection as execution failure',async()=>{
+  await reset();
+  await seed();
+  for(const decision of ['approved','rejected']) {
+    const p=await createProject();
+    await call(`/api/projects/${p.id}/start`,{});
+    const step=p.steps.find(s=>s.stepKey==='research')!;
+    await call(`/api/projects/${p.id}/steps/${step.id}/review`,{decision,reason:'Synthetic review'});
+  }
+  const latest=(await report(runtime))!.observations[0]!;
+  const compare=()=>report(runtime,'research-icv','synthetic-test-token',new Date(latest.assignedAt));
+  const trace=await compare();
+  expect(await compare()).toEqual(trace);
+  expect(trace?.baselines).toMatchObject([{previous:{approval:{value:1}},current:{rejected:1,failures:0,attribution:{value:1},correctness:null,calibration:null}}]);
+  expect(trace?.baselines?.[0].changes).toContainEqual({metric:'approval',delta:-1,regression:true});
+});
+
+it('replays fixed records with incomplete, disputed and failed outcomes independently',async()=>{
+  await reset();
+  await seed();
+  const citation={id:'ref',source:'Fixture',url:'https://agency.gov/rules',contentSha256:'a'.repeat(64),
+    publishedAt:'2025-01-01',accessedAt:'2025-01-02'};
+  const draft={completedBy:'research-icv',findings:[{text:'Claim awaiting verification',citation:'ref'}],citations:[citation]};
+  for(const [index,payload] of [draft,{...draft,citations:[]},{...draft,citations:[citation,citation]},null].entries()) {
+    const p=await createProject();
+    const step=p.steps.find(s=>s.stepKey==='research')!;
+    const time=`2025-02-0${index+1}T00:00:00.000Z`;
+    // Replay archived shapes through the normal D1 assignment/result/review triggers.
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(p.id).run();
+    await bindings.DB.prepare(`UPDATE orchestration_steps SET status='running',lease_owner='fixture',attempts=1,
+      lease_expires_at='2099-01-01',updated_at=? WHERE id=?`).bind(time,step.id).run();
+    if (!payload) {
+      await bindings.DB.prepare("UPDATE orchestration_steps SET status='failed',failure_code='SOURCE_UNAVAILABLE' WHERE id=?").bind(step.id).run();
+      continue;
+    }
+    await bindings.DB.prepare('INSERT INTO orchestration_results VALUES(?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),step.id,'fixture','Fixture',JSON.stringify(payload),time).run();
+    if(index===0) await call(`/api/projects/${p.id}/steps/${step.id}/review`,{decision:'rejected',reason:'Claim disputed despite citation'});
+  }
+  const read=()=>report(runtime,'research-icv','synthetic-test-token',new Date('2025-02-02'));
+  const snapshot=await read();
+  expect(await read()).toEqual(snapshot);
+  expect(snapshot?.baselines).toMatchObject([{previous:{rejected:1,attribution:{value:1},correctness:null},
+    current:{failures:1,unreviewed:2,missingEvidence:2,delivery:{count:2,total:3},approval:{value:null},completeness:{value:0}}}]);
+  expect(snapshot?.baselines?.[0].changes).toContainEqual({metric:'attribution',delta:-1,regression:true});
 });

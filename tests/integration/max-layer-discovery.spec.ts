@@ -1,3 +1,4 @@
+import { report } from "./individual-report";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, expect, it, vi } from "vitest";
@@ -105,6 +106,9 @@ it("runs discovery before any research and carries the Governor-approved package
   const path=`/api/projects/${project.id}`;
   expect((await call(`${path}/start`,projectRuntime,{})).status).toBe(202);
   const discovery=(await view(project.id)).steps.find(step=>step.stepKey==="discovery")!;
+  const trace = await report(runtime,"analysis-icv");
+  expect(trace?.observations).toMatchObject([{conversationId:owned.id,projectId:project.id,stepId:discovery.id,operationStatus:"completed",requestedModel:expect.any(String)}]);
+  expect(JSON.stringify(trace)).not.toContain(idea);
   expect(discovery).toMatchObject({status:"review",payload:{discovery:packageDraft,requiresReview:true}});
   expect((await view(project.id)).steps.map(step=>step.stepKey)).toEqual(["discovery"]);
   expect(JSON.stringify(inference.mock.calls[0]?.[2])).toContain(idea);
