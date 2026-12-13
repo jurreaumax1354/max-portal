@@ -11,20 +11,8 @@ interface Operation {
   worker: string;
   leaseExpiresAt: number;
 }
-/** Persist attempts before invoking a trusted adapter; only validated receipts mark success. */
-export async function executeTracked<T>(
-  env: Env,
-  operation: Operation,
-  binding: Fetcher,
-  url: string,
-  body: unknown,
-  validate: (input: unknown) => T,
-): Promise<T | null> {
-  const { id, productId, runId, worker, leaseExpiresAt } = operation;
+async function recordedOperation(env: Env, { id, productId, runId, worker }: Operation) {
   if (!await factoryAuthorized(env,productId)) throw new Error("Factory execution authority unavailable");
-  const fence = factoryFence(env, "worker_operations.product_id");
-  const current = `id=? AND status='running' AND attempts=? AND lease_expires_at=?
-    AND lease_expires_at>(julianday('now')-2440587.5)*86400000 AND ${fence}`;
   const saved = await env.DB.prepare(
     "SELECT product_id AS productId,run_id AS runId,worker,status,evidence FROM worker_operations WHERE id=?",
   )
@@ -43,16 +31,35 @@ export async function executeTracked<T>(
       saved.worker !== worker)
   )
     throw new Error("Operation identity does not match its recorded owner");
+  return saved;
+}
+
+/** Persist attempts before invoking a trusted adapter; only validated receipts mark success. */
+export async function executeTracked<T>(
+  env: Env,
+  operation: Operation,
+  binding: Fetcher,
+  url: string,
+  body: unknown,
+  validate: (input: unknown) => T,
+): Promise<T | null> {
+  const { id, productId, runId, worker, leaseExpiresAt } = operation;
+  const saved = await recordedOperation(env, operation);
+  const fence = factoryFence(env, "worker_operations.product_id");
+  const current = `id=? AND status='running' AND attempts=? AND lease_expires_at=?
+    AND lease_expires_at>(julianday('now')-2440587.5)*86400000 AND ${fence}`;
   if (saved?.status === "verified" && saved.evidence)
     return validate(JSON.parse(saved.evidence));
+  // An expired lease ends local authority; it cannot prove that the remote POST failed.
+  // A rejection authorizes archival, not an external reversal. Reconciliation may
+  // project an existing verified receipt but cannot issue a compensation grant.
+  if (worker === "Compensation") throw new Error("Explicit Governor compensation authority and receipt required");
+  if (saved) throw new Error("External operation unresolved; Governor and service owner reconciliation required");
   const claim = await env.DB.prepare(
     `INSERT INTO worker_operations(id,product_id,run_id,worker,attempts,status,lease_expires_at)
     SELECT ?,p.id,?,?,1,'running',? FROM products p WHERE p.id=? AND ${factoryFence(env,"p.id")}
     AND ?>(julianday('now')-2440587.5)*86400000
-    ON CONFLICT(id) DO UPDATE SET attempts=attempts+1,status='running',lease_expires_at=excluded.lease_expires_at,message='',updated_at=CURRENT_TIMESTAMP
-    WHERE worker_operations.product_id=excluded.product_id AND worker_operations.run_id=excluded.run_id
-      AND worker_operations.worker=excluded.worker AND worker_operations.status!='verified'
-      AND (worker_operations.status!='running' OR worker_operations.lease_expires_at<=(julianday('now')-2440587.5)*86400000)
+    ON CONFLICT(id) DO NOTHING
     RETURNING attempts`).bind(id,runId,worker,leaseExpiresAt,productId,leaseExpiresAt).first<{attempts:number}>();
   if (!claim) return null;
   try {
@@ -64,7 +71,7 @@ export async function executeTracked<T>(
     });
     if (response.status === 202) {
       await env.DB.prepare(
-        `UPDATE worker_operations SET status='pending',message='Adapter still processing',updated_at=CURRENT_TIMESTAMP WHERE ${current}`,
+        `UPDATE worker_operations SET status='pending',message='Adapter processing; reconcile with service owner before retry',updated_at=CURRENT_TIMESTAMP WHERE ${current}`,
       )
         .bind(id,claim.attempts,leaseExpiresAt)
         .run();
@@ -140,8 +147,6 @@ export async function reconcileCompensation(env: Env) {
       .run();
     if (!claim.meta.changes) continue;
     try {
-      if (!env.ICVS_COMPENSATOR)
-        throw new Error("Compensation service binding is not configured");
       const plan = JSON.parse(job.plan) as CompensationPlan;
       if (
         typeof plan.buildArtifact !== "string" ||
@@ -149,35 +154,27 @@ export async function reconcileCompensation(env: Env) {
         typeof plan.packageDigest !== "string"
       )
         throw new Error("Verified compensation plan is missing");
-      const evidence = await executeTracked(
-        env,
-        {
-          id: job.id,
-          productId: job.productId,
-          runId: job.runId,
-          worker: "Compensation",
-          leaseExpiresAt: lease,
-        },
-        env.ICVS_COMPENSATOR,
-        "https://compensator.internal/compensate",
-        {
-          operationId: job.id,
-          productId: job.productId,
-          runId: job.runId,
-          leaseExpiresAt: lease,
-          plan,
-        },
-        (input) => validateCompensation(input, job.id, plan),
-      );
-      if (!evidence) throw new Error("Compensation is processing");
-      await env.DB.batch([
+      // This scheduled path has no reversal authority. It can repair a missing
+      // projection only when the original approved target and receipt agree.
+      const saved = await recordedOperation(env, {
+        id: job.id, productId: job.productId, runId: job.runId, worker: "Compensation", leaseExpiresAt: lease,
+      });
+      if (saved?.status !== "verified" || !saved.evidence)
+        throw new Error("Governor and service owner reconciliation required; no verified reversal receipt");
+      const evidence = validateCompensation(JSON.parse(saved.evidence), job.id, plan);
+      const [projection] = await env.DB.batch([
         env.DB.prepare(
-          `UPDATE compensation_jobs SET status='completed',evidence=?,lease_until=0,message='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until=? AND lease_until>(julianday('now')-2440587.5)*86400000 AND ${factoryFence(env,"compensation_jobs.product_id")}`,
-        ).bind(JSON.stringify(evidence), job.id, lease),
+          `UPDATE compensation_jobs SET status='completed',evidence=?,lease_until=0,message='',updated_at=CURRENT_TIMESTAMP WHERE id=? AND lease_until=? AND lease_until>(julianday('now')-2440587.5)*86400000 AND ${factoryFence(env,"compensation_jobs.product_id")}
+            AND plan=? AND product_id=? AND run_id=? AND EXISTS (
+              SELECT 1 FROM approvals a JOIN workflow_approvals w ON w.approval_id=a.id
+              WHERE a.id=compensation_jobs.approval_id AND a.status='rejected'
+                AND a.product_id=compensation_jobs.product_id AND w.run_id=compensation_jobs.run_id)`,
+        ).bind(JSON.stringify(evidence), job.id, lease, job.plan, job.productId, job.runId),
         env.DB.prepare(
           "INSERT OR IGNORE INTO activity(id,product_id,title,department,kind) SELECT id,product_id,'Rejected package resources compensated with verified evidence','OPS','info' FROM compensation_jobs WHERE id=? AND product_id=? AND status='completed'",
         ).bind(job.id, job.productId),
       ]);
+      if (!projection?.meta.changes) throw new Error("Compensation authority or target changed");
     } catch (e) {
       const delay = Math.min(900000, 30000 * 2 ** Math.min(job.attempts, 5));
       await env.DB.prepare(

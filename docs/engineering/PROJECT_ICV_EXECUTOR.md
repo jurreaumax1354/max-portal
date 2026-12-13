@@ -16,7 +16,14 @@ The existing neuron reservation is a local budget control; the Cloudflare accoun
 
 
 
-<!-- /coderabbit-ai-generated:v1 -->Each step has a durable operation record and an idempotency key. Concurrent calls share the stored result. If a provider call or storage outcome is uncertain, the operation is fenced and future calls fail closed rather than repeat a potentially billed call. This prevents duplicate inference but requires operator reconciliation or a new project for that step; automatic recovery of an uncertain operation is not implemented. A cancelled call may already have reached the provider. Migration rollback refuses to discard operation records.
+<!-- /coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:48010be2f69e7ace3e817dcb14405764abec8ff14c4730c2fc9cbfb727154b10 -->
+
+A first dispatch uses the step ID. Concurrent requests share the gateway operation. After interruption the runner may only recover a locally stored, completed response for the matching provider, model, template, request and identities. A new project or fresh key must never be used to resolve an uncertain outcome. Cancellation cannot recall a request. See [P3 recovery](../architecture/recovery/MAX-COGNITIVE-004-RECOVERY.md) for evidence and ownership requirements. Migration rollback refuses to discard operation records.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 

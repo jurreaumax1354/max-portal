@@ -55,3 +55,54 @@ it("binds factory evidence to its original session even after a successful adapt
   expect(calls).toBe(1);
   expect(await bindings.DB.prepare("SELECT evidence FROM worker_operations WHERE id=?").bind(operation.id).first()).toEqual({evidence:null});
 });
+
+it.each(["lost", "pending", "expired"])("does not duplicate a %s operation even under fresh authority",async outcome=>{
+  const { executeTracked }=await import("../../apps/worker/src/execution");
+  const bindings=env as unknown as Env & {TEST_MIGRATIONS:D1Migration[]};
+  await applyD1Migrations(bindings.DB,bindings.TEST_MIGRATIONS);
+  const local={...bindings,ENV:"test",ENVIRONMENT:"test"}, productId=crypto.randomUUID(),runId=crypto.randomUUID();
+  await bindings.DB.prepare("INSERT INTO products(id,name,description,stage) VALUES(?,'Fixture','Synthetic','Build')").bind(productId).run();
+  await bindings.DB.prepare("INSERT INTO factory_runs(id,product_id,status,stage) VALUES(?,?,'running','Build')").bind(runId,productId).run();
+  const operation={id:runId+":Build",productId,runId,worker:"Build",leaseExpiresAt:Date.now()+60000};
+  let effects=0;
+  const adapter={fetch:async()=>{
+    effects++;
+    if(outcome==="lost") throw new Error("reply lost");
+    if(outcome==="expired") await bindings.DB.prepare("UPDATE worker_operations SET lease_expires_at=0 WHERE id=?").bind(operation.id).run();
+    return Response.json({ok:true},{status:outcome==="pending"?202:200});
+  }} as unknown as Fetcher;
+  const run=()=>executeTracked(local,operation,adapter,"https://fixture.internal",{},x=>x);
+  if(outcome==="lost") await expect(run()).rejects.toThrow("reply lost");
+  else expect(await run()).toBeNull();
+  operation.leaseExpiresAt+=60000;
+  await expect(run()).rejects.toThrow(/reconciliation/);
+  expect(effects).toBe(1);
+  expect(await bindings.DB.prepare("SELECT attempts,evidence FROM worker_operations WHERE id=?").bind(operation.id).first()).toEqual({attempts:1,evidence:null});
+});
+
+it("blocks automatic compensation and only projects a verified receipt for the exact target",async()=>{
+  const { reconcileCompensation }=await import("../../apps/worker/src/execution");
+  const bindings=env as unknown as Env & {TEST_MIGRATIONS:D1Migration[]};
+  await applyD1Migrations(bindings.DB,bindings.TEST_MIGRATIONS);
+  let calls=0;
+  const local={...bindings,ENV:"test",ENVIRONMENT:"test",ICVS_COMPENSATOR:{fetch:async()=>{calls++;return new Response();}} as unknown as Fetcher};
+  const product=crypto.randomUUID(),run=crypto.randomUUID(),approval=crypto.randomUUID(),id=run+":Compensate";
+  const plan={buildArtifact:"fixture",buildDigest:"a",packageDigest:"b"};
+  await bindings.DB.batch([
+    bindings.DB.prepare("INSERT INTO products(id,name,description,stage) VALUES(?,'Fixture','Synthetic','Build')").bind(product),
+    bindings.DB.prepare("INSERT INTO factory_runs(id,product_id,status,stage) VALUES(?,?,'running','Build')").bind(run,product),
+    bindings.DB.prepare("INSERT INTO approvals(id,product_id,action,priority,risk,status) VALUES(?,?,'Release','High','High','rejected')").bind(approval,product),
+    bindings.DB.prepare("INSERT INTO workflow_approvals(approval_id,run_id) VALUES(?,?)").bind(approval,run),
+    bindings.DB.prepare("INSERT INTO compensation_jobs(id,product_id,run_id,approval_id,status,plan) VALUES(?,?,?,?,'queued',?)").bind(id,product,run,approval,JSON.stringify(plan)),
+  ]);
+  const status=()=>bindings.DB.prepare("SELECT status FROM compensation_jobs WHERE id=?").bind(id).first("status");
+  await reconcileCompensation(local);expect(await status()).toBe("blocked");
+  for (const packageDigest of ["wrong","b"]) {
+    const receipt={...plan,packageDigest,operationId:id,reversed:true,receipt:"https://fixture.internal/receipt"};
+    await bindings.DB.prepare(`INSERT OR REPLACE INTO worker_operations(id,product_id,run_id,worker,status,evidence)
+      VALUES(?,?,?,'Compensation','verified',?)`).bind(id,product,run,JSON.stringify(receipt)).run();
+    await bindings.DB.prepare("UPDATE compensation_jobs SET next_attempt=0 WHERE id=?").bind(id).run();
+    await reconcileCompensation(local);expect(await status()).toBe(packageDigest==="wrong"?"blocked":"completed");
+  }
+  await reconcileCompensation(local);expect(calls).toBe(0);
+});

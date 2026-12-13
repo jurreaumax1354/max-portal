@@ -14,7 +14,14 @@ The existing state machines are preserved. The terms below are interpretations o
 | Failed / revoked | Research terminal failure and `AUTH_004` when original authority is lost; project pauses on lost authority; factory persists a blocked disposition. | No automatic replacement session. A project owner can explicitly resume under fresh authority where the existing state machine permits. |
 | Cancelled | Existing project cancellation transaction and child workflow/step statuses. | No claim/commit to a cancelled project. Inspect the existing event history. |
 
-**Failure policies.** Research startup: two-minute lease, three attempts. Research execution: five-minute lease, five attempts, bounded attempts with 5/15/30/60-second local minimum backoff; upstream retry hints may delay delivery. Project step: two-minute lease, three attempts, 5/15-second minimum retry. Polling is not a guarantee of delivery when schedules are paused. See `apps/worker/src/{research-startup,research-execution,project-orchestration,index}.ts`.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9b4257976012f2204e03c2b44b783d9d86e679900ddec030f2390a9bd5920ef7 -->
+
+**Failure policies.** Research startup: two-minute lease, three attempts. Research execution: five-minute lease, five attempts, 5/15/30/60-second local minimum backoff, subject to upstream retry hints. Project steps retain two-minute leases and three claims with 5/15-second minimum backoff for retryable reads. [P3 coordination and recovery](MAX-COGNITIVE-004-RECOVERY.md) limits external dispatch to a first claim, fences unknown outcomes and permits local replay of matching receipts only. Scheduled compensation attempts reconcile evidence only. Paused schedules do not guarantee delivery.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Factory and partial persistence.** The existing per-product Durable Object journals transitions before projecting them to D1; projection is an idempotent D1 batch. A stage now charges each alarm delivery before external work. Five deliveries at the same stage exhaust the budget. The actor retains an unfinished journal, records a blocked run and disarms its alarm. Re-delivering activation does not renew that budget. A provider timeout is an unknown external outcome: inspect its operation receipt before manual reconciliation. Compensation claims are capped at five and report exhaustion rather than renewing forever. Source: `apps/worker/src/{factory,execution,factory-authority}.ts`. New local alarm tests cover exhaustion and duplicate activation; a full hosted interruption or compensation was not tested.
 
