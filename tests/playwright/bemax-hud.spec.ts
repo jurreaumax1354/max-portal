@@ -82,3 +82,28 @@ test("keeps scoped evidence queries out of command routing and shows exclusions"
   await expect(hud.getByRole("log")).toContainText("observed 2026-01-01T00:00:00Z · Source confidence: low");
   await expect(hud.getByRole("log")).toContainText("Excluded sample (historical): Replaced by a correction");
 });
+
+test("separates unconfigured history from a failed runtime read and validates recovery", async ({page,baseURL})=>{
+  let phase=0;
+  await page.route("**/api/icvs",route=>{
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill(phase===0 ? {status:503,json:{error:"Busy"}} : {json:[{id:"live",name:"Host unit",state:phase===1?"active":"RUNNING",updatedAt:1}]});
+  });
+  await page.route("**/api/provenance",route=>{
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill({status:503,json:{status:"UNCONFIGURED",error:"Provenance history service is not configured"}});
+  });
+  await page.goto(new URL("/beemax",baseURL).href);
+  const ops=page.getByRole("complementary",{name:"Evidence, ICVs and runtime"});
+  await expect(ops.getByText("Host event recorder adapter is not configured.")).toBeVisible();
+  await expect(ops.getByText("Service returned 503. Configuration is unknown.")).toBeVisible();
+  phase=1;
+  await ops.getByRole("button",{name:"Refresh ICV runtime"}).click();
+  const error=ops.getByRole("alert").filter({hasText:"Invalid host runtime status"});
+  await expect(error).toBeVisible();
+  await expect(ops.getByText("Host unit")).toHaveCount(0);
+  phase=2;
+  await error.getByRole("button",{name:"Retry"}).click();
+  await expect(ops.getByText("Host unit")).toBeVisible();
+  await expect(ops.getByText(/Execution readiness is unverified/)).toBeVisible();
+});
