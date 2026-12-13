@@ -14,6 +14,16 @@ export async function chatTurnId(owner: string, conversation: string, key: strin
 
 type Receipt = Omit<BemaxResponse, "response"> & { memoriesCreated: string[]; memoryIdMap: Record<string, string> };
 
+// Multiple extracted candidates can consolidate to one node, but the set of
+// durable targets must agree in both directions before a reply can be reused.
+function consistentReceipt(receipt: Receipt): boolean {
+  const { memoriesCreated, memoryIdMap } = receipt;
+  if (!Array.isArray(memoriesCreated) || !memoryIdMap || typeof memoryIdMap !== "object" || Array.isArray(memoryIdMap)) return false;
+  const targets = new Set(Object.values(memoryIdMap));
+  return new Set(memoriesCreated).size === memoriesCreated.length && targets.size === memoriesCreated.length &&
+    memoriesCreated.every(id => typeof id === "string" && id.length > 0 && targets.has(id));
+}
+
 /** A user message is the turn anchor; its assistant message records the committed receipt. */
 export class ChatTurn {
   constructor(private readonly db: D1Database, private readonly owner: string,
@@ -42,13 +52,13 @@ export class ChatTurn {
     const row = await this.state();
     if (row.reply === null) return null;
     const receipt = JSON.parse(row.receipt ?? "null") as Receipt | null;
-    if (!receipt || row.content === null) throw new TurnConflict("Saved turn receipt is incomplete");
+    if (!receipt || row.content === null || !consistentReceipt(receipt)) throw new TurnConflict("Saved turn receipt is incomplete");
     const graph = new MemoryGraph(this.db);
     if (!await graph.hasTurnNodes(receipt.memoriesCreated, this.owner, this.conversation, this.id)) {
       throw new TurnConflict("Saved turn references missing memory");
     }
     await this.state(); // Recheck authority after reading the receipt's memory references.
-    return { response: row.reply, ...receipt };
+    return { ...receipt, response: row.reply };
   }
 
   async begin(): Promise<void> {
