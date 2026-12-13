@@ -69,12 +69,16 @@ test("keeps scoped evidence queries out of command routing and shows exclusions"
     expect(route.request().postDataJSON()).toEqual({ conversationId: expect.any(String), evidence: true,
       message: "run research", projectId: "north" });
     await route.fulfill({ json: { response: "Only retired records.", evidence: [],
-      excluded: [{ id: "sample", status: "historical", reason: "Replaced by a correction" }] } });
+      excluded: [{ id: "sample", status: "historical", reason: "Replaced by a correction",
+        icvId: "research-icv", assignmentId: "assignment-1", workflowId: "workflow-1", stepId: "step-1", reviewId: "review-1",
+        observedAt: "2026-01-01T00:00:00Z", reportedConfidence: "low" }] } });
   });
   await page.goto(new URL("/portal/bemax", baseURL).href);
   const hud = page.getByRole("region", { name: "BEEMAX command surface" });
   await expect(hud.getByText("Conversation ready")).toBeVisible();
   await hud.getByLabel("Ask BEEMAX").fill("Evidence[project:north]: run research");
   await hud.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(hud.getByRole("log")).toContainText("ICV research-icv · assignment assignment-1 · workflow workflow-1 · step step-1 · review review-1");
+  await expect(hud.getByRole("log")).toContainText("observed 2026-01-01T00:00:00Z · Source confidence: low");
   await expect(hud.getByRole("log")).toContainText("Excluded sample (historical): Replaced by a correction");
 });
