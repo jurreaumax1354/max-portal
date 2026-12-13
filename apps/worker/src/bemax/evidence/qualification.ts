@@ -27,6 +27,7 @@ export interface Finding {
   evidence: Evidence;
   subject: string;
   value: string;
+  comparison?: string;
   text: string;
   node?: MemoryNode;
 }
@@ -75,12 +76,29 @@ export function timestamp(value: unknown) {
 
 const statementSeparator = /:|\s+(?:is|was|equals|costs)\s+/i;
 
-// Compare the predicate only for a recognized subject; always quote the original text.
-function comparisonValue(row: Finding) {
-  if (!row.node) return row.value;
-  const separator = statementSeparator.exec(row.value);
-  if (!separator || row.value.slice(0, separator.index).trim() !== row.subject.trim()) return row.value;
-  return row.value.slice(separator.index + separator[0].length).trim();
+// Parse only complete owner statements. Keep the original quotation for attribution.
+function statementParts(content: string) {
+  const text = content.trim().replace(/\s+/gu, " ").replace(/[.!?]$/u, "").trimEnd();
+  const separator = statementSeparator.exec(text) ?? /\s+totals?\s+(?=[+-]?\d)/iu.exec(text);
+  if (!separator) return;
+  const label = text.slice(0, separator.index).trim();
+  const predicate = text.slice(separator.index + separator[0].length).trim();
+  if (!label || !predicate) return;
+  // Keep the entire trailing qualifier chain, including numeric project identifiers.
+  const qualifier = /^[+-]?\d/u.test(predicate)
+    ? / (?:for|in|during) .+$/iu.exec(predicate)
+    : / for (?:19|20)\d{2}$/iu.exec(predicate);
+  const value = predicate.slice(0, qualifier?.index).trim();
+  // Compare decimal strings exactly, without rounding large values or rewriting IDs.
+  const comparison = value.replace(
+    /^([+-]?)(\d+)(?:\.(\d+))?(?=\s|$)/u,
+    (_, sign: string, whole: string, fraction = "") => {
+      const digits = whole.replace(/^0+(?=\d)/u, "");
+      const decimals = fraction.replace(/0+$/u, "");
+      return (sign === "-" && (digits !== "0" || decimals) ? "-" : "") + digits + (decimals ? `.${decimals}` : "");
+    },
+  );
+  return { subject: label + (qualifier?.[0] ?? ""), comparison };
 }
 
 export function memoryFinding(node: MemoryNode, canonical: boolean, replacements: string[], now: number): Finding {
@@ -134,21 +152,11 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
     evidence.status = "verified";
     evidence.reason = "Verified quotation of the owner message, not independent verification of its contents";
   }
-  let subject = node.label.split(statementSeparator)[0]!;
-  if (typeof meta.subject === "string" && meta.subject.trim()) subject = meta.subject;
-  else if (canonical && node.label === node.content.slice(0, 80)) {
-    const separator = statementSeparator.exec(node.content);
-    const year = /\bfor\s+(?:19|20)\d{2}$/iu.exec(node.content);
-    if (separator) {
-      subject = node.content.slice(0, separator.index).trim();
-      if (year) subject = `${subject} ${year[0]}`;
-    } else if (subject === node.label) {
-      // Keep year and project qualifiers while comparing a stated total.
-      const total = node.content.replace(/(\btotals?\s+)\d+(?:[.,]\d+)*/iu, "$1#");
-      if (total !== node.content) subject = total;
-    }
-  }
-  return { evidence, subject, value: node.content.trim(), text: `${node.label} ${node.content}`, node };
+  const explicit = typeof meta.subject === "string" && meta.subject.trim() ? meta.subject : undefined;
+  const parts = canonical && node.label === node.content.slice(0, 80) ? statementParts(node.content) : undefined;
+  const subject = explicit ?? parts?.subject ?? node.label.split(statementSeparator)[0]!;
+  const comparison = parts?.subject === subject ? parts.comparison : undefined;
+  return { evidence, subject, comparison, value: node.content.trim(), text: `${node.label} ${node.content}`, node };
 }
 
 export function selectFindings(query: string, records: Finding[], limit: number) {
@@ -170,7 +178,7 @@ export function selectFindings(query: string, records: Finding[], limit: number)
     groups.set(key, group);
   }
   for (const group of groups.values()) {
-    if (new Set(group.map(comparisonValue)).size > 1)
+    if (new Set(group.map((row) => row.comparison ?? row.value)).size > 1)
       for (const row of group) {
         row.evidence.status = "conflicting";
         row.evidence.reason = "Current records disagree on the same subject";
