@@ -35,10 +35,10 @@ async function seed() {
       created = new Date(Date.UTC(2025, 0, 1, 0, i)).toISOString();
     if (!metadata.noSource)
       await db.batch([
-        db.prepare(`INSERT INTO bemax_messages VALUES(?,?,'user',?,?,NULL)`).bind(id, project, content, created),
+        db.prepare(`INSERT INTO bemax_messages VALUES(?,?,'user',?,?,NULL)`).bind(`msg-${id}`, project, content, created),
         db
           .prepare(`INSERT INTO bemax_messages VALUES(?,?,'assistant','saved',?,?)`)
-          .bind("reply-" + id, project, created, JSON.stringify({ memoriesCreated: [id] })),
+          .bind("reply-msg-" + id, project, created, JSON.stringify({ memoriesCreated: [id] })),
       ]);
     await repository.save({
       id,
@@ -51,7 +51,7 @@ async function seed() {
         source: "conversation-consolidation",
         conversationId: project,
         projectId: project,
-        sourceMessageIds: [id],
+        sourceMessageIds: [`msg-${id}`],
         ...metadata,
       },
     });
@@ -91,6 +91,15 @@ it("compares the frozen literal reader and scoped evidence answers at three on i
         const ids = assessment?.evidence.map((e) => e.id) ?? literal.map((n) => n.id);
         const claims = assessment?.attribution ?? literal.slice(0, 1).map((n) => n.id);
         const signature = JSON.stringify(assessment ?? { ids, claims });
+        if (assessment) {
+          for (const [id, label, value, , project = "north"] of corpus) {
+            if (project === "north") continue;
+            expect(signature).not.toContain(JSON.stringify(id));
+            expect(signature).not.toContain(`msg-${id}`);
+            expect(signature).not.toContain(`${label}: ${value}`);
+            expect(signature).not.toContain(JSON.stringify(project));
+          }
+        }
         if (pass) {
           expect(signature).toBe(seen[i]);
           m.repeat++;
@@ -108,7 +117,7 @@ it("compares the frozen literal reader and scoped evidence answers at three on i
           m.unsupported += Number(id !== answer);
           const text = assessment?.response ?? literal[0]!.content;
           const linked = assessment
-            ? assessment.evidence.some((e) => e.id === id && e.messageId === id && e.conversationId === "north")
+            ? assessment.evidence.some((e) => e.id === id && e.messageId === `msg-${id}` && e.conversationId === "north")
             : !row[3]?.noSource;
           m.attributed += Number(linked && text.includes(`${row[1]}: ${row[2]}`));
         }
