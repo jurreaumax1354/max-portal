@@ -155,6 +155,15 @@ it("checks numeric peers even when a value-specific query uses an unrecognized v
   expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", abstained: true, attribution: [] });
 });
 
+it("distinguishes trailing years from the quantity in a stated total", async () => {
+  await statement("Project 9 budget totals 90 credits for 2026");
+  await statement("Project 9 budget totals 50 credits for 2027");
+  const query = "Evidence: Project 9 budget totals 90 credits for 2026";
+  expect(await (await ask(query)).json()).toMatchObject({ status: "verified" });
+  await statement("Project 9 budget totals 50 credits for 2026");
+  expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", abstained: true, attribution: [] });
+});
+
 it("withholds a receipt-linked fragment that drops the end of a statement", async () => {
   await statement(`Release approval: ${"a".repeat(8000)} is denied.`);
   expect(await (await ask("Evidence: release approval")).json()).toMatchObject({ abstained: true, attribution: [] });
