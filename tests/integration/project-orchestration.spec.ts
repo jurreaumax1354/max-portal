@@ -135,6 +135,15 @@ describe("project orchestration", () => {
         workflowId: step("research").workflowId, projectId: project.id })],
     });
     expect(await evidence("analysis")).toMatchObject({ status: "candidate", abstained: true });
+    const reviewTime = await bindings.DB.prepare("SELECT reviewed_at FROM orchestration_reviews WHERE step_id=?")
+      .bind(step("research").id).first<string>("reviewed_at");
+    const setReviewTime = (at: string) => bindings.DB.prepare("UPDATE orchestration_reviews SET reviewed_at=? WHERE step_id=?")
+      .bind(at, step("research").id).run();
+    await setReviewTime("2999-01-01T00:00:00Z");
+    expect(await evidence("Synthetic research")).toMatchObject({ status: "unavailable", attribution: [] });
+    expect((await approve("draft")).status).toBe(409);
+    await setReviewTime(reviewTime!);
+    expect(await evidence("analysis")).toMatchObject({ status: "candidate" });
     await bindings.DB.prepare("UPDATE orchestration_events SET details='{}' WHERE step_id=? AND event_type='result_stored'")
       .bind(step("research").id).run();
     expect(await evidence("analysis")).toMatchObject({ evidence: [], attribution: [], abstained: true });
