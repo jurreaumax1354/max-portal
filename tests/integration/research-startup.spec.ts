@@ -1,3 +1,4 @@
+import { report } from "./individual-report";
 import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -47,6 +48,9 @@ describe("durable research startup", () => {
     const result = await bindings.DB.prepare("SELECT payload FROM workflow_results WHERE workflow_id=?").bind(workflowId).first<{ payload: string }>();
     expect(JSON.parse(result!.payload)).toMatchObject({ findings: [{ text: "Synthetic regulator excerpt for review.", citation: "source-1" }],
       citations: [{ url: "https://agency.gov/rules" }] });
+    const trace = await report(runtime);
+    expect(trace?.observations).toMatchObject([{workflowId,executionId:expect.any(String),origin:"research",review:null,
+      evidence:{reportedConfidence:"low",sources:[{id:"source-1",sha256:expect.stringMatching(/^[a-f0-9]{64}$/)}]}}]);
     expect((await post(`/api/workflows/${workflowId}/complete`, { reason: "Reviewed synthetic source evidence" })).status).toBe(200);
   });
   it("fails before creating work when the embedded catalog is invalid", async () => {

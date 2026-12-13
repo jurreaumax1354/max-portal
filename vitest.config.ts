@@ -10,6 +10,7 @@ export default defineConfig({
       remoteBindings: false,
       wrangler: { configPath: "./wrangler.toml" },
       miniflare: {
+        d1Databases: ["DB", "OTHER_DB"],
         bindings: {
           TEST_OPENAPI: execFileSync(process.execPath, [fileURLToPath(new URL("./node_modules/@redocly/cli/bin/cli.js", import.meta.url)), "bundle", fileURLToPath(new URL("./openapi/openapi.yaml", import.meta.url)), "--ext", "json"], { encoding: "utf8" }),
           GOVERNOR_API_TOKEN: "synthetic-test-token",
