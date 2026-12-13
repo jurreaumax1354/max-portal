@@ -142,23 +142,16 @@ for the append-only telemetry, audit, operations and daily history tables.
 
 Build, QA, Package and Publishing share the existing global admission actor. The
 same configured `ICVS_EXECUTION_SLOTS` limit now covers packaging and publishing as
-well; default remains 2, accepted range 1–100. Adapters receive `leaseExpiresAt` and
-must stop/fence execution at expiry. HTTP 202 means pending; requests time out after
-20 seconds; actor retries retain stable operation IDs. Evidence received after lease
-expiry cannot verify an operation. Repeated polls and interrupted requests must be
-idempotent at the adapter. This is not an exactly-once external transaction guarantee.
+well; default remains 2, accepted range 1–100. <!-- coderabbit-ai-generated:v1 -->
 
-`worker_operations` records attempts before provider calls, leased expiry, pending/
-blocked/verified status and validated evidence. A verified receipt is revalidated and
-reused after projection failures, preventing repeated external work. Detailed workflow
-events retain the original lifecycle audit. Worker health is derived from bindings,
-blocked attempts and expired leases; binding presence does not prove availability.
-Approval gates are excluded from execution queues.
+<!-- coderabbit-ai-generated-section:v1:d3b105fe4f0d9546db325b88efcd69f2db04d44bc42dab40b08786e59b7b0d2a -->
 
-A rejected v2 package atomically queues one compensation job with its original build
-artifact, build digest, package digest and approval. The scheduled reconciler claims a
-60-second job lease, invokes the trusted binding `ICVS_COMPENSATOR`, and retries with
-backoff from 30 seconds to 15 minutes. Missing binding/evidence keeps the job blocked.
+Adapters must fence work at `leaseExpiresAt`. P3 supersedes repeated POST polling. A 202, timeout, lost reply, rejected evidence or expired execution lease cannot establish whether the effect occurred. The first claim in `worker_operations` is exclusive. A later delivery may revalidate a verified receipt for that product, run, worker and operation; it cannot dispatch again. Pending, blocked and abandoned claims require Governor and service-owner reconciliation. The 20-second timeout and bounded actor delivery budget are local limits only.
+
+Rejection still queues an audit job for the original build artifact, digests and approval. Rejection is not authority to reverse an external effect. The scheduled reconciler can only project an existing verified reversal receipt under live authority, matching the rejected approval, product, run and plan. A missing receipt blocks the job. No outbound compensator call is made. The following contract describes evidence for a separately authorized service operation. See the [decision requirements](architecture/recovery/MAX-COGNITIVE-004-RECOVERY.md).
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Service contract:
 

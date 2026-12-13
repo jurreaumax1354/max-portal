@@ -1,3 +1,4 @@
+import { approvedEvidence, claimCount, completedReceipt, storedEvidence } from "../project-evidence.js";
 import { factoryGrant } from "../factory-authority.js";
 import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
@@ -7,6 +8,8 @@ import { ConversationRepository } from "../bemax/conversation/repository.js";
 import { maxLayerSteps } from "../../../../icvs/max-layer.js";
 import type { Env } from "../types.js";
 
+const liveGovernor = `(? IS NULL OR EXISTS (SELECT 1 FROM staff_sessions auth WHERE auth.id=? AND auth.user_id=?
+  AND auth.role='Governor' AND auth.revoked_at IS NULL AND auth.expires_at>(julianday('now')-2440587.5)*86400000))`;
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const keyValid = (value: string | null): value is string => !!value && /^[\x21-\x7e]{8,255}$/.test(value);
 async function detail(env: Env, id: string) {
@@ -62,15 +65,25 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
     if (path === "/api/projects" && request.method === "POST") {
       let body: Record<string, unknown>;
       try { body = await readObject(request); } catch { return json({ error: "Invalid request" }, 400); }
-      const plan = parseProjectPlan(body);
+      const { reworkOf, ...input } = body;
+      if (reworkOf !== undefined && !idValid(reworkOf)) return json({error:"Invalid rework result"},400);
+      const plan = parseProjectPlan(input);
       if (!plan) return json({ error: "Invalid project plan or dependency graph" }, 400);
       if (plan.conversationId && !await new ConversationRepository(env.DB).get(plan.conversationId, identity.id)) return json({ error: "Conversation not found" }, 404);
-      const hash = await sha256(JSON.stringify(plan));
+      const hash = await sha256(JSON.stringify({...plan,reworkOf}));
       const replay = async () => {
         const prior = await env.DB.prepare("SELECT id,request_hash FROM orchestration_projects WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ id: string; request_hash: string }>();
         return prior ? prior.request_hash === hash ? json({ ...(await detail(env, prior.id))!, replayed: true }, 200) : json({ error: "Idempotency key was used for a different plan" }, 409) : null;
       };
       const prior = await replay(); if (prior) return prior;
+      // Rework is a new owner-approved plan. Never copy the previous authority or draft.
+      const rejected = reworkOf && await env.DB.prepare(`SELECT p.id projectId,p.correlation_id correlationId,
+        s.id stepId,s.assignment_id assignmentId,s.workflow_id workflowId,s.icv_id icvId,r.id resultId,v.id reviewId
+        FROM orchestration_results r JOIN orchestration_steps s ON s.id=r.step_id
+        JOIN orchestration_projects p ON p.id=s.project_id JOIN orchestration_reviews v ON v.project_id=p.id AND v.step_id=s.id
+        WHERE r.id=? AND p.actor=? AND v.actor=p.actor AND v.decision='rejected' AND s.failure_code='REVIEW_REJECTED'`)
+        .bind(reworkOf,identity.id).first();
+      if (reworkOf && !rejected) return json({error:"Rejected result not found"},404);
       for (const capability of new Set(plan.steps.map((step) => step.capability))) {
         const row = await env.DB.prepare(`SELECT i.id FROM icv_registry i JOIN capability_registry c ON c.default_icv_id=i.id
           WHERE i.id=? AND i.role=? AND c.capability_name=?`).bind(capabilityTargets[capability],capability,capability).first();
@@ -80,6 +93,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
       const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
         VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+      if (rejected) statements.push(env.DB.prepare(`INSERT INTO orchestration_events
+        VALUES(?,?,NULL,'rework_requested',?,?,?,?)`)
+        .bind(crypto.randomUUID(),projectId,identity.id,correlationId,JSON.stringify(rejected),now));
       if (plan.discovery) statements.push(env.DB.prepare(
         "INSERT INTO orchestration_max_layer(project_id,template,raw_idea,preferred_format) VALUES(?,?,?,?)",
       ).bind(projectId,plan.discovery.template,plan.discovery.idea,plan.discovery.format));
@@ -214,8 +230,15 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const previous=await replay(); if(previous) return previous;
       const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
       if(production && (env.PROJECT_ORCHESTRATION_ENABLED!=="true" || !identity.sessionId)) return json({error:"Project execution is not enabled for this session"},503);
-      try { await env.DB.prepare("INSERT INTO orchestration_retries(id,project_id,step_id,actor,session_id,request_key,reason,created_at) VALUES(?,?,?,?,?,?,?,?)")
-        .bind(crypto.randomUUID(),projectId,stepId,identity.id,identity.sessionId ?? null,key,reason,new Date().toISOString()).run(); }
+      try {
+        const retry = await env.DB.prepare(`INSERT INTO orchestration_retries(id,project_id,step_id,actor,session_id,request_key,reason,created_at)
+          SELECT ?,s.project_id,s.id,?,?,?,?,? FROM orchestration_steps s WHERE s.project_id=? AND s.id=? AND ${liveGovernor}
+          AND (s.capability='research' OR ${completedReceipt} OR (${claimCount}=0 AND s.attempts=0
+            AND NOT EXISTS (SELECT 1 FROM project_icv_operations WHERE step_id=s.id)))`)
+          .bind(crypto.randomUUID(),identity.id,identity.sessionId ?? null,key,reason,new Date().toISOString(),projectId,stepId,
+            identity.sessionId ?? null,identity.sessionId ?? null,identity.id).run();
+        if (!retry.meta.changes) return json({error:"Retry requires live authority and reconciled operation evidence"},409);
+      }
       catch { const concurrent=await replay();if(concurrent)return concurrent;return json({error:"Project step cannot be retried"},409); }
       ctx.waitUntil(processProject(env,projectId).catch(()=>console.error("Project recovery is pending")));
       return json({ ...(await detail(env,projectId))!,replayed:false },202);
@@ -234,8 +257,16 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
          WHERE s.id=? AND s.project_id=? AND s.step_key='discovery' AND s.status='review'`,
       ).bind(stepId,projectId).first()) return json({ error: "Configure the research source before approving the discovery handoff" },503);
       const reviewedAt = new Date().toISOString();
-      const statements = [env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at) VALUES(?,?,?,?,?,?,?,?)`)
-        .bind(crypto.randomUUID(),projectId,stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
+      // A missing scalar subquery yields NULL: the NOT NULL constraint aborts the whole
+      // sequential creation batch, including child workflows, on lost authority/evidence.
+      const evidence = stepId
+        ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence})`
+        : `EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id) AND NOT EXISTS (
+            SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})`;
+      const statements = [env.DB.prepare(`INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at)
+        VALUES(?,(SELECT p.id FROM orchestration_projects p WHERE p.id=? AND p.actor=? AND ${liveGovernor} AND ${evidence}),?,?,?,?,?,?)`)
+        .bind(crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
+          ...(stepId ? [stepId] : []),stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
       if (stepId && decision === "approved") {
         const sequential = await env.DB.prepare(`SELECT p.module,p.actor,p.correlation_id,s.step_key FROM max_layer_sequential_projects m
           JOIN orchestration_projects p ON p.id=m.project_id JOIN orchestration_steps s ON s.project_id=p.id

@@ -83,6 +83,12 @@ describe("project orchestration", () => {
     current=await view(project.id);
     expect(current.steps.find((s)=>s.stepKey === "analysis")?.status).toBe("review");
     const analysisStep=current.steps.find((s)=>s.stepKey === "analysis")!;
+    const handoff=await bindings.DB.prepare(`SELECT details FROM orchestration_events WHERE step_id=? AND event_type='inputs_bound'`)
+      .bind(analysis.id).first<{details:string}>();
+    const approval=await bindings.DB.prepare("SELECT id FROM orchestration_reviews WHERE step_id=?").bind(research.id).first<{id:string}>();
+    expect(JSON.parse(handoff!.details)).toMatchObject({assignmentId:analysis.assignmentId,parents:[{
+      stepId:research.id,assignmentId:research.assignmentId,workflowId:research.workflowId,resultId:research.resultId,reviewId:approval!.id
+    }]});
     expect(analysisStep.resultId).toBeTruthy(); expect(executionCount).toBe(1);
     expect((await call(`/api/projects/${project.id}/steps/${analysisStep.id}/review`,{reason:"Synthetic analysis reviewed"})).status).toBe(200);
     expect((await view(project.id)).status).toBe("review");
@@ -92,6 +98,22 @@ describe("project orchestration", () => {
     expect(current.events.map((e)=>e.eventType)).toEqual(expect.arrayContaining(["project_created","step_started","result_stored","review_recorded","project_completed"]));
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
     expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
+  });
+  it("blocks review when the result journal conflicts with storage",async()=>{
+    const project=await createProject();
+    await call(`/api/projects/${project.id}/start`,{});
+    const parent=(await view(project.id)).steps.find(s=>s.stepKey==="research")!;
+    await bindings.DB.prepare(`UPDATE orchestration_events SET details='{"resultId":"other"}' WHERE step_id=? AND event_type='result_stored'`).bind(parent.id).run();
+    for (const decision of ["approved","rejected"]) {
+      expect((await call(`/api/projects/${project.id}/steps/${parent.id}/review`,{reason:"Inspect",decision})).status).toBe(409);
+    }
+    expect((await view(project.id)).steps.find(s=>s.stepKey==="analysis")?.status).toBe("pending");
+  });
+  it("detects a completed dependency without a stored result or approval",async()=>{
+    const project=await createProject();
+    await bindings.DB.prepare("UPDATE orchestration_steps SET status='completed' WHERE project_id=? AND step_key='research'").bind(project.id).run();
+    await call(`/api/projects/${project.id}/start`,{});
+    expect((await view(project.id)).steps.find(s=>s.stepKey==="analysis")).toMatchObject({failureCode:"HANDOFF_INCOMPLETE",resultId:null});
   });
   it("replays the same plan without duplicating project workflows",async()=>{
     const key=crypto.randomUUID(), first=await call("/api/projects",plan,key), second=await call("/api/projects",plan,key);
@@ -132,7 +154,7 @@ describe("project recovery and fencing", () => {
     const page = await (await call("/api/projects",undefined,crypto.randomUUID(),runtime,token)).json() as {items:{id:string}[]};
     expect(page.items.some(row=>row.id===project.id)).toBe(false);
   });
-  it("retries transient failures with the same operation key",async()=>{
+  it("escalates an ambiguous 503 even with an idempotency key",async()=>{
     const project=await running(), calls:string[]=[];
     const adapter={fetch:async (_url:string,init:RequestInit)=>{
       const body=JSON.parse(init.body as string); calls.push((init.headers as Record<string,string>)["Idempotency-Key"]!);
@@ -140,11 +162,11 @@ describe("project recovery and fencing", () => {
     }} as unknown as Fetcher;
     const configured={...runtime,PROJECT_ICV_EXECUTOR:adapter};
     await processProject(configured,project.id);
-    let current=await view(project.id);expect(current.steps[0]?.status).toBe("pending");
-    await bindings.DB.prepare("UPDATE orchestration_steps SET next_attempt_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
-    await processProject(configured,project.id);current=await view(project.id);
-    expect(current.steps[0]?.status).toBe("review");expect(calls).toEqual([current.steps[0]!.id,current.steps[0]!.id]);
-    expect(current.events.map((event)=>event.eventType)).toContain("step_retry_scheduled");
+    await processProject(configured,project.id);
+    const current=await view(project.id), step=current.steps[0]!;
+    expect(step).toMatchObject({status:"failed",failureCode:"RECONCILIATION_REQUIRED",resultId:null});
+    expect((await call(`/api/projects/${project.id}/steps/${step.id}/retry`,{reason:"ID alone"},crypto.randomUUID(),configured)).status).toBe(409);
+    expect(calls).toEqual([step.id]);
   });
   it("rejects the stale result after an expired lease is reclaimed",async()=>{
     const project=await running();
@@ -161,8 +183,9 @@ describe("project recovery and fencing", () => {
     const stale=processProject(configured,project.id);await entered;
     await bindings.DB.prepare("UPDATE orchestration_steps SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE project_id=?").bind(project.id).run();
     await processProject(configured,project.id);unblock();await stale;
-    const current=await view(project.id);expect(current.steps[0]?.status).toBe("review");
-    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Attempt 2"});
+    const current=await view(project.id);
+    expect(current.steps[0]).toMatchObject({status:"failed",failureCode:"RECONCILIATION_REQUIRED",resultId:null});
+    expect(calls).toBe(1);
     expect(current.events.map((event)=>event.eventType)).toContain("step_reclaimed");
   });
   it("discards a successful result when capability is suspended in flight", async () => {
@@ -280,13 +303,15 @@ describe("project authorization changes during execution",()=>{
     const token=await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId:nextSession,tokenId:crypto.randomUUID()});
     expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),production,token)).status).toBe(202);
     unblock();await stale;
-    const current=await view(project.id);expect(current.status).toBe("running");expect(current.steps[0]?.status).toBe("review");
+    const current=await view(project.id);
+    expect(current.steps[0]).toMatchObject({status:"failed",failureCode:"RECONCILIATION_REQUIRED",resultId:null});
+    expect(calls).toBe(1);
     const revokedToken=await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId:firstSession,tokenId:crypto.randomUUID()});
     await expect(report(production,"analysis-icv",revokedToken)).rejects.toThrow("Governor required");
     const trace=await report(production,"analysis-icv",token);
     const recovered=trace?.observations.find(r=>r.assignmentId===current.steps[0]!.assignmentId);
     expect(recovered).toMatchObject({interrupted:true,projectId:project.id,resultId:current.steps[0]!.resultId});
-    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toEqual({summary:"Session 2"});
+    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(current.steps[0]!.id).first()).toBeNull();
   });
   it("does not overwrite a child workflow cancelled during execution",async()=>{
     const input={ name:"Cancellation fencing",module:"max-sport",steps:[{key:"analysis",name:"Analyze input",capability:"analysis",dependsOn:[]}] };
@@ -347,8 +372,9 @@ describe("manual project recovery",()=>{
     const input={name:"Retry project",module:"max-games",steps:[{key:"analysis",name:"Analyze",capability:"analysis",dependsOn:[]}]};
     const project=await (await call("/api/projects",input)).json() as View;
     await bindings.DB.prepare("UPDATE orchestration_projects SET status='running' WHERE id=?").bind(project.id).run();
-    const failed={fetch:async()=>new Response("invalid",{status:400})} as unknown as Fetcher;
-    await processProject({...runtime,PROJECT_ICV_EXECUTOR:failed},project.id);
+    await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='analysis-icv'").run();
+    try { await processProject(runtime,project.id); }
+    finally { await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id='analysis-icv'").run(); }
     let current=await view(project.id);expect(current.status).toBe("failed");const step=current.steps[0]!;
     const key=crypto.randomUUID();
     const adapter={fetch:async(_url:string,init:RequestInit)=>{const body=JSON.parse(init.body as string);return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Recovered",payload:{value:1}});}} as unknown as Fetcher;
@@ -364,6 +390,17 @@ describe("manual project recovery",()=>{
     const step=(await view(project.id)).steps.find((item)=>item.stepKey==="research")!;
     await call(`/api/projects/${project.id}/steps/${step.id}/review`,{reason:"Evidence incomplete",decision:"rejected"});
     expect((await call(`/api/projects/${project.id}/steps/${step.id}/retry`,{reason:"Try again"})).status).toBe(409);
+    const revised={...plan,reworkOf:step.resultId,name:"Revised research"},key=crypto.randomUUID();
+    expect((await call("/api/projects",revised,key,runtime,"synthetic-second-governor-token")).status).toBe(404);
+    const replacement=await (await call("/api/projects",revised,key)).json() as View;
+    expect(replacement.status).toBe("queued");
+    expect(replacement.events).toContainEqual(expect.objectContaining({eventType:"rework_requested",details:expect.objectContaining({
+      projectId:project.id,assignmentId:step.assignmentId,resultId:step.resultId,icvId:"research-icv"})}));
+    expect((await (await call("/api/projects",revised,key)).json() as View).id).toBe(replacement.id);
+    await call(`/api/projects/${replacement.id}/start`,{});
+    const fresh=(await view(replacement.id)).steps.find(s=>s.stepKey==="research")!;
+    expect(fresh.status).toBe("review");expect(fresh.assignmentId).not.toBe(step.assignmentId);
+    expect((await view(project.id)).steps.find(s=>s.id===step.id)).toMatchObject({status:"failed",resultId:step.resultId});
   });
 });
 
@@ -382,7 +419,9 @@ describe("parallel project failure",()=>{
       return Response.json({projectId:body.projectId,stepId:body.stepId,assignmentId:body.assignmentId,icvId:body.icvId,summary:"Stale",payload:{value:1}});
     }} as unknown as Fetcher;
     const old=processProject({...runtime,PROJECT_ICV_EXECUTOR:oldAdapter},project.id);await started;
-    await processProject({...runtime,PROJECT_ICV_EXECUTOR:{fetch:async()=>new Response("rejected",{status:400})} as unknown as Fetcher},project.id);
+    await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='writer-icv'").run();
+    try { await processProject(runtime,project.id); }
+    finally { await bindings.DB.prepare("UPDATE icv_registry SET status='active' WHERE id='writer-icv'").run(); }
     let current=await view(project.id);expect(current.status).toBe("failed");
     expect(current.steps.find((step)=>step.stepKey==="analysis")?.status).toBe("pending");
     const failed=current.steps.find((step)=>step.stepKey==="writing")!;
@@ -392,8 +431,7 @@ describe("parallel project failure",()=>{
     expect((await call(`/api/projects/${project.id}/steps/${failed.id}/retry`,{reason:"Restored"},crypto.randomUUID(),{...runtime,PROJECT_ICV_EXECUTOR:recovered})).status).toBe(202);
     unblock();await old;current=await view(project.id);
     const analysis=current.steps.find((step)=>step.stepKey==="analysis")!;
-    expect(analysis.status).toBe("review");
-    expect(await bindings.DB.prepare("SELECT summary FROM orchestration_results WHERE step_id=?").bind(analysis.id).first()).toEqual({summary:"Recovered"});
+    expect(analysis).toMatchObject({status:"failed",failureCode:"RECONCILIATION_REQUIRED",resultId:null});
   });
 });
 

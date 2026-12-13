@@ -1,3 +1,4 @@
+import { approvedEvidence, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { parseDiscovery } from "./max-layer-discovery.js";
 import { staffStillConfigured } from "./access.js";
@@ -11,8 +12,9 @@ const liveSession = `(p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessio
   AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))`;
 const activeCapability = `EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
   WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')`;
-const readyDependencies = `NOT EXISTS (SELECT 1 FROM orchestration_dependencies d JOIN orchestration_steps dep ON dep.id=d.depends_on
-  WHERE d.step_id=s.id AND dep.status!='completed')`;
+const brokenDependency = `EXISTS (SELECT 1 FROM orchestration_dependencies d
+  JOIN orchestration_steps dep ON dep.id=d.depends_on
+  WHERE d.step_id=s.id AND dep.status='completed' AND NOT ${approvedEvidence})`;
 
 async function authorized(env: Env, project: Project): Promise<boolean> {
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
@@ -31,9 +33,29 @@ async function failOwned(env: Env, step: Step, code: string, project: Project): 
 }
 
 /** A trusted adapter must deduplicate by step id. Its outputs remain unapproved until reviewed. */
-async function executeStep(env: Env, step: Step): Promise<{ summary: string; payload: unknown }> {
-  const discoveryProject = (step.step_key === "research" || step.step_key === "discovery") &&
-    await env.DB.prepare("SELECT 1 FROM orchestration_max_layer WHERE project_id=?").bind(step.project_id).first();
+async function executeStep(env: Env, step: Step, project: Project): Promise<{ summary: string; payload: unknown }> {
+  // Journal the exact approved inputs under the current lease, before crossing a service boundary.
+  const dispatch = await env.DB.prepare(`INSERT INTO orchestration_events
+    SELECT ?,p.id,s.id,'inputs_bound',p.actor,p.correlation_id,
+      json_object('assignmentId',s.assignment_id,'workflowId',s.workflow_id,'icvId',s.icv_id,'attempt',s.attempts,'claim',${claimCount},
+        'operationStatus',(SELECT status FROM project_icv_operations WHERE step_id=s.id),
+        'requestHash',(SELECT request_hash FROM project_icv_operations WHERE step_id=s.id),
+        'parents',(SELECT json_group_array(json_object('stepId',dep.id,'assignmentId',dep.assignment_id,
+          'workflowId',dep.workflow_id,'icvId',dep.icv_id,'resultId',r.id,'reviewId',v.id))
+          FROM orchestration_dependencies d JOIN orchestration_steps dep ON dep.id=d.depends_on
+          JOIN orchestration_results r ON r.step_id=dep.id JOIN orchestration_reviews v ON v.step_id=dep.id
+          WHERE d.step_id=s.id)),strftime('%Y-%m-%dT%H:%M:%fZ','now')
+    FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id
+    JOIN icv_assignments a ON a.id=s.assignment_id AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id
+    JOIN workflows w ON w.workflow_id=s.workflow_id AND w.created_by=p.actor AND w.correlation_id=p.correlation_id
+    WHERE s.id=? AND a.status='running' AND a.assigned_by=p.actor AND w.status='running'
+      AND s.status='running' AND s.lease_owner=? AND s.lease_expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')
+      AND ${liveProject} AND ${activeCapability} AND ${readyDependencies}
+      AND NOT EXISTS (SELECT 1 FROM orchestration_results WHERE step_id=s.id)`)
+    .bind(crypto.randomUUID(),step.id,step.lease_owner,project.session_id).run();
+  if (!dispatch.meta.changes) throw new ResearchSourceError("STEP_NOT_READY", false);
+  const discoveryProject = await env.DB.prepare("SELECT template FROM orchestration_max_layer WHERE project_id=?")
+    .bind(step.project_id).first<{template:string}>();
   if (step.capability === "research") {
     if (!env.RESEARCH_SOURCE) throw new ResearchSourceError("SOURCE_NOT_CONFIGURED", false);
     let query = step.name;
@@ -49,24 +71,39 @@ async function executeStep(env: Env, step: Step): Promise<{ summary: string; pay
     const result = await adapter.summarize(await adapter.search(query));
     return { summary: result.summary, payload: result };
   }
-  if (!env.PROJECT_ICV_EXECUTOR) throw new ResearchSourceError("EXECUTOR_NOT_CONFIGURED", false);
+
   const parents = await env.DB.prepare(`SELECT dep.step_key AS stepKey,r.summary,r.payload FROM orchestration_dependencies d
     JOIN orchestration_steps dep ON dep.id=d.depends_on JOIN orchestration_results r ON r.step_id=dep.id
     WHERE d.step_id=? AND dep.status='completed' ORDER BY dep.step_key`).bind(step.id).all<{ stepKey: string; summary: string; payload: string }>();
-  let response: Response;
-  try { response = await env.PROJECT_ICV_EXECUTOR.fetch("https://project-icv.internal/execute", {
-    method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": step.id },
-    body: JSON.stringify({ projectId: step.project_id, stepId: step.id, workflowId: step.workflow_id, assignmentId: step.assignment_id,
-      icvId: step.icv_id, capability: step.capability, task: step.name,
-      reviewedInputs: parents.results.map((row) => ({ ...row, payload: JSON.parse(row.payload) })) }), signal: AbortSignal.timeout(20000),
-  }); } catch { throw new ResearchSourceError("EXECUTOR_UNAVAILABLE", true); }
-  if (response.status === 202) throw new ResearchSourceError("EXECUTOR_PENDING", true);
-  if (!response.ok) throw new ResearchSourceError("EXECUTOR_UNAVAILABLE", response.status === 429 || response.status >= 500);
+  const body = { projectId: step.project_id, stepId: step.id, workflowId: step.workflow_id, assignmentId: step.assignment_id,
+    icvId: step.icv_id, capability: step.capability, task: step.name,
+    reviewedInputs: parents.results.map((row) => ({ ...row, payload: JSON.parse(row.payload) })) };
+  const evidence = await env.DB.prepare(`SELECT ${claimCount} claims,op.status,op.response,op.request_hash,op.project_id
+    FROM orchestration_steps s LEFT JOIN project_icv_operations op ON op.step_id=s.id
+    WHERE s.id=? AND s.lease_owner=? AND s.status='running'`).bind(step.id,step.lease_owner)
+    .first<{claims:number;status:string|null;response:string|null;request_hash:string|null;project_id:string|null}>();
+  const unresolved = new ResearchSourceError("RECONCILIATION_REQUIRED", false);
   let data: unknown;
-  try { data = await boundedJson(response, 65536); } catch { throw new ResearchSourceError("INVALID_EXECUTOR_RESPONSE", false); }
+  if (!evidence || evidence.claims!==1 || step.attempts!==1 || evidence.status) {
+    // Never redispatch an interrupted operation. Replay only the immutable local receipt.
+    if (evidence?.status!=="completed" || !evidence.response || evidence.project_id!==step.project_id ||
+        evidence.request_hash!==await operationHash(env,body,discoveryProject?.template ?? null)) throw unresolved;
+    data = JSON.parse(evidence.response);
+    if ((data as {workflowId?:unknown}|null)?.workflowId!==step.workflow_id) throw unresolved;
+  } else {
+    if (!env.PROJECT_ICV_EXECUTOR) throw new ResearchSourceError("EXECUTOR_NOT_CONFIGURED", false);
+    try {
+      const response = await env.PROJECT_ICV_EXECUTOR.fetch("https://project-icv.internal/execute", {
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": step.id },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(20000),
+      });
+      if (response.status!==200) throw unresolved;
+      data = await boundedJson(response,65536);
+    } catch { throw unresolved; }
+  }
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new ResearchSourceError("INVALID_EXECUTOR_RESPONSE", false);
   const result = data as Record<string, unknown>;
-  if (result.projectId !== step.project_id || result.stepId !== step.id || result.assignmentId !== step.assignment_id || result.icvId !== step.icv_id ||
+  if ((result.workflowId !== undefined && result.workflowId !== step.workflow_id) || result.projectId !== step.project_id || result.stepId !== step.id || result.assignmentId !== step.assignment_id || result.icvId !== step.icv_id ||
       typeof result.summary !== "string" || !result.summary.trim() || result.summary.length > 4000 ||
       !result.payload || typeof result.payload !== "object" || Array.isArray(result.payload)) throw new ResearchSourceError("INVALID_EXECUTOR_RESPONSE", false);
   if (step.step_key === "discovery" && discoveryProject && !parseDiscovery((result.payload as Record<string, unknown>).discovery))
@@ -99,16 +136,20 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,step_key,name,attempts,lease_owner`)
       .bind(token, new Date(now.getTime() + 120_000).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
     if (!step) {
+      // Completed status without matching approval and result is an incident, not a wait.
+      await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code='HANDOFF_INCOMPLETE',updated_at=?,lease_owner=NULL,lease_expires_at=NULL
+        WHERE s.project_id=? AND (s.status='pending' OR (s.status='running' AND s.lease_expires_at<=?)) AND ${liveProject} AND ${brokenDependency}`)
+        .bind(timestamp,project.id,timestamp,project.session_id).run();
       // A changed registry or externally modified child workflow must not leave the project silently pending.
-      await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code='STEP_NOT_READY',updated_at=?
-        WHERE s.id=(SELECT s.id FROM orchestration_steps s WHERE s.project_id=? AND s.status='pending' AND s.next_attempt_at<=?
+      await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code='STEP_NOT_READY',updated_at=?,lease_owner=NULL,lease_expires_at=NULL
+        WHERE s.id=(SELECT s.id FROM orchestration_steps s WHERE s.project_id=? AND ((s.status='pending' AND s.next_attempt_at<=?) OR (s.status='running' AND s.lease_expires_at<=?))
           AND ${readyDependencies} AND EXISTS (SELECT 1 FROM orchestration_projects p WHERE p.id=s.project_id AND p.status='running' AND p.session_id IS ? AND ${liveSession})
           AND (NOT EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
             WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')
           OR NOT EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=s.workflow_id AND w.status IN ('queued','running'))
           OR EXISTS (SELECT 1 FROM icv_assignments a WHERE a.workflow_id=s.workflow_id AND a.id!=s.assignment_id AND a.status!='failed'))
           ORDER BY s.created_at,s.id LIMIT 1)`)
-        .bind(timestamp,project.id,timestamp,project.session_id).run();
+        .bind(timestamp,project.id,timestamp,timestamp,project.session_id).run();
       return;
     }
     try {
@@ -117,7 +158,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
           .bind(new Date().toISOString(),project.id,project.session_id).run();
         return;
       }
-      const result = await executeStep(env, step);
+      const result = await executeStep(env, step, project);
       if (!await authorized(env, project)) {
         await env.DB.prepare("UPDATE orchestration_projects SET status='paused',updated_at=? WHERE id=? AND status='running' AND session_id IS ?")
           .bind(new Date().toISOString(),project.id,project.session_id).run();
@@ -126,7 +167,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       const committed = new Date().toISOString();
       const inserted = await env.DB.prepare(`INSERT INTO orchestration_results(id,step_id,lease_owner,summary,payload,created_at)
         SELECT ?,s.id,?,?,?,? FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id
-        WHERE s.id=? AND ${activeCapability} AND s.status='running' AND s.lease_owner=? AND s.lease_expires_at>max(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND p.status='running' AND p.session_id IS ? AND ${liveSession}`)
+        WHERE s.id=? AND ${activeCapability} AND ${readyDependencies} AND s.status='running' AND s.lease_owner=? AND s.lease_expires_at>max(?,strftime('%Y-%m-%dT%H:%M:%fZ','now')) AND p.status='running' AND p.session_id IS ? AND ${liveSession}`)
         .bind(crypto.randomUUID(), token, result.summary, JSON.stringify(result.payload), committed, step.id, token, committed, project.session_id).run();
       if (!inserted.meta.changes) {
         await failOwned(env, step, "STEP_NOT_READY", project);
@@ -151,7 +192,7 @@ export async function recoverProjects(env: Env): Promise<void> {
   const now = new Date().toISOString();
   const projects = await env.DB.prepare(`SELECT p.id FROM orchestration_projects p WHERE p.status='running' AND EXISTS (
     SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND
-      ((s.status='pending' AND s.next_attempt_at<=?) OR (s.status='running' AND s.lease_expires_at<=?)) AND ${readyDependencies}
+      ((s.status='pending' AND s.next_attempt_at<=?) OR (s.status='running' AND s.lease_expires_at<=?)) AND (${readyDependencies} OR ${brokenDependency})
     ) ORDER BY p.updated_at,p.id LIMIT 20`).bind(now,now).all<{ id: string }>();
   for (const project of projects.results) await processProject(env, project.id);
 }

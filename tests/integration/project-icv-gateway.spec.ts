@@ -1,3 +1,4 @@
+import { processProject } from "../../apps/worker/src/project-orchestration";
 import { applyD1Migrations, createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -75,6 +76,21 @@ describe("project ICV executor",()=>{
     expect(state).toEqual({status:"review"});
     const stored=await bindings.DB.prepare("SELECT payload FROM orchestration_results WHERE step_id=?").bind(project.steps[0]!.id).first<{payload:string}>();
     expect(JSON.parse(stored!.payload)).toMatchObject({text:"Synthetic analysis draft",provider:"workers-ai",completedBy:"analysis-icv",requiresReview:true});
+  });
+  it.each([false,true])("recovers a lost reply only from matching immutable evidence (model drift: %s)",async(drift)=>{
+    const {project,step,body}=await claim(), ctx=createExecutionContext(), infer=vi.fn(successful);
+    expect((await handleProjectICV(request(body),runtime,ctx,infer)).status).toBe(200);
+    await waitOnExecutionContext(ctx);
+    // Crash after operation persistence but before the runner's result insert.
+    await bindings.DB.prepare("UPDATE orchestration_steps SET lease_expires_at='2000-01-01' WHERE id=?").bind(step.id).run();
+    const fetch=vi.fn(async()=>new Response(null,{status:500}));
+    const recovery={...runtime,...(drift?{PROJECT_ICV_MODEL:"different"}:{}),PROJECT_ICV_EXECUTOR:{fetch} as unknown as Fetcher};
+    await Promise.all([processProject(recovery,project.id),processProject(recovery,project.id)]);
+    await processProject(recovery,project.id);
+    expect(fetch).not.toHaveBeenCalled();expect(infer).toHaveBeenCalledTimes(1);
+    expect(await bindings.DB.prepare(`SELECT s.status,s.failure_code,count(r.id) n FROM orchestration_steps s
+      LEFT JOIN orchestration_results r ON r.step_id=s.id WHERE s.id=?`).bind(step.id).first()).toEqual(
+      drift?{status:"failed",failure_code:"RECONCILIATION_REQUIRED",n:0}:{status:"review",failure_code:null,n:1});
   });
   it("deduplicates concurrent requests and replays the stored result",async()=>{
     const {step,body}=await claim();let calls=0, release!:()=>void, entered!:()=>void;

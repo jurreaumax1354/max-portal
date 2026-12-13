@@ -1,6 +1,6 @@
 import { MAX_LAYER, type MaxLayerFormat } from "../../../icvs/max-layer.js";
 import { developmentInstructions, discoveryPrompt, parseDiscoveryText } from "./max-layer-discovery.js";
-import { sha256 } from "./access.js";
+import { claimCount, operationHash, readyDependencies } from "./project-evidence.js";
 import { boundedJson } from "./bemax/web/search.js";
 import { FREE_TIER_BUDGET } from "./bemax/providers/workers-ai-budget.js";
 import { providers, routeProvider } from "./providers.js";
@@ -10,7 +10,7 @@ type Inference = (env:Env,model:string,input:unknown,operationId:string,lineage:
 const routedInference:Inference=(env,model,input,operationId,lineage,outputProfile)=>routeProvider(
   env,"reasoning",model,input,operationId,env.PROJECT_ICV_PROVIDER_ID ?? "workers-ai",lineage,outputProfile,
 );
-type Step = { id:string;project_id:string;workflow_id:string;assignment_id:string;icv_id:string;capability:string;name:string;actor:string;step_key:string;template:string|null;raw_idea:string|null;preferred_format:MaxLayerFormat|null };
+type Step = { id:string;lease_owner:string;session_id:string|null;project_id:string;workflow_id:string;assignment_id:string;icv_id:string;capability:string;name:string;actor:string;step_key:string;template:string|null;raw_idea:string|null;preferred_format:MaxLayerFormat|null };
 type Operation = { request_hash:string;status:"running"|"completed"|"uncertain";response:string|null;lease_until:string };
 const validId=(value:unknown):value is string=>typeof value==="string" && /^[A-Za-z0-9_-]{1,120}$/.test(value);
 export const gatewayTargets = Object.freeze({analysis:"analysis-icv",writing:"writer-icv",review:"review-icv"});
@@ -30,10 +30,11 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
       typeof body.task!=="string" || !body.task.trim() || body.task.length>160 || !Array.isArray(body.reviewedInputs) || body.reviewedInputs.length>7 ||
       request.headers.get("Idempotency-Key")!==body.stepId) return json({error:"Invalid project ICV request"},400);
   const stepId=body.stepId as string, now=new Date().toISOString(), production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
-  const step=await env.DB.prepare(`SELECT s.id,s.project_id,s.workflow_id,s.assignment_id,s.icv_id,s.capability,s.name,p.actor,s.step_key,m.template,m.raw_idea,m.preferred_format
+  const step=await env.DB.prepare(`SELECT s.id,s.lease_owner,p.session_id,s.project_id,s.workflow_id,s.assignment_id,s.icv_id,s.capability,s.name,p.actor,s.step_key,m.template,m.raw_idea,m.preferred_format
     FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
     JOIN icv_assignments a ON a.id=s.assignment_id LEFT JOIN orchestration_max_layer m ON m.project_id=p.id WHERE s.id=? AND s.project_id=? AND s.workflow_id=? AND s.assignment_id=?
     AND s.icv_id=? AND s.capability=? AND s.name=? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
+    AND ${readyDependencies} AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id AND a.assigned_by=p.actor
     AND i.status='active' AND i.role=s.capability AND a.status='running' AND (?=0 OR p.session_id IS NOT NULL)
     AND (p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessions session WHERE session.id=p.session_id AND session.user_id=p.actor
       AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>?))`)
@@ -43,14 +44,12 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
     JOIN orchestration_steps dep ON dep.id=d.depends_on JOIN orchestration_results r ON r.step_id=dep.id
     WHERE d.step_id=? AND dep.status='completed' ORDER BY dep.step_key`).bind(step.id).all<{stepKey:string;summary:string;payload:string}>();
   const expected=parents.results.map((item)=>({...item,payload:JSON.parse(item.payload)}));
-  const missing=await env.DB.prepare(`SELECT count(*) AS n FROM orchestration_dependencies d JOIN orchestration_steps dep ON dep.id=d.depends_on
-    WHERE d.step_id=? AND dep.status!='completed'`).bind(step.id).first<{n:number}>();
-  if (missing?.n || JSON.stringify(body.reviewedInputs)!==JSON.stringify(expected)) return json({error:"Project inputs are not reviewed"},409);
+  if (JSON.stringify(body.reviewedInputs)!==JSON.stringify(expected)) return json({error:"Project inputs are not reviewed"},409);
   const providerId=env.PROJECT_ICV_PROVIDER_ID ?? "workers-ai";
   const model=env.PROJECT_ICV_MODEL ?? env.BEEMAX_REASONING_MODEL ?? FREE_TIER_BUDGET.defaultModel;
   const isDiscovery = step.template === MAX_LAYER && step.step_key === "discovery";
   if (isDiscovery && (!step.raw_idea || !step.preferred_format)) return json({error:"MAX-LAYER input is missing"},409);
-  const hash=await sha256(JSON.stringify({body,providerId,model,...(step.template ? {template:step.template} : {})}));
+  const hash=await operationHash(env,body,step.template);
   // Replays and uncertain outcomes must remain visible even if provider health changes.
   const existing=await env.DB.prepare("SELECT step_id FROM project_icv_operations WHERE step_id=?").bind(stepId).first();
   // External adapters may incur charges. Preserve the existing zero-billing policy
@@ -69,11 +68,12 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
   const inserted=await env.DB.prepare(`INSERT OR IGNORE INTO project_icv_operations(step_id,project_id,request_hash,model,status,lease_until,created_at,updated_at)
     SELECT ?,?,?,?,'running',?,?,? WHERE EXISTS (
       SELECT 1 FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
-      JOIN icv_assignments a ON a.id=s.assignment_id WHERE s.id=? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
-      AND i.status='active' AND i.role=s.capability AND a.status='running' AND (?=0 OR p.session_id IS NOT NULL)
+      JOIN icv_assignments a ON a.id=s.assignment_id WHERE s.id=? AND ${claimCount}=1 AND s.attempts=1 AND s.lease_owner=? AND p.session_id IS ? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
+      AND ${readyDependencies} AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id AND a.assigned_by=p.actor
+    AND i.status='active' AND i.role=s.capability AND a.status='running' AND (?=0 OR p.session_id IS NOT NULL)
       AND (p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessions session WHERE session.id=p.session_id AND session.user_id=p.actor
         AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>?))) RETURNING step_id`)
-    .bind(step.id,step.project_id,hash,model,new Date(Date.now()+90000).toISOString(),claimTime,claimTime,step.id,claimTime,production?1:0,Date.now()).first();
+    .bind(step.id,step.project_id,hash,model,new Date(Date.now()+90000).toISOString(),claimTime,claimTime,step.id,step.lease_owner,step.session_id,claimTime,production?1:0,Date.now()).first();
   if (!inserted) {
     const saved=await env.DB.prepare("SELECT request_hash,status,response,lease_until FROM project_icv_operations WHERE step_id=?").bind(stepId).first<Operation>();
     if (!saved) return json({error:"Project step is not authorized or running"},409);
@@ -103,8 +103,14 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
       const finished=new Date().toISOString();
       const stored=await env.DB.prepare(`UPDATE project_icv_operations SET status='completed',response=?,updated_at=? WHERE step_id=? AND status='running' AND lease_until>?
         AND EXISTS (SELECT 1 FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id
-          WHERE s.id=project_icv_operations.step_id AND s.status='running' AND s.lease_expires_at>? AND p.status='running') RETURNING step_id`)
-        .bind(JSON.stringify(response),finished,stepId,finished,finished).first();
+          WHERE s.id=project_icv_operations.step_id AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
+          AND s.lease_owner=? AND p.session_id IS ? AND ${readyDependencies}
+          AND EXISTS (SELECT 1 FROM icv_registry i JOIN capability_registry c ON c.default_icv_id=i.id
+            WHERE i.id=s.icv_id AND c.capability_name=s.capability AND i.role=s.capability AND i.status='active')
+          AND (p.session_id IS NULL OR EXISTS (
+            SELECT 1 FROM staff_sessions auth WHERE auth.id=p.session_id AND auth.user_id=p.actor AND auth.role='Governor'
+            AND auth.revoked_at IS NULL AND auth.expires_at>(julianday('now')-2440587.5)*86400000))) RETURNING step_id`)
+        .bind(JSON.stringify(response),finished,stepId,finished,finished,step.lease_owner,step.session_id).first();
       if (!stored) {
         console.error("Project ICV execution failed", {stepId, stage:"result_persistence"});
         await env.DB.prepare("UPDATE project_icv_operations SET status='uncertain',updated_at=? WHERE step_id=? AND status='running'").bind(finished,stepId).run();
