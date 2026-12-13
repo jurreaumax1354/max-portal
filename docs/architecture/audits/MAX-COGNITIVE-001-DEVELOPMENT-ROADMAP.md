@@ -41,9 +41,16 @@ ICVS and core maintainers can map identity now; use P1 before linking personal e
 
 ICVS and service owners, after P2 identity mapping. Trace a MAX-LAYER parent through review and child consumption. Test owner isolation, duplicate delivery, lease loss, revocation, stale reply and disagreement. **Exit:** one accepted result per operation, rejected parents never advance, and unresolved outcomes remain visible with reconciliation IDs. Obtain executor records for the historical incident separately. A retry, receipt contract or new cross-host transport requires its own authorization.
 
-### P4 · High · Evidence-aware BE-MAX
+<!-- coderabbit-ai-generated:v1 -->
 
-BE-MAX and project owners, after P1; use P3 before exposing reviewed multi-unit evidence. Benchmark exact queries, paraphrases, stale labels, conflicting corrections and unrelated projects. Compare current search first. **Exit:** publish precision and recall at the selected limit, source attribution, unsupported-claim and abstention rates, p95 latency and corpus size; zero unauthorized retrieval in the isolation suite. Preserve original and superseding evidence. Require owner decisions on retention, protected reads, MAX-SIM producer and freshness before expanding scope.
+<!-- coderabbit-ai-generated-section:v1:0e6c4d5114af28330279f888fb8cd5ad23db2b2121979af661c7e0eec327854e -->
+
+### P4 · Evidence-aware BE-MAX · local implementation
+
+[Discovery](MAX-COGNITIVE-005-ASSESSMENT.md) and [verification and risks](MAX-COGNITIVE-005-VERIFICATION.md). The read-only chat path checks P1 receipts and P3 approvals and reports conflicting, historical and incomplete evidence. The synthetic comparison leaves a paraphrase miss and a cut-off conflict member. Next: obtain independent labels and service-owner rules for attribution, freshness, retention, project binding and scope size. Validate on an approved representative sample before expanding access or asserting field performance. Resolve outstanding CI and review separately. [P5 preparation](MAX-COGNITIVE-006-PREPARATION.md) defines the offline reversal gate.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### P5 · Gated · Measured learning
 

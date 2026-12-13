@@ -84,7 +84,7 @@ type Row = {
   interrupted: number;
 };
 
-function evidence(payload: string | null) {
+export function researchAttribution(payload: string | null) {
   const data = JSON.parse(payload ?? "null");
   if (data?.completedBy !== "research-icv") return null;
   const citations: unknown[] = Array.isArray(data?.citations)
@@ -147,7 +147,7 @@ async function observation(row: Row) {
   const research =
     row.capability === "research" &&
     (row.origin === "research" || row.origin === "project");
-  const attribution = research && row.resultId ? evidence(payload) : null;
+  const attribution = research && row.resultId ? researchAttribution(payload) : null;
   let complete: boolean | null = null;
   if (row.resultId) {
     if (research) complete = !!attribution;

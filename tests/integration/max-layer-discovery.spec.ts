@@ -114,6 +114,12 @@ it("runs discovery before any research and carries the Governor-approved package
   expect(JSON.stringify(inference.mock.calls[0]?.[2])).toContain(idea);
   expect(inference).toHaveBeenCalledTimes(1);
   expect(search).not.toHaveBeenCalled();
+  const ask=async(message:string)=>{
+    const response=await call('/api/bemax/chat',fullRuntime,{conversationId:owned.id,projectId:project.id,message});
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await ask('discovery')).toMatchObject({status:'insufficient',abstained:true,evidence:[]});
   const approval=`${path}/steps/${discovery.id}/review`;
   expect((await call(approval,projectRuntime,{reason:"Synthetic review"})).status).toBe(503);
   const reviewKey = crypto.randomUUID();
@@ -128,12 +134,24 @@ it("runs discovery before any research and carries the Governor-approved package
     expect(step).toMatchObject({stepKey,status:"review"});
     expect((await call(`${path}/steps/${step.id}/review`,fullRuntime,{reason:"Synthetic review"})).status).toBe(200);
   }
+  expect(await ask('discovery')).toMatchObject({status:'candidate',abstained:true,evidence:[expect.objectContaining({
+    stepId:discovery.id,reviewId:expect.any(String),kind:'inference'})]});
+  expect(await ask('research')).toMatchObject({status:'verified',abstained:false,evidence:[expect.objectContaining({
+    icvId:'research-icv',reportedConfidence:'low',reviewId:expect.any(String),sources:[expect.objectContaining({sha256:expect.any(String)})]})]});
+  expect(search).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(inference.mock.calls[1]?.[2])).toContain(question);
   expect(inference).toHaveBeenCalledTimes(4);
   expect((await view(project.id)).status).toBe("review");
   expect((await call(`${path}/review`,fullRuntime,{reason:"Reviewed development plan"})).status).toBe(200);
   expect((await view(project.id)).status).toBe("completed");
   expect(await (await call(scoped(owned.id))).json()).toMatchObject({items:[{id:project.id,status:"completed"}]});
+  const other = await new ConversationRepository(bindings.DB).create({ownerId:"second-governor"});
+  const denied = await call('/api/bemax/chat',fullRuntime,{conversationId:other.id,projectId:project.id,message:'research'},crypto.randomUUID(),'synthetic-second-governor-token');
+  expect(await denied.json()).toMatchObject({status:'unavailable',abstained:true,evidence:[],excluded:[]});
+  await bindings.DB.prepare("UPDATE orchestration_reviews SET actor='second-governor' WHERE step_id=?").bind(discovery.id).run();
+  expect(await ask('research')).toMatchObject({abstained:true,attribution:[]});
+  expect(search).toHaveBeenCalledTimes(1);
+  expect(inference).toHaveBeenCalledTimes(4);
 });
 
 it("does not hand off an incomplete discovery package", async()=>{
