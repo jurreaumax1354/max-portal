@@ -1,3 +1,5 @@
+import { projectObjective } from "../../apps/pages/src/components/project-status";
+import type { Project } from "../../apps/pages/src/api/projects";
 import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import { report } from "./individual-report";
 import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionContext } from "cloudflare:test";
@@ -96,6 +98,10 @@ describe("project orchestration", () => {
     expect((await call(`/api/projects/${project.id}/review`,{reason:"Synthetic project reviewed"})).status).toBe(200);
     current=await view(project.id);
     expect(current.status).toBe("completed");
+    const assessed = projectObjective(await (await call(`/api/projects/${project.id}`)).json<Project>(), project.id, "governor");
+    expect(assessed).toMatchObject({blocked:false, done:2, lineage:[
+      {step:"research",result:research.resultId,review:approval!.id}, {step:"analysis",result:analysisStep.resultId},
+    ]});
     expect(current.events.map((e)=>e.eventType)).toEqual(expect.arrayContaining(["project_created","step_started","result_stored","review_recorded","project_completed"]));
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
     expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
@@ -105,6 +111,8 @@ describe("project orchestration", () => {
     await call(`/api/projects/${project.id}/start`,{});
     const parent=(await view(project.id)).steps.find(s=>s.stepKey==="research")!;
     await bindings.DB.prepare(`UPDATE orchestration_events SET details='{"resultId":"other"}' WHERE step_id=? AND event_type='result_stored'`).bind(parent.id).run();
+    const snapshot = await (await call(`/api/projects/${project.id}`)).json<Project>();
+    expect(projectObjective(snapshot, project.id, "governor")).toMatchObject({blocked:true, done:0, reason:expect.stringMatching(/receipt/)});
     for (const decision of ["approved","rejected"]) {
       expect((await call(`/api/projects/${project.id}/steps/${parent.id}/review`,{reason:"Inspect",decision})).status).toBe(409);
     }

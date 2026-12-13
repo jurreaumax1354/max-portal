@@ -1,3 +1,4 @@
+import { projectLeaseMs } from "./project-plan.js";
 import { brokenDependency, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { parseDiscovery } from "./max-layer-discovery.js";
@@ -131,7 +132,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=s.workflow_id AND w.status IN ('queued','running'))
       AND NOT EXISTS (SELECT 1 FROM icv_assignments a WHERE a.workflow_id=s.workflow_id AND a.id!=s.assignment_id AND a.status!='failed') ORDER BY s.created_at,s.id LIMIT 1)
       RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,step_key,name,attempts,lease_owner`)
-      .bind(token, new Date(now.getTime() + 120_000).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
+      .bind(token, new Date(now.getTime() + projectLeaseMs).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
     if (!step) {
       // Completed status without matching approval and result is an incident, not a wait.
       await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code='HANDOFF_INCOMPLETE',updated_at=?,lease_owner=NULL,lease_expires_at=NULL
