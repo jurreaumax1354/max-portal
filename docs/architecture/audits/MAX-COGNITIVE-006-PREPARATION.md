@@ -8,7 +8,40 @@
 
 <!-- coderabbit-ai-generated-section:v1:3a552ac2a92265ead31b5f33bdbfb6f782bb790c4beed83136dbff8c3c0a4856 -->
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1676b115d9d957b45ac42483b589908fc6b76fa423f819efa94101fd16c14a0d -->
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:028288539bf041bcec66d8d3bb8b3dd112e4dc046cd1c2413c94ad6e955e54bd -->
+
 # MAX-COGNITIVE-006 · P5 Governed Measurable Learning, Retention and Reversal
+
+## DUAL-001 · Preparation ready for review · December 13, 2026
+
+**Preparation is complete; implementation and activation are blocked.** [P4 ACC-005](MAX-COGNITIVE-005-VERIFICATION.md) remains BLOCKED at `bc8571ba9a157b0f22030acd225016b7b0950cb8`. This is an inspection reference, not an approved experimental baseline. All D1–D10 decisions are open.
+
+Can one explicitly authorized experience improve a later, unseen BE-MAX decision, survive reload and be reversed without weakening ownership or provenance? Start with a proposed offline query interpretation comparison using the same facts in both arms. Remembering a new statement is not evidence that the decision procedure improved. No shared behavior, training, production integration or additional authority follows from preparation.
+
+| Review order | Decision supported |
+|---|---|
+| [1. Capability and gap map](MAX-COGNITIVE-006-ARCHITECTURE.md) | Distinguish recall, retrieval, feedback, persistent improvement, ICV-specific effects and later ICVS transfer. |
+| [2. Inputs and retention](MAX-COGNITIVE-006-INPUTS.md) | Classify sources, rights, expiry, deletion and downstream revocation. |
+| [3. Independent evaluation](MAX-COGNITIVE-006-EVALUATION.md) | Freeze paired comparisons, adjudication, denominators, uncertainty and safety gates. |
+| [4. Lifecycle and reversal](MAX-COGNITIVE-006-REVERSAL.md) | Trace 14 transitions and require restoration of effective behavior under current authority. |
+| [5. Governor register](MAX-COGNITIVE-006-DECISIONS.md) | Record ten explicit choices, authorities and consequences before any work starts. |
+| [6. Implementation blueprint](MAX-COGNITIVE-006-ROADMAP.md) | Review six ordered future packages, tests, evidence and rollback conditions. |
+| [7. Preparation verification](MAX-COGNITIVE-006-VERIFICATION.md) | Distinguish document readiness from empirical proof and release authority. |
+
+The original requirements and dated status records follow. They remain historical evidence; the current entry gate is formal P4 acceptance plus documented decisions and separate implementation authorization.
+
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+**ACC-004 · December 13, 2026 — P5 remains gated.** [PR #41](https://github.com/jurreaumax1354/max-portal/pull/41) merged at `bc8571ba9a157b0f22030acd225016b7b0950cb8`, also the verified main SHA. All four isolated probes, 19 focused tests within 579 passing tests, MAX-CORE (66), typechecks, builds and API checks passed. [P4 acceptance](MAX-COGNITIVE-005-VERIFICATION.md) remains **BLOCKED**: three unresolved previews, historical failures, separate staging authorization and production SHA decisions, and no independent human review. The Governor must designate a qualified non-author reviewer and arrange access. Do not select this revision as an accepted P5 baseline. Scope, retention, expiry, deletion, evaluation thresholds and budget, and rollback ownership remain undecided. Earlier dependency updates are historical.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **ACC-002 dependency update:** [P4 corrective verification](MAX-COGNITIVE-005-VERIFICATION.md) passed four isolated probes locally at `2d751a12bb274bfc9f504395f8e2ef6fc4005bf4`. P4 remains blocked pending publication, hosted reconciliation, independent human disposition and merge. The ACC-001 baseline restriction and all Governor decisions still apply.
 
