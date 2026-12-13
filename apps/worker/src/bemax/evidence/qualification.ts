@@ -143,10 +143,9 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
       subject = node.content.slice(0, separator.index).trim();
       if (year) subject = `${subject} ${year[0]}`;
     } else if (subject === node.label) {
-      // A stated total can precede a year or project number. Keep those qualifiers
-      // in the subject. For other wording, only compare the final numeric token.
+      // Keep year and project qualifiers while comparing a stated total.
       const total = node.content.replace(/(\btotals?\s+)\d+(?:[.,]\d+)*/iu, "$1#");
-      subject = total !== node.content ? total : node.content.replace(/\d+(?:[.,]\d+)*(?=[^\d]*$)/u, "#");
+      if (total !== node.content) subject = total;
     }
   }
   return { evidence, subject, value: node.content.trim(), text: `${node.label} ${node.content}`, node };

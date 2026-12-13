@@ -185,6 +185,15 @@ it("checks numeric peers even when a value-specific query uses an unrecognized v
   expect(await (await ask(query)).json()).toMatchObject({ status: "conflicting", abstained: true, attribution: [] });
 });
 
+it("does not collapse a trailing project identifier into the value", async () => {
+  const selected = await statement("North permit approval for project 21");
+  const other = await statement("North permit approval for project 22");
+  const answer = await (await ask("Evidence: North permit approval for project 21")).json();
+  expect(answer).toMatchObject({ status: "verified", attribution: [selected] });
+  expect(JSON.stringify(answer)).not.toContain(other);
+  expect(JSON.stringify(answer)).not.toContain("project 22");
+});
+
 it("distinguishes trailing years from the quantity in a stated total", async () => {
   await statement("Project 9 budget totals 90 credits for 2026");
   await statement("Project 9 budget totals 50 credits for 2027");
