@@ -94,7 +94,7 @@ it("separates project access from owner memory and rejects mixed scopes", async 
     abstained: true,
   });
 });
-it("includes conversation-backed memories only in their linked project scope", async () => {
+it("includes explicitly scoped conversation-backed memories only in their linked project", async () => {
   const projectId = "conversation-evidence-project";
   const conversation = (await conversations.create({ ownerId: owner })).id;
   const turn = new ChatTurn(db, owner, conversation, crypto.randomUUID(), null, "Project archive: North annex.", false);
@@ -103,6 +103,7 @@ it("includes conversation-backed memories only in their linked project scope", a
   const memoryId = receipt.memoriesCreated![0]!;
   await createProject(projectId);
   await db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(projectId, conversation).run();
+  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata, '$.projectId', ?) WHERE id=?").bind(projectId, memoryId).run();
 
   const repository = new D1MemoryRepository(db);
   const projectFindings = await repository.evidence(owner, projectId, Date.now());
@@ -111,6 +112,31 @@ it("includes conversation-backed memories only in their linked project scope", a
   });
   expect((await repository.evidence(owner, null, Date.now())).some((finding) => finding.evidence.id === memoryId)).toBe(false);
   expect((await repository.evidence("operator", projectId, Date.now())).some((finding) => finding.evidence.id === memoryId)).toBe(false);
+});
+it("keeps unlabelled memories out of every linked project until explicitly scoped", async () => {
+  const a = "linked-isolation-a";
+  const b = "linked-isolation-b";
+  const conversation = (await conversations.create({ ownerId: owner })).id;
+  const turn = new ChatTurn(db, owner, conversation, crypto.randomUUID(), null, "Private archive: North annex.", false);
+  await turn.begin();
+  const id = (await turn.complete({ response: "Recorded", memoriesUsed: [], confidence: 0 })).memoriesCreated![0]!;
+  await createProject(a);
+  await createProject(b);
+  await db.batch([
+    db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(a, conversation),
+    db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(b, conversation),
+  ]);
+  const repository = new D1MemoryRepository(db);
+  for (const scope of [a, b])
+    expect((await repository.evidence(owner, scope, Date.now())).some((row) => row.evidence.id === id)).toBe(false);
+
+  // With a durable explicit project binding, the matching project can use the original receipt.
+  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata, '$.projectId', ?) WHERE id=?").bind(a, id).run();
+  expect((await repository.evidence(owner, a, Date.now())).find((row) => row.evidence.id === id)).toMatchObject({
+    evidence: { status: "verified", conversationId: conversation },
+  });
+  expect((await repository.evidence(owner, b, Date.now())).some((row) => row.evidence.id === id)).toBe(false);
+  expect((await repository.evidence("operator", a, Date.now())).some((row) => row.evidence.id === id)).toBe(false);
 });
 it("does not treat a completed MAX-SIM tree as an observed outcome", async () => {
   await db
@@ -249,7 +275,10 @@ it("attributes only the matching full statement to its original turn and abstain
   });
 });
 
-it("withholds answers for an incomplete scope or a dangling correction", async () => {
+it("withholds answers for an incomplete scope or a dangling correction", async ({ onTestFinished }) => {
+  onTestFinished(async () => {
+    await db.prepare("DELETE FROM bemax_memory_nodes WHERE owner_id=? AND id GLOB 'extra-[0-9]*'").bind(owner).run();
+  });
   await new MemoryGraph(db).addNode({
     ownerId: owner,
     type: "evidence",
@@ -267,4 +296,92 @@ it("withholds answers for an incomplete scope or a dangling correction", async (
     .bind(owner)
     .run();
   expect(await (await ask("Evidence: colour")).json()).toMatchObject({ status: "unavailable", attribution: [] });
+});
+
+it("qualifies project evidence before the window, including after a conversation link changes", async () => {
+  const a = "window-east", b = "window-west";
+  await createProject(a);
+  await createProject(b);
+  const shared = (await conversations.create({ ownerId: owner })).id;
+  const other = (await conversations.create({ ownerId: owner })).id;
+  const repo = new D1MemoryRepository(db);
+  const read = (project: string, actor = owner) => repo.evidence(actor, project, Date.now());
+  const turn = new ChatTurn(db, owner, shared, crypto.randomUUID(), null, "Archive wing: East entrance.", false);
+  await turn.begin();
+  const id = (await turn.complete({ response: "Saved", memoriesUsed: [], confidence: 0 })).memoriesCreated![0]!;
+  expect((await repo.evidence(owner, null, Date.now())).some(r => r.evidence.id === id)).toBe(true);
+  await db.batch([
+    db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(a, shared),
+    db.prepare("INSERT INTO bemax_conversation_projects VALUES(?,?)").bind(b, shared),
+    db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata,'$.projectId',?) WHERE id=?").bind(a, id),
+  ]);
+  let count = 0;
+  for (const size of [0, 1, 200, 201, 512]) {
+    if (size > count) {
+      await db.prepare(`WITH RECURSIVE ids(i) AS (SELECT ? UNION ALL SELECT i+1 FROM ids WHERE i<?)
+        INSERT INTO bemax_memory_nodes(id,owner_id,type,label,content,created_at,metadata)
+        SELECT 'window-'||i,?,'evidence','noise','noise','2099-01-01T00:00:00Z',json_object('conversationId',?) FROM ids`)
+        .bind(count + 1, size, owner, shared).run();
+      count = size;
+    }
+    const rows = await read(a);
+    expect(rows).toMatchObject([{ evidence: { id, projectId: a, conversationId: shared, status: "verified" } }]);
+    expect(await read(a)).toEqual(rows);
+    expect(await read(b)).toEqual([]);
+    expect(await read(a, "second-governor")).toEqual([]);
+  }
+  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata,'$.project',?) WHERE id=?").bind(b, id).run();
+  expect(await read(a)).toEqual([]);
+  expect(await read(b)).toEqual([]);
+  await db.batch([
+    db.prepare("UPDATE bemax_memory_nodes SET metadata=json_remove(metadata,'$.project') WHERE id=?").bind(id),
+    db.prepare("UPDATE bemax_conversation_projects SET conversation_id=? WHERE project_id=?").bind(other, a),
+  ]);
+  expect(await read(a)).toEqual([]);
+  expect(await read(b)).toEqual([]);
+});
+
+it("checks adversarial claims, original receipts and repeat ordering across corrections", async () => {
+  const sources = new Map<string, { messageId: string; quote: string }>();
+  async function record(quote: string) {
+    const messageId = crypto.randomUUID();
+    const turn = new ChatTurn(db, owner, conversationId, messageId, null, quote, false);
+    await turn.begin();
+    const id = (await turn.complete({ response: "Saved", memoriesUsed: [], confidence: 0 })).memoriesCreated![0]!;
+    sources.set(id, { messageId, quote });
+    return id;
+  }
+  async function check(query: string, status: string, expected: string[]) {
+    const read = async () => (await ask(`Evidence: ${query}`)).json<{ attribution: string[]; response: string; evidence: unknown[] }>();
+    const answer = await read();
+    expect(await read()).toEqual(answer);
+    expect(answer).toMatchObject({ status, abstained: !expected.length });
+    expect([...answer.attribution].sort()).toEqual([...expected].sort());
+    for (const id of expected) {
+      const { messageId, quote } = sources.get(id)!;
+      expect(answer.evidence).toContainEqual(expect.objectContaining({ id, messageId, conversationId, status: "verified" }));
+      expect(answer.response).toContain(JSON.stringify(quote));
+    }
+  }
+  const one = await record("Quarry budget: 90 credits for 2026");
+  const two = await record("Quarry budget  is  90.00 credits for 2026.");
+  const later = await record("Quarry budget totals 50 credits for 2027.");
+  await check("Quarry budget 2026", "verified", [one, two]);
+  await check("Quarry budget 2027", "verified", [later]);
+  const changed = await record("Quarry budget is 50.01 credits for 2026.");
+  await check("Quarry budget 90 credits 2026", "conflicting", []);
+  const graph = new MemoryGraph(db);
+  await graph.link(owner, changed, one, "corrects");
+  await graph.link(owner, changed, two, "supersedes");
+  await check("Quarry budget 2026", "verified", [changed]);
+  const east = await record("Reserve totals 9007199254740992 credits for project 41 in 2026.");
+  const west = await record("Reserve: 30 credits for project 42 in 2026");
+  await check("Reserve project 41", "verified", [east]);
+  await check("Reserve project 42", "verified", [west]);
+  await record("Reserve is 9007199254740993 credits for project 41 in 2026");
+  await check("Reserve project 41", "conflicting", []);
+  await check("Reserve project 43", "insufficient", []);
+  await graph.addNode({ ownerId: owner, type: "evidence", label: "Obsolete tariff", content: "Retired",
+    metadata: { createdAt: "2020-01-01T00:00:00Z", observedAt: "2020-01-01T00:00:00Z", expiresAt: "2021-01-01T00:00:00Z" } });
+  await check("Obsolete tariff", "historical", []);
 });

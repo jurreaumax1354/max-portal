@@ -25,13 +25,7 @@ export class D1MemoryRepository implements MemoryRepository {
       SELECT n.*,CASE WHEN json_valid(metadata) THEN metadata ELSE '{}' END AS meta
       FROM bemax_memory_nodes n WHERE owner_id=?1
     ), eligible AS (
-      SELECT * FROM scoped n WHERE (
-        coalesce(json_extract(meta,'$.projectId'),json_extract(meta,'$.project')) IS ?2
-        OR (?2 IS NOT NULL AND json_extract(meta,'$.projectId') IS NULL AND json_extract(meta,'$.project') IS NULL
-          AND EXISTS (SELECT 1 FROM bemax_conversations pc
-            JOIN bemax_conversation_projects pl ON pl.conversation_id=pc.id
-            WHERE pc.owner_id=?1 AND pc.id=json_extract(n.meta,'$.conversationId') AND pl.project_id=?2))
-      )
+      SELECT * FROM scoped n WHERE coalesce(json_extract(meta,'$.projectId'),json_extract(meta,'$.project')) IS ?2
         AND (json_extract(meta,'$.project') IS NULL OR json_extract(meta,'$.project') IS ?2)
         AND (?2 IS NULL OR EXISTS (SELECT 1 FROM orchestration_projects p WHERE p.id=?2 AND p.actor=?1))
         AND (json_extract(meta,'$.conversationId') IS NULL OR EXISTS (
