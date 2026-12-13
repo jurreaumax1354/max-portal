@@ -21,6 +21,7 @@ export interface MemoryLink {
 export interface ConsolidationResult {
   memories: MemoryNode[];
   links: MemoryLink[];
+  candidateToRetained: Record<string, string>;
 }
 
 /** Owner-scoped persistence contract for consolidated conversation memories. */

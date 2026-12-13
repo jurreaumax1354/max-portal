@@ -16,14 +16,20 @@ export class MemoryConsolidator {
 
   consolidate(messages: Message[]): ConsolidationResult {
     if (messages.length > 500) throw new Error("Consolidation accepts at most 500 messages");
-    const seen = new Set<string>();
-    const memories = this.extractor.extract(messages, this.ownerId).map((memory) => this.scorer.score(memory))
-      .filter((memory) => {
-        const key = `${memory.type}:${memory.summary.toLocaleLowerCase()}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    return { memories, links: this.linker.link(memories) };
+    const retained = new Map<string, ConsolidationResult["memories"][number]>();
+    const candidateToRetained: Record<string, string> = {};
+    for (const candidate of this.extractor.extract(messages, this.ownerId)) {
+      const memory = this.scorer.score(candidate);
+      const key = `${memory.type}:${memory.summary.toLocaleLowerCase()}`;
+      const existing = retained.get(key);
+      if (existing) {
+        existing.sourceMessageIds = [...new Set([...(existing.sourceMessageIds ?? []), ...(memory.sourceMessageIds ?? [])])];
+      } else {
+        retained.set(key, memory);
+      }
+      candidateToRetained[memory.id] = existing?.id ?? memory.id;
+    }
+    const memories = [...retained.values()];
+    return { memories, links: this.linker.link(memories), candidateToRetained };
   }
 }

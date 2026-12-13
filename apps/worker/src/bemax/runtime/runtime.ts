@@ -8,7 +8,8 @@ export interface BemaxResponse {
   memoriesUsed: string[];
   /** Mean confidence attached to cited evidence; zero when no evidence was retrieved. */
   confidence: number;
-  /** Newly extracted candidate IDs. Candidates are not persisted by this runtime alone. */
+  /** Canonical IDs of durable memory nodes, populated by turn persistence. */
   memoriesCreated?: string[];
+  memoryIdMap?: Record<string, string>;
   webSources?: import("../web/search.js").WebSource[];
 }

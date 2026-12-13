@@ -14,6 +14,7 @@ test("reopens saved chat and sources, continues it, and starts a new conversatio
   ] };
   let created = 0;
   const chatIds: string[] = [];
+  const turnKeys: string[] = [];
   await page.route("**/api/bemax/conversations**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -31,6 +32,8 @@ test("reopens saved chat and sources, continues it, and starts a new conversatio
   await page.route("**/api/bemax/chat", async (route) => {
     const body = route.request().postDataJSON() as { conversationId: string; message: string };
     chatIds.push(body.conversationId);
+    turnKeys.push(route.request().headers()["idempotency-key"] ?? "");
+    if (turnKeys.length === 1) return route.fulfill({ status: 503, json: { error: "Fixture interrupted turn" } });
     histories[body.conversationId]!.push({ id: "m3", role: "user", content: body.message }, { id: "m4", role: "assistant", content: reply, metadata: { webSources: [source] } });
     await route.fulfill({ json: { response: reply, confidence: 0.5, memoriesUsed: [], webSources: [source] } });
   });
@@ -45,6 +48,9 @@ test("reopens saved chat and sources, continues it, and starts a new conversatio
   await expect(hud.getByText("Unsafe source")).toHaveCount(0);
   await hud.getByLabel("Ask BEEMAX").fill("Hello there");
   await hud.getByRole("button", { name: "Send" }).click();
+  await expect(hud.getByText("Fixture interrupted turn")).toBeVisible();
+  await hud.getByLabel("Ask BEEMAX").fill("Hello there");
+  await hud.getByRole("button", { name: "Send" }).click();
   const response = hud.getByRole("region", { name: "BEEMAX response" });
   await expect(response.getByRole("link", { name: "Source 1: Example source" })).toHaveAttribute("href", source.url);
   const weather = response.getByRole("link", { name: "Official forecast" });
@@ -53,7 +59,10 @@ test("reopens saved chat and sources, continues it, and starts a new conversatio
   await expect(response.getByRole("link", { name: "https://example.org/path?q=a&b=2" })).toHaveAttribute("href", "https://example.org/path?q=a&b=2");
   await expect(response.getByText("[Unsafe link](javascript:alert(1)) [web-9]", { exact: false })).toBeVisible();
   await expect(response.getByRole("link", { name: /Unsafe link|Source 9/ })).toHaveCount(0);
-  expect(chatIds).toEqual(["old"]);
+  expect(chatIds).toEqual(["old", "old"]);
+  expect(turnKeys[0]).toMatch(/^[a-f0-9-]{36}$/);
+  expect(turnKeys[1]).toBe(turnKeys[0]);
+  await expect(hud.getByRole("log").getByText("Hello there")).toHaveCount(1);
   await hud.getByRole("button", { name: "New conversation", exact: true }).click();
   await expect(hud.getByText("Earlier question")).toHaveCount(0);
   await hud.getByText("Recent conversations", { exact: true }).click();

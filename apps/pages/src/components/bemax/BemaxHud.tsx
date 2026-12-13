@@ -13,7 +13,7 @@ import { createMaxLayerProject, createProject } from "../../api/projects";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
 import { simulationCommand } from "../../bemax/routing/simulation-command";
 import { createResearchWorkflow, ensureResearchIcv } from "../../api/workflows";
-import type { ApiError } from "../../api/client";
+import { isRetryableApiError, type ApiError } from "../../api/client";
 import { SportsGameForm } from "./SportsGameForm";
 import { useGovernor } from "../../layouts/GovernorLayout";
 import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
@@ -80,6 +80,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   const [actionError, setActionError] = useState(false);
   const initialization = useRef<Promise<{ conversation: BemaxConversation | undefined; conversations: BemaxConversation[]; history: BemaxConversationMessage[] }> | null>(null);
   const conversationInFlight = useRef(false);
+  const pendingChat = useRef<{ conversationId: string; message: string; webSearch: boolean; key: string } | null>(null);
   const workflowInFlight = useRef(false);
   const workflowRequestId = useRef("");
   const directResearchRequest = useRef<{ name: string; key: string } | null>(null);
@@ -115,6 +116,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     conversationInFlight.current = true; setConversationBusy(true); setError("");
     try {
       const nextId = id ?? (await createConversation()).id;
+      pendingChat.current = null;
       const history = id ? await getConversationMessages(nextId) : [];
       setConversationId(nextId);
       setMediaProjectId("");
@@ -235,13 +237,18 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setActionError(true);
       return;
     }
+    const previousChat = pendingChat.current;
+    const retry = previousChat?.conversationId === conversationId && previousChat.message === message && previousChat.webSearch === webSearch;
+    const turnKey = retry ? previousChat.key : crypto.randomUUID();
+    pendingChat.current = { conversationId, message, webSearch, key: turnKey };
     setLoading(true); setMemoryLoading(true); setMemoryError(""); setActiveTools("running");
-    setMessages((previous) => [...previous, { role: "user", content: prompt }]);
+    if (!retry) setMessages((previous) => [...previous, { role: "user", content: prompt }]);
     const memoryRequest = searchMemory(prompt).then((items) => { setMemories(items); }).catch((cause: unknown) => {
       setMemoryError(cause instanceof Error ? cause.message : "Memory retrieval failed.");
     }).finally(() => setMemoryLoading(false));
     try {
-      const result = await chatBemax(conversationId, message, webSearch);
+      const result = await chatBemax(conversationId, message, webSearch, turnKey);
+      pendingChat.current = null;
       setResponse(result.response || "No response was returned.");
       setConfidence(result.confidence);
       setWebSources(result.webSources);
@@ -250,6 +257,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       void refreshConversations();
       await memoryRequest;
     } catch (cause) {
+      if (!isRetryableApiError(cause)) pendingChat.current = null;
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }

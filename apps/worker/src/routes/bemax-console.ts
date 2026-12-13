@@ -43,6 +43,19 @@ export async function bemaxConsoleApi(request: Request, env: Env): Promise<Respo
     const identity = await staffIdentity(request, env);
     if (!identity) return json({ error: "Staff sign-in required" }, 401);
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+    const id = searchParams.get("id");
+    if (id !== null) {
+      if (!/^[A-Za-z0-9_-]{1,200}$/.test(id) || searchParams.has("q")) return json({ error: "Invalid memory lookup" }, 400);
+      try {
+        const memory = await new D1MemoryRepository(env.DB).getById(id, identity.id);
+        if (!memory) return json({ error: "Memory not found" }, 404);
+        const { metadata } = memory;
+        return json({ id: memory.id, type: memory.type, label: memory.label, content: memory.content,
+          confidence: typeof metadata?.confidence === "number" ? metadata.confidence : 0.5,
+          provenance: typeof metadata?.conversationId === "string" && Array.isArray(metadata.sourceMessageIds)
+            ? { conversationId: metadata.conversationId, sourceMessageIds: metadata.sourceMessageIds } : null });
+      } catch { return json({ error: "Memory retrieval is unavailable" }, 503); }
+    }
     const query = searchParams.get("q")?.trim() ?? "";
     if (!query || query.length > 200) return json({ error: "A memory query of 1–200 characters is required" }, 400);
     try {

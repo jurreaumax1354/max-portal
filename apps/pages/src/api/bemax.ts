@@ -4,7 +4,7 @@ export interface BemaxConversation { id: string; title: string; createdAt: strin
 export interface BemaxConversationMessage { id: string; conversationId: string; role: "system" | "user" | "assistant"; content: string; createdAt: string; metadata?: { confidence?: number; webSources?: WebSource[] }; }
 export interface WebSource { id: string; title: string; url: string; snippet: string; pageStatus?: "read" | "unavailable" | "not_attempted"; pageText?: string; truncated?: boolean;
   contentSha256?: string; fetchedAt?: string; contentWarning?: "instruction-like content omitted"; }
-export interface BemaxChatResponse { response: string; memoriesUsed: string[]; confidence: number; memoriesCreated?: string[]; webSources?: WebSource[]; }
+export interface BemaxChatResponse { response: string; memoriesUsed: string[]; confidence: number; memoriesCreated?: string[]; memoryIdMap?: Record<string, string>; webSources?: WebSource[]; }
 export interface BemaxMemory { id: string; label: string; content: string; confidence: number; type: string; }
 export interface BemaxToolResult { success: boolean; output: unknown; }
 
@@ -18,9 +18,8 @@ export function listConversations() {
 export function getConversationMessages(conversationId: string) {
   return apiWithRetry<BemaxConversationMessage[]>(`/api/bemax/conversations/${encodeURIComponent(conversationId)}/messages`);
 }
-export function chatBemax(conversationId: string, message: string, webSearch = false) {
-  // Chat POSTs are deliberately not retried until the server supports idempotency keys.
-  return api<BemaxChatResponse>("/api/bemax/chat", { method: "POST", body: JSON.stringify({ conversationId, message, ...(webSearch ? { webSearch: true } : {}) }) });
+export function chatBemax(conversationId: string, message: string, webSearch = false, turnKey: string = crypto.randomUUID()) {
+  return api<BemaxChatResponse>("/api/bemax/chat", { method: "POST", headers: { "Idempotency-Key": turnKey }, body: JSON.stringify({ conversationId, message, ...(webSearch ? { webSearch: true } : {}) }) });
 }
 export function searchMemory(query: string) {
   return apiWithRetry<BemaxMemory[]>(`/api/bemax/memory?q=${encodeURIComponent(query)}`);
