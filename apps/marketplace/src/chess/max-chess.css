@@ -77,3 +77,28 @@ fieldset.chess-scene-controls { min-width:0; border:0; padding:0; }
 @media (prefers-reduced-motion:no-preference) {
   .battle-map button { transition:background-color .22s ease; }
 }
+.battle-header a,.development summary { color:#edcb85; }
+.development,#review-frame { scroll-margin-top:7rem; }
+.development { padding:clamp(.8rem,2vw,1.6rem); margin:1.25rem 0; background:#0f1c17; border:1px solid #536a59; border-radius:1rem; line-height:1.5; }
+.development h3,.development h4 { margin:.6rem 0; color:#f8e7c1; }
+.development summary { cursor:pointer; padding:.55rem 0; }
+.development select { display:block; background:#24382f; color:#fff4d9; border:1px solid #718979; border-radius:.4rem; padding:.6rem; }
+.development-track { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.75rem; margin:1rem 0; }
+.development-track > * { min-width:0; }
+.development-track article { background:#1c3027; border:1px solid #476052; padding:.8rem; border-radius:.75rem; }
+.development progress { display:block; width:100%; accent-color:#dcb874; margin:.65rem 0; }
+.development .battle-controls { align-items:center; }
+.development .pressure-series,.development-track details { max-height:19rem; overflow:auto; }
+.development .battle-studio { margin:1rem 0; }
+.battle-timeline { margin-top:1rem; border-top:1px solid #576c55; padding-top:1rem; overflow-wrap:anywhere; min-width:0; }
+.battle-timeline .battle-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); }
+.battle-timeline select { display:block; margin:.6rem 0; }
+.battle-timeline summary { color:#edcb85; cursor:pointer; padding:.45rem 0; }
+.battle-timeline .battle-controls { align-items:center; }
+.battle-commentary { padding:.8rem; background:#0e1b17; border-left:3px solid #edcb85; margin-bottom:1rem; }
+.career-log { max-height:21rem; overflow:auto; }
+.career-log > div { border-top:1px solid #476052; padding-bottom:.45rem; }
+.pressure-track { display:flex; overflow-x:auto; gap:3px; background:linear-gradient(#0f1c17 49%,#617565 50%,#0f1c17 51%); padding:.25rem; }
+.pressure-track button { position:relative; flex:1 0 26px; max-width:4rem; height:6rem; border:1px solid transparent; background:#b9d3980c; padding:0; cursor:pointer; }
+.pressure-track button[aria-pressed=true] { border-color:#edcb85; background:#edcb851a; }
+.pressure-track span { position:absolute; left:15%; right:15%; min-height:2px; border-radius:3px; }

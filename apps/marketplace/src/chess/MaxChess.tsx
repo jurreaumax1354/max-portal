@@ -4,6 +4,7 @@ import { Chess, type Square } from "chess.js";
 import { Link } from "react-router-dom";
 import { SharePosition } from "./SharePosition";
 import { destinations, position } from "./spatialContract";
+import { gameStatus } from "./battle";
 import BattleStudio from "./BattleStudio";
 import ChessScene from "./ChessScene";
 import ValidationLab from "./ValidationLab";
@@ -61,11 +62,12 @@ export default function MaxChess() {
   const legalMoves = destinations(board, selected);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? "hgfedcba" : "abcdefgh";
-  const status = board.isCheckmate()
-    ? `Checkmate — ${board.turn() === "w" ? "Black" : "White"} wins`
-    : board.isDraw()
-      ? "Draw"
-      : `${board.turn() === "w" ? "White" : "Black"} to move${board.isCheck() ? " — check" : ""}`;
+  const status = gameStatus(board);
+  const [manualSeek, setManualSeek] = useState(0);
+  function selectHistory(next: number | null) {
+    setManualSeek(value => value + 1);
+    seek(next);
+  }
 
   function persistGame() {
     setPly(null);
@@ -203,12 +205,12 @@ export default function MaxChess() {
           <p>Two-player chess on this device. Select a piece, then choose a highlighted destination.</p>
           <div className="chess-move-list" aria-label="Move history">
             {history.length === 0 ? <p>Moves will appear here.</p> : history.map((move, index) => (
-              <button key={index} aria-pressed={ply === index + 1} onClick={() => { setSelected(null); setPly(index + 1); }}>
+              <button key={index} aria-pressed={ply === index + 1} onClick={() => selectHistory(index + 1)}>
                 {move.color === "w" ? `${move.before.split(" ")[5]}. ` : index === 0 ? `${move.before.split(" ")[5]}… ` : ""}{move.san}
               </button>
             ))}
           </div>
-          {!!history.length && <button onClick={() => { setSelected(null); setPly(ply === null ? 0 : null); }}>
+          {!!history.length && <button onClick={() => selectHistory(ply === null ? 0 : null)}>
             {ply === null ? "Replay from start" : "Return to live board"}
           </button>}
           <SharePosition snapshot={snapshot} />
@@ -216,7 +218,7 @@ export default function MaxChess() {
       </section>
 
       <p className="chess-play-note">Local two-player chess · Standard rules · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
-      <BattleStudio fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} />
+      <BattleStudio arenaStatus={status} manualSeek={manualSeek} fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} />
       <Tournament />
       <ValidationLab fen={game.fen()} onApplyFen={applyPositionFen} />
       <footer className="chess-end">

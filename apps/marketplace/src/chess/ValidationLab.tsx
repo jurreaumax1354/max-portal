@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import Development from "./PlayerDevelopment";
 import { Chess } from "chess.js";
 import {
   OPENING_CHAOS_SCAFFOLDS,
@@ -157,6 +158,7 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
         </dl> : <p role="status">Unable to evaluate telemetry for the current FEN.</p>}
       </div>
     </section>
+    <Development records={games} />
     <div className="validation-layout"><form className="validation-import" onSubmit={addGame}>
       <span className="chess-small-label">01 / ADD A GAME</span><h3>Start with the record.</h3><p>Paste one PGN or choose a PGN file. Select the side played by the person being reviewed.</p>
       <label htmlFor="validation-pgn">PGN text</label><textarea id="validation-pgn" value={pgn} maxLength={limit} onChange={event => setPgn(event.target.value)} placeholder="Paste a complete game record" />
