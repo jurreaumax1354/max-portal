@@ -1,3 +1,4 @@
+import { accuracySource } from "../../../../services/sports-accuracy/projection.js";
 import type { Env } from "../types.js";
 import type { SportsCommand } from "../../../../services/sports-orchestrator/commands.js";
 import { sportsApi } from "../routes/sports.js";
@@ -38,7 +39,7 @@ export async function invokeSportsCommand(env: Env, command: SportsCommand): Pro
   }
   if (command.toolId === "sports.accuracy") {
     const spread = normalizedSpreadSql("pv");
-    const metrics = await env.DB.prepare(`SELECT COUNT(*) AS sampleSize, COALESCE(AVG(a.win_correct),0) AS winAccuracy, COALESCE(AVG(CASE WHEN (${spread}) IS NULL THEN NULL WHEN ABS(a.actual_home_score-a.actual_away_score+(${spread}))<=3.5 THEN 1 ELSE 0 END),0) AS spreadAccuracy, COUNT(${spread}) AS spreadSampleSize, COALESCE(AVG(a.total_accurate),0) AS totalAccuracy, COALESCE(AVG(a.brier_score),0) AS meanBrierScore FROM sports_accuracy a JOIN sports_games g ON g.id=a.game_id JOIN sports_prediction_versions pv ON pv.id=a.prediction_version_id WHERE g.league_id IN ('league_nfl','league_nba')`).first();
+    const metrics = await env.DB.prepare(`SELECT COUNT(*) AS sampleSize, COALESCE(AVG(a.win_correct),0) AS winAccuracy, COALESCE(AVG(CASE WHEN (${spread}) IS NULL THEN NULL WHEN ABS(a.actual_home_score-a.actual_away_score+(${spread}))<=3.5 THEN 1 ELSE 0 END),0) AS spreadAccuracy, COUNT(${spread}) AS spreadSampleSize, COALESCE(AVG(a.total_accurate),0) AS totalAccuracy, COALESCE(AVG(a.brier_score),0) AS meanBrierScore FROM ${await accuracySource(env.DB)} a JOIN sports_games g ON g.id=a.game_id JOIN sports_prediction_versions pv ON pv.id=a.prediction_version_id WHERE g.league_id IN ('league_nfl','league_nba')`).first();
     return json(metrics);
   }
   if (command.toolId === "sports.games") {

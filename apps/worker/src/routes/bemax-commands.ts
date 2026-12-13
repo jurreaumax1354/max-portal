@@ -9,7 +9,7 @@ const idPattern = /^[A-Za-z0-9_-]{1,120}$/;
 const now = () => new Date().toISOString();
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))), (b) => b.toString(16).padStart(2, "0")).join("");
 
-type ToolId = SportsCommand["toolId"] | "read.dashboard" | "read.workflows" | "read.icvs" | "read.approvals" | "read.workflow" | "read.icv" |
+type ToolId = "sports.reconciliation" | "sports.evidence" | "sports.correct" | "sports.grades" | SportsCommand["toolId"] | "read.dashboard" | "read.workflows" | "read.icvs" | "read.approvals" | "read.workflow" | "read.icv" |
   "project.create" | "workflow.create" | "workflow.queue" | "workflow.cancel" | "workflow.requeue" |
   "icv.activate" | "icv.suspend" | "icv.archive" | "approval.approve" | "approval.reject" | "approval.override";
 type Intent = { toolId: ToolId; input: Record<string, string> };
@@ -110,12 +110,22 @@ async function currentSnapshot(request: Request, env: Env, intent: Intent): Prom
   return JSON.stringify({ kind: "new-resource", inputHash: await hash(JSON.stringify(intent.input)) });
 }
 
-async function audit(env: Env, actor: string, proposalId: string | null, toolId: string, event: string, detail: unknown) {
-  await env.DB.prepare("INSERT INTO bemax_command_events(id,proposal_id,actor_id,tool_id,event_type,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
-    .bind(crypto.randomUUID(), proposalId, actor, toolId, event, JSON.stringify(detail), now()).run();
+function auditStatement(env: Env, actor: string, proposalId: string | null, toolId: string, event: string, detail: unknown, id = crypto.randomUUID()) {
+  return env.DB.prepare("INSERT INTO bemax_command_events(id,proposal_id,actor_id,tool_id,event_type,details_json,created_at) VALUES(?,?,?,?,?,?,?)")
+    .bind(id, proposalId, actor, toolId, event, JSON.stringify(detail), now());
 }
 
-export async function bemaxCommandsApi(request: Request, env: Env): Promise<Response | null> {
+async function audit(...args: Parameters<typeof auditStatement>) {
+  await auditStatement(...args).run();
+}
+
+// Only the isolated D1 harness supplies this adapter. No request or deployed configuration enables it.
+type LocalHistory = typeof import("../../../../services/sports-accuracy/history.js") & {
+  publishedPage?: typeof import("../sports-scan.js").publishedPage;
+  reconcileSports?: typeof import("../sports-reconciliation.js").reconcileSports;
+  inspectEvidence?: (db: D1Database, id: string) => Promise<unknown>;
+};
+export async function bemaxCommandsApi(request: Request, env: Env, localHistory?: LocalHistory): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname !== "/api/bemax/commands/preview" && url.pathname !== "/api/bemax/commands/execute") return null;
   const identity = await staffIdentity(request, env);
@@ -128,21 +138,44 @@ export async function bemaxCommandsApi(request: Request, env: Env): Promise<Resp
 
   if (url.pathname.endsWith("/preview")) {
     if (Object.keys(body).length !== 1 || typeof body.command !== "string") return json({ error: "Expected only a command string" }, 400);
-    const parsed = parseGovernorCommand(body.command);
+    const page = localHistory?.publishedPage && /^show sports reconciliation ([a-f0-9-]{36}) page ([1-9]\d{0,2})$/.exec(body.command);
+    if (page && localHistory?.publishedPage) {
+      try {
+        const report = await localHistory.publishedPage(env.DB, page[1], Number(page[2]));
+        await audit(env, identity.id, null, "sports.reconciliation", "read", { executionId: report.executionId, digest: report.digest, page: report.page });
+        return json(report);
+      } catch { return json({ error: "No verified published page" }, 409); }
+    }
+    if (body.command === "show sports reconciliation" && localHistory?.reconcileSports) {
+      const report = await localHistory.reconcileSports(env.DB);
+      await audit(env, identity.id, null, "sports.reconciliation", "read", { executionId: report.executionId, digest: report.digest });
+      return json(report);
+    }
+    const evidence = localHistory?.inspectEvidence && /^show sports evidence ([\w-]{1,120})$/.exec(body.command);
+    if (evidence && localHistory?.inspectEvidence) {
+      try {
+        const trace = await localHistory.inspectEvidence(env.DB, evidence[1]);
+        await audit(env, identity.id, null, "sports.evidence", "read", { status: 200 });
+        return json(trace);
+      } catch { return json({ error: "Evidence unavailable or inconsistent" }, 409); }
+    }
+    const parsed = parseGovernorCommand(body.command) ?? localHistory?.parseHistoryCommand(body.command);
     if (!parsed) return json({ error: "Command is not supported. Use a listed read or explicit action command." }, 400);
     try {
-      if (!writeTools.has(parsed.toolId)) {
-        const result = await invoke(request, env, parsed);
+      if (parsed.toolId !== "sports.correct" && !writeTools.has(parsed.toolId)) {
+        const result = parsed.toolId === "sports.grades" && localHistory
+          ? json(await localHistory.resultHistory(env.DB, parsed.input.gameId)) : await invoke(request, env, parsed);
         await audit(env, identity.id, null, parsed.toolId, "read", { status: result.status });
         return new Response(result.body, { status: result.status, headers: { "Content-Type": result.headers.get("Content-Type") ?? "application/json", "Cache-Control": "no-store" } });
       }
-      const snapshot = await currentSnapshot(request, env, parsed);
+      const snapshot = parsed.toolId === "sports.correct" && localHistory
+        ? JSON.stringify(await localHistory.correctionPlan(env.DB, parsed.input)) : await currentSnapshot(request, env, parsed);
       const id = crypto.randomUUID(); const created = now(); const expires = new Date(Date.now() + 5 * 60_000).toISOString();
       const inputJson = JSON.stringify(parsed.input); const inputHash = await hash(inputJson);
       await env.DB.prepare("INSERT INTO bemax_command_proposals(id,actor_id,tool_id,input_json,input_hash,snapshot_json,status,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,'pending',?,?,?)")
         .bind(id, identity.id, parsed.toolId, inputJson, inputHash, snapshot, expires, created, created).run();
       await audit(env, identity.id, id, parsed.toolId, "proposed", { expiresAt: expires, snapshot });
-      return json({ proposalId: id, toolId: parsed.toolId, input: parsed.input, preview: parsed.toolId.startsWith("sports.") ? "This creates a stored, synthetic baseline result. Confirm to proceed." : "This action will use the existing Portal-OS1 operation. Confirm to proceed.", expiresAt: expires, snapshot }, 201);
+      return json({ proposalId: id, toolId: parsed.toolId, input: parsed.input, preview: parsed.toolId === "sports.correct" ? "Confirm this historical result correction and replacement grades." : parsed.toolId.startsWith("sports.") ? "This creates a stored, synthetic baseline result. Confirm to proceed." : "This action will use the existing Portal-OS1 operation. Confirm to proceed.", expiresAt: expires, snapshot }, 201);
     } catch (error) { return json({ error: error instanceof Error ? error.message : "Unable to preview command" }, 409); }
   }
 
@@ -150,6 +183,7 @@ export async function bemaxCommandsApi(request: Request, env: Env): Promise<Resp
   const proposal = await env.DB.prepare("SELECT id,actor_id,tool_id,input_json,input_hash,snapshot_json,status,expires_at,result_json FROM bemax_command_proposals WHERE id=?")
     .bind(body.proposalId).first<{ id: string; actor_id: string; tool_id: string; input_json: string; input_hash: string; snapshot_json: string; status: string; expires_at: string; result_json: string | null }>();
   if (!proposal || proposal.actor_id !== identity.id) return json({ error: "Proposal not found" }, 404);
+  if (proposal.tool_id === "sports.correct" && !localHistory) return json({ error: "Command is unavailable" }, 409);
   if (proposal.status === "completed" && proposal.result_json) return json({ result: JSON.parse(proposal.result_json), replayed: true });
   if (proposal.status !== "pending") return json({ error: "Proposal is no longer executable", status: proposal.status }, 409);
   if (Date.parse(proposal.expires_at) <= Date.now()) {
@@ -157,8 +191,28 @@ export async function bemaxCommandsApi(request: Request, env: Env): Promise<Resp
     return json({ error: "Proposal expired; preview the command again" }, 409);
   }
   const intent = { toolId: proposal.tool_id as ToolId, input: JSON.parse(proposal.input_json) as Record<string, string> };
-  if (await hash(proposal.input_json) !== proposal.input_hash || !writeTools.has(intent.toolId)) return json({ error: "Proposal integrity check failed" }, 409);
+  const correction = intent.toolId === "sports.correct" && localHistory;
+  if (await hash(proposal.input_json) !== proposal.input_hash || (!correction && !writeTools.has(intent.toolId))) return json({ error: "Proposal integrity check failed" }, 409);
   try {
+    if (correction) {
+      const plan = await correction.correctionPlan(env.DB, intent.input);
+      if (JSON.stringify(plan) !== proposal.snapshot_json) return json({ error: "Correction target changed" }, 409);
+      const confirmationId = crypto.randomUUID();
+      const at = now();
+      const payload = { status: 200, body: { resultId: intent.input.resultId, revision: plan.revision, proposalId: proposal.id } };
+      // Include the proposal claim, audit events, domain writes and replay receipt in one rollback boundary.
+      await env.DB.batch([
+        env.DB.prepare(`UPDATE bemax_command_proposals SET status='executing',updated_at=?
+          WHERE id=? AND actor_id=? AND status='pending' AND expires_at>? AND input_hash=? AND snapshot_json=?`)
+          .bind(at, proposal.id, identity.id, at, proposal.input_hash, proposal.snapshot_json),
+        auditStatement(env, identity.id, proposal.id, intent.toolId, "confirmed", {snapshot: proposal.snapshot_json}, confirmationId),
+        ...correction.correctionWrites(env.DB, intent.input, plan, {proposalId:proposal.id, actor:identity.id, confirmationId, hash:proposal.input_hash, at}),
+        env.DB.prepare("UPDATE bemax_command_proposals SET status='completed',result_json=?,updated_at=? WHERE id=? AND status='executing'")
+          .bind(JSON.stringify(payload), at, proposal.id),
+        auditStatement(env, identity.id, proposal.id, intent.toolId, "completed", payload),
+      ]);
+      return json({ result: payload, replayed: false });
+    }
     if (await currentSnapshot(request, env, intent) !== proposal.snapshot_json) return json({ error: "Target changed since preview; request a fresh preview" }, 409);
   } catch (error) { return json({ error: error instanceof Error ? error.message : "Unable to revalidate target" }, 409); }
   const claim = await env.DB.prepare("UPDATE bemax_command_proposals SET status='executing',updated_at=? WHERE id=? AND actor_id=? AND status='pending'").bind(now(), proposal.id, identity.id).run();

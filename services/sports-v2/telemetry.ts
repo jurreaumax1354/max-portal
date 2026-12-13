@@ -1,3 +1,4 @@
+import { accuracySource } from "../sports-accuracy/projection.js";
 export type DriftSeverity = "nominal" | "warning" | "critical";
 
 export interface ModelLeaderboardRow {
@@ -111,9 +112,9 @@ export function evaluateCalibrationDrift(
 const baseSelect = `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
                            win_correct, brier_score, settled_at
                     FROM sports_accuracy ORDER BY settled_at DESC LIMIT 500`;
-const clvSelect = `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
+const clvSelect = (source: string) => `SELECT game_id, model_version, predicted_home_win_prob, actual_home_score, actual_away_score,
                            win_correct, brier_score, spread_clv, total_clv, prob_clv, settled_at
-                    FROM sports_accuracy ORDER BY settled_at DESC LIMIT 500`;
+                    FROM ${source} ORDER BY settled_at DESC LIMIT 500`;
 
 function isMissingClvColumns(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -144,7 +145,7 @@ async function getAccuracyRows(db: SportsTelemetryDatabase): Promise<RawAccuracy
   }
 
   try {
-    const result = await db.prepare(clvSelect).all<RawAccuracyTelemetryRow>();
+    const result = await db.prepare(clvSelect(await accuracySource(db))).all<RawAccuracyTelemetryRow>();
     return result.results.map((row) => ({
       ...row,
       spread_clv: typeof row.spread_clv === "number" && Number.isFinite(row.spread_clv) ? row.spread_clv : null,
