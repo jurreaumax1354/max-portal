@@ -483,6 +483,14 @@ it('compares repeated tasks across assignment windows without scoring rejection 
   expect(await compare()).toEqual(trace);
   expect(trace?.baselines).toMatchObject([{previous:{approval:{value:1}},current:{rejected:1,failures:0,attribution:{value:1},correctness:null,calibration:null}}]);
   expect(trace?.baselines?.[0].changes).toContainEqual({metric:'approval',delta:-1,regression:true});
+  expect(trace?.projectBaselines).toHaveLength(2);
+  const project = trace!.projectBaselines!.find(group => group.projectId === latest.projectId)!;
+  expect(project.baselines).toMatchObject([{ previous:{assignments:0}, current:{assignments:1,rejected:1} }]);
+  expect(project.baselines[0]!.changes.every(change => change.delta === null)).toBe(true);
+  await bindings.DB.prepare("UPDATE orchestration_reviews SET actor='unrelated' WHERE step_id=?").bind(latest.stepId).run();
+  const reread = await compare();
+  expect(reread?.observations[0]).toMatchObject({review:null, reviewer:null, reviewedAt:null});
+  expect(reread?.baselines?.[0].current).toMatchObject({unreviewed:1, approval:{value:null}});
 });
 
 it('replays fixed records with incomplete, disputed and failed outcomes independently',async()=>{

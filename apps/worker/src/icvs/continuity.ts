@@ -40,7 +40,8 @@ LEFT JOIN bemax_conversation_projects link ON link.project_id=p.id
 LEFT JOIN bemax_conversations c ON c.id=link.conversation_id AND c.owner_id=p.actor
 LEFT JOIN orchestration_results pr ON pr.step_id=s.id
 LEFT JOIN project_icv_operations op ON op.step_id=s.id AND op.project_id=p.id
-LEFT JOIN orchestration_reviews v ON v.step_id=s.id AND v.project_id=p.id
+LEFT JOIN orchestration_reviews v ON v.step_id=s.id AND v.project_id=p.id AND v.actor=p.actor
+  AND length(trim(v.reason))>0 AND julianday(v.reviewed_at) BETWEEN julianday(pr.created_at) AND julianday('now')
 LEFT JOIN research_resolutions res ON res.workflow_id=w.workflow_id AND res.icv_id=a.icv_id AND s.id IS NULL
 LEFT JOIN research_executions e ON e.assignment_id=a.id AND e.workflow_id=w.workflow_id AND s.id IS NULL
 LEFT JOIN workflow_results r ON r.execution_id=e.id AND r.assignment_id=a.id AND r.workflow_id=w.workflow_id AND r.icv_id=a.icv_id
@@ -223,6 +224,17 @@ export async function individualReport(
     (rows.results as Row[]).slice(0, 50).map(observation),
   );
   const truncated = rows.results.length > 50;
+  // Identical task labels can span multiple projects of one Governor. Preserve
+  // the owner-wide trend, but never use it to describe an individual project.
+  const projects = new Map<string, Observation[]>();
+  if (!truncated) {
+    for (const row of observations) {
+      if (!row.projectId) continue;
+      const group = projects.get(row.projectId) ?? [];
+      group.push(row);
+      projects.set(row.projectId, group);
+    }
+  }
   return {
     icvId,
     registration: binding.status,
@@ -231,5 +243,8 @@ export async function individualReport(
     truncated,
     windows: [from.toISOString(), split.toISOString(), until.toISOString()],
     baselines: truncated ? null : evaluate(observations, split.toISOString()),
+    projectBaselines: truncated ? null : Array.from(projects, ([projectId, group]) => ({
+      projectId, baselines: evaluate(group, split.toISOString()),
+    })),
   };
 }
