@@ -36,3 +36,23 @@ describe("provenance recorder", () => {
     expect(incomplete.verify("entity", () => 0)).toMatchObject({ valid: false, reason: expect.stringContaining("previous") });
   });
 });
+
+it("invalidates dependent replay after source loss without replaying another entity's payload", () => {
+  const entries = [
+    { ...event("source"), entityId: "first" },
+    { ...event("judgment", ["source"]), entityId: "second" },
+    event("outcome", ["judgment"]),
+    { ...event("isolated", ["absent"]), entityId: "unrelated" },
+  ];
+  function check(history: ProvenanceEvent[]) {
+    const recorder = new ProvenanceRecorder();
+    for (const entry of history) recorder.record(entry);
+    const seen: string[] = [];
+    const verification = recorder.verify("entity", (_, entry) => seen.push(entry.id));
+    return { valid: verification.valid, seen };
+  }
+  expect(check(entries)).toEqual({ valid: true, seen: ["outcome"] });
+  expect(check(entries.slice(1))).toEqual({ valid: false, seen: [] });
+  expect(check([{ ...event("prior"), entityId: "first" }, ...entries])).toEqual({ valid: false, seen: [] });
+  expect(check(entries)).toEqual({ valid: true, seen: ["outcome"] });
+});
