@@ -1,4 +1,4 @@
-import { storedEvidence, readyDependencies } from "../../project-evidence.js";
+import { reviewJournal, storedEvidence, readyDependencies } from "../../project-evidence.js";
 import { maximumAgeDays } from "../../research-source.js";
 import { researchAttribution } from "../../icvs/continuity.js";
 import { timestamp, type Finding, type Evidence } from "./qualification.js";
@@ -17,7 +17,7 @@ export async function projectFindings(
   const steps = await db
     .prepare(
       `SELECT dep.id,dep.name,dep.step_key,dep.capability,dep.icv_id,dep.assignment_id,dep.workflow_id,
-    r.id AS result,r.summary,r.payload,r.created_at,v.id AS review,v.reviewed_at,
+    r.id AS result,r.summary,r.payload,r.created_at,v.id AS review,v.reviewed_at,${reviewJournal} AS journal,
     (SELECT json_extract(pr.payload,'$.discovery.question') FROM orchestration_dependencies d
      JOIN orchestration_steps parent ON parent.id=d.depends_on JOIN orchestration_results pr ON pr.step_id=parent.id
      WHERE d.step_id=dep.id AND parent.step_key='discovery') AS question
@@ -29,7 +29,7 @@ export async function projectFindings(
     ORDER BY dep.step_key LIMIT 9`,
     )
     .bind(project, owner)
-    .all<Record<string, string>>();
+    .all<Record<string, string> & { journal: number }>();
   if (steps.results.length > 8) throw new Error("Project evidence exceeds the plan limit");
   return steps.results.map((row) => {
     const research = row.capability === "research";
@@ -87,6 +87,9 @@ export async function projectFindings(
     if (!(timestamp(row.created_at!) <= timestamp(row.reviewed_at!) && timestamp(row.reviewed_at!) <= now)) {
       evidence.status = "unavailable";
       evidence.reason = "Invalid result or review chronology";
+    } else if (!row.journal) {
+      evidence.status = "unavailable";
+      evidence.reason = "Review does not match the project journal";
     }
     return { evidence, subject: row.step_key!, text: `${row.step_key} ${row.name} ${value}`, value };
   });

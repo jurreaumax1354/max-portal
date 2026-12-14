@@ -262,17 +262,19 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       // Keep the lineage guard in the same atomic statement but outside the
       // nested receipt check to respect D1's expression depth limit.
       const checkParents = stepId && decision === "approved";
-      const guard = checkParents ? `WITH eligible AS MATERIALIZED (
-        SELECT s.id FROM orchestration_steps s WHERE s.id=? AND ${readyDependencies})` : "";
+      const guard = checkParents ? `eligible AS MATERIALIZED (
+        SELECT s.id FROM orchestration_steps s WHERE s.id=? AND ${readyDependencies}),` : "";
       const evidence = stepId
         ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence}
             ${checkParents ? "AND dep.id IN (SELECT id FROM eligible)" : ""})`
         : `EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id) AND NOT EXISTS (
             SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})`;
-      const statements = [env.DB.prepare(`${guard} INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at)
-        VALUES(?,(SELECT p.id FROM orchestration_projects p WHERE p.id=? AND p.actor=? AND ${liveGovernor} AND ${evidence}),?,?,?,?,?,?)`)
-        .bind(...(checkParents ? [stepId] : []),crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
-          ...(stepId ? [stepId] : []),stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
+      const statements = [env.DB.prepare(`WITH ${guard} authorized AS MATERIALIZED (
+        SELECT p.id FROM orchestration_projects p WHERE p.id=? AND p.actor=? AND ${liveGovernor} AND ${evidence})
+        INSERT INTO orchestration_reviews(id,project_id,step_id,actor,request_key,reason,decision,reviewed_at)
+        VALUES(?,(SELECT id FROM authorized),?,?,?,?,?,?)`)
+        .bind(...(checkParents ? [stepId] : []),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
+          ...(stepId ? [stepId] : []),crypto.randomUUID(),stepId,identity.id,key,body.reason.trim(),decision,reviewedAt)];
       if (stepId && decision === "approved") {
         const sequential = await env.DB.prepare(`SELECT p.module,p.actor,p.correlation_id,s.step_key FROM max_layer_sequential_projects m
           JOIN orchestration_projects p ON p.id=m.project_id JOIN orchestration_steps s ON s.project_id=p.id

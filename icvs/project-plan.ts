@@ -52,3 +52,11 @@ export function parseProjectPlan(input: Record<string, unknown>): ProjectPlan | 
   if (!steps.every((step) => visit(step.key))) return null;
   return { name: input.name.trim(), module: input.module, steps };
 }
+
+/** A bounded investigation ends after analysis. Both steps still require Governor review. */
+export function investigationPlan(name: string, module: string): ProjectPlan {
+  return { name, module, steps: [
+    { key: "research", name: `Research ${name}`, capability: "research", dependsOn: [] },
+    { key: "analysis", name: `Analyze ${name}`, capability: "analysis", dependsOn: ["research"] },
+  ] };
+}

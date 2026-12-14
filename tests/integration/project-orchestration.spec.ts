@@ -1,3 +1,5 @@
+import { projectFindings } from "../../apps/worker/src/bemax/evidence/project";
+import { investigationPlan } from "../../icvs/project-plan";
 import { projectObjective } from "../../apps/pages/src/components/project-status";
 import type { Project } from "../../apps/pages/src/api/projects";
 import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
@@ -75,7 +77,15 @@ describe("project orchestration", () => {
     expect((await call("/api/projects?excludeCancelled=maybe")).status).toBe(400);
   });
   it("runs two ICVs in dependency order, requires reviews and retains workflow lineage", async () => {
-    const project=await createProject();
+    const queued = await call("/api/projects", investigationPlan("Assess the available sources", "max-sport"));
+    expect(queued.status).toBe(201);
+    const project = await queued.json<View>();
+    expect(project.status).toBe("queued");
+    expect(project.steps).toHaveLength(2);
+    for (const token of ["synthetic-operator-token", "synthetic-second-governor-token"]) {
+      expect((await call(`/api/projects/${project.id}/start`, {}, crypto.randomUUID(), runtime, token)).status).toBe(403);
+    }
+    expect((await view(project.id)).status).toBe("queued");
     const started=await call(`/api/projects/${project.id}/start`,{});
     expect(started.status).toBe(202);
     let current=await view(project.id);
@@ -117,6 +127,30 @@ describe("project orchestration", () => {
       expect((await call(`/api/projects/${project.id}/steps/${parent.id}/review`,{reason:"Inspect",decision})).status).toBe(409);
     }
     expect((await view(project.id)).steps.find(s=>s.stepKey==="analysis")?.status).toBe("pending");
+  });
+  it.each(["wrong review ID", "review before result"])("withholds disputed approval from handoff and continuity: %s", async (fault) => {
+    const project = await createProject();
+    const parent = project.steps.find(s => s.stepKey === "research")!;
+    const child = project.steps.find(s => s.stepKey === "analysis")!;
+    const approve = (id: string) => call(`/api/projects/${project.id}/steps/${id}/review`, { reason: "Checked inputs" });
+    const observation = async () => (await report(runtime))?.observations.find(row => row.stepId === parent.id);
+    await call(`/api/projects/${project.id}/start`, {});
+    expect((await approve(parent.id)).status).toBe(200);
+    expect((await observation())?.review).toBe("approved");
+    expect((await view(project.id)).steps.find(s => s.id === child.id)?.status).toBe("review");
+
+    const findings = () => projectFindings(bindings.DB, "governor", project.id, Date.now(), "research");
+    expect(await findings()).toMatchObject([{ evidence: { status: "verified" } }]);
+    const mutation = fault === "wrong review ID"
+      ? "details=json_set(details,'$.reviewId','other')"
+      : "rowid=-rowid";
+    await bindings.DB.prepare(`UPDATE orchestration_events SET ${mutation} WHERE step_id=? AND event_type='review_recorded'`)
+      .bind(parent.id).run();
+    const snapshot = await (await call(`/api/projects/${project.id}`)).json<Project>();
+    expect(projectObjective(snapshot, project.id, "governor")).toMatchObject({ blocked: true });
+    expect(await findings()).toMatchObject([{ evidence: { status: "unavailable", reason: expect.stringContaining("journal") } }]);
+    expect(await observation()).toMatchObject({ resultId: expect.any(String), review: null, reviewedAt: null, reviewer: null });
+    expect((await approve(child.id)).status).toBe(409);
   });
   it("withholds a third ICV's approval when an earlier ancestor loses its proof", async () => {
     const project = await (await call("/api/projects", { ...plan, steps: [...plan.steps,

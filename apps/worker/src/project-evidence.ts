@@ -15,20 +15,37 @@ export const storedEvidence = `EXISTS (
   JOIN workflows w ON w.workflow_id=dep.workflow_id AND w.created_by=owner.actor AND w.correlation_id=owner.correlation_id
   JOIN icv_assignments a ON a.id=dep.assignment_id AND a.workflow_id=w.workflow_id AND a.assigned_by=owner.actor
   LEFT JOIN project_icv_operations op ON op.step_id=dep.id
-  WHERE r.step_id=dep.id AND a.icv_id=dep.icv_id AND a.status='completed' AND w.status=dep.status
+  WHERE (r.step_id,a.icv_id,a.status,w.status) IS (dep.id,dep.icv_id,'completed',dep.status)
+    AND julianday(r.created_at) BETWEEN julianday(a.assigned_at) AND julianday('now')
     AND length(trim(r.summary))>0 AND json_type(r.payload)='object'
-    AND (SELECT count(*)=1 AND min(json_extract(e.details,'$.resultId'))=r.id
-      FROM orchestration_events e WHERE e.project_id=owner.id AND e.step_id=dep.id AND e.actor=owner.actor
-        AND e.correlation_id=owner.correlation_id AND e.event_type='result_stored')
+    AND (SELECT count(*)=1 AND (e.actor,e.correlation_id,json_extract(e.details,'$.resultId'),e.created_at)
+        IS (owner.actor,owner.correlation_id,r.id,r.created_at)
+      FROM orchestration_events e WHERE e.project_id=owner.id AND e.step_id=dep.id AND e.event_type='result_stored')
     AND (op.step_id IS NULL OR (op.status,op.project_id,json_extract(op.response,'$.workflowId'),
       json_extract(op.response,'$.stepId'),json_extract(op.response,'$.assignmentId'),json_extract(op.response,'$.icvId'),
       json_extract(op.response,'$.projectId'),json_extract(op.response,'$.summary'),json_extract(op.response,'$.payload'))
       IS ('completed',owner.id,dep.workflow_id,dep.id,dep.assignment_id,dep.icv_id,owner.id,r.summary,r.payload))
 )`;
+// v is the owner's step review. Count all receipts so a conflicting duplicate
+// cannot be hidden by filtering on its details. Portal orders ties by rowid.
+export const reviewJournal = `EXISTS (
+  SELECT 1 FROM orchestration_events j
+  JOIN orchestration_projects p0 ON p0.id=j.project_id
+  JOIN orchestration_results r0 ON r0.step_id=j.step_id
+  JOIN orchestration_events e0 ON e0.step_id=j.step_id AND e0.project_id=j.project_id
+  WHERE (j.project_id,j.step_id,j.event_type,j.actor,j.correlation_id,j.created_at,json_extract(j.details,'$.resultId'))
+    IS (v.project_id,v.step_id,'result_stored',v.actor,p0.correlation_id,r0.created_at,r0.id)
+    AND (e0.event_type,e0.actor,e0.correlation_id,e0.created_at,json_extract(e0.details,'$.reviewId'),
+      json_extract(e0.details,'$.decision'),json_extract(e0.details,'$.reason'))
+      IS ('review_recorded',v.actor,p0.correlation_id,v.reviewed_at,v.id,v.decision,v.reason)
+    AND j.rowid<e0.rowid
+    AND (SELECT count(*) FROM orchestration_events x WHERE x.step_id=v.step_id AND x.project_id=v.project_id
+      AND x.event_type IN ('result_stored','review_recorded'))=2
+)`;
 export const approvedEvidence = `(dep.status='completed' AND ${storedEvidence} AND EXISTS (
   SELECT 1 FROM orchestration_reviews v JOIN orchestration_projects owner ON owner.id=v.project_id
   WHERE v.project_id=dep.project_id AND v.step_id=dep.id AND v.actor=owner.actor AND v.decision='approved'
-    AND length(trim(v.reason))>0
+    AND ${reviewJournal} AND length(trim(v.reason))>0
     AND julianday(v.reviewed_at) BETWEEN (SELECT julianday(created_at) FROM orchestration_results WHERE step_id=dep.id) AND julianday('now')))`;
 // Recheck the entire project-local lineage at each authority boundary. UNION
 // deduplicates shared ancestors and terminates even for a malformed cycle.
