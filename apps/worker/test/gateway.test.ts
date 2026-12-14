@@ -153,6 +153,72 @@ describe("BEEMAX gateway boundary", () => {
 });
 
 describe("host-bound kernel services", () => {
+  it("scopes restored reads to the issuing session, project and active ICV", async () => {
+    const { signStaffJwt } = await import("../src/staff-jwt");
+    const { gatewayServices } = await import("../src/gateway");
+    const { gateway } = await import("../../../services/api-gateway/src/index");
+    const { Kernel } = await import("../../../max-core/runtime/index");
+    const { captureRuntimeSnapshot, restoreRuntimeSnapshot } = await import("../../../max-core/runtime/recovery/RecoveryPolicy");
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const local = { ...bindings, STAFF_JWT_SECRET: "synthetic-only-signing-key-at-least-32-characters" };
+    const ownerId = "governor", sessionId = crypto.randomUUID(), icvId = "analysis-icv";
+    const now = Date.now(), stamp = new Date(now).toISOString();
+    await local.DB.batch([
+      local.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+        .bind(sessionId, ownerId, now, now + 60000),
+      local.DB.prepare(`INSERT INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at)
+        VALUES(?,?,'analysis','global','inactive','governor','governor',?,?)`).bind(icvId, icvId, stamp, stamp),
+      local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId),
+    ]);
+    const token = await signStaffJwt(local, { userId: ownerId, role: "Governor", sessionId, tokenId: crypto.randomUUID() });
+    const headers = { Authorization: `Bearer ${token}` };
+    const created = await request("/api/projects", {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ name: "Local project", module: "max-sport",
+        steps: [{ key: "analysis", name: "Analyze input", capability: "analysis", dependsOn: [] }] }),
+    }, local);
+    expect(created.status).toBe(201);
+    const { id: projectId } = await created.json() as { id: string };
+    const source = new Kernel();
+    const factory = (id: string) => () => ({ id, name: id, async initialize() { throw new Error("unexpected start"); },
+      async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
+    const icvs = new Map([icvId, "other"].map((id) => [id, factory(id)] as const));
+    for (const create of icvs.values()) source.icvs.register(create());
+    const kernel = await restoreRuntimeSnapshot(captureRuntimeSnapshot(source), { icvs, objects: new Map() });
+    const recorder = new ProvenanceRecorder();
+    const event = { id: "one", entityId: projectId, source: icvId, type: "count", version: "1", timestamp: 1,
+      payload: 1, dependencies: [] };
+    recorder.record(event);
+    recorder.record({ ...event, id: "foreign", entityId: "another" });
+    recorder.record({ ...event, id: "private", source: "other" });
+    recorder.record({ ...event, id: "mixed", dependencies: ["private"] });
+    const host = { ownerId, sessionId, projectId, icvId, kernel, recorder };
+    const req = new Request("https://portal.test/api/icvs", { headers });
+    const services = gatewayServices(req, local, host);
+    const read = (path: string, selected = services) => gateway.fetch(new Request(new URL(path, req.url), { headers }), { services: selected });
+    expect(await (await read("/api/runtime/icvs")).json()).toEqual([expect.objectContaining({ id: icvId, state: "STOPPED" })]);
+    expect((await read("/api/icvs/other/status")).status).toBe(404);
+    expect(await (await read("/api/provenance")).json()).toEqual([event]);
+    expect(await (await read("/api/provenance/one")).json()).toEqual(event);
+    for (const id of ["foreign", "private", "mixed"]) expect((await read(`/api/provenance/${id}`)).status).toBe(404);
+    for (const mismatch of [{ ownerId: "other" }, { sessionId: crypto.randomUUID() }, { projectId: "other" }, { icvId: "other" }]) {
+      const denied = gatewayServices(req, local, { ...host, ...mismatch });
+      expect((await read("/api/icvs", denied)).status).toBe(404);
+      expect((await read("/api/provenance", denied)).status).toBe(404);
+    }
+    const anonymous = gatewayServices(new Request(req.url), local, host);
+    await expect(anonymous.icvs!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(services.icvs!.start(icvId)).rejects.toMatchObject({ status: 404 });
+    expect(kernel.running).toBe(false);
+    await local.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id=?").bind(icvId).run();
+    expect((await read("/api/provenance/one")).status).toBe(404);
+    await local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId).run();
+    expect((await read(`/api/icvs/${icvId}`)).status).toBe(200);
+    await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
+    expect((await read(`/api/icvs/${icvId}`)).status).toBe(404);
+    expect((await read("/api/provenance")).status).toBe(404);
+  });
+
   it("reports a restored kernel as stopped and refuses a mismatched identity without starting work", async () => {
     const { Kernel } = await import("../../../max-core/runtime/index");
     const { captureRuntimeSnapshot, restoreRuntimeSnapshot } = await import("../../../max-core/runtime/recovery/RecoveryPolicy");
