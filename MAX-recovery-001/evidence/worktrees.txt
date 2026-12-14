@@ -1,0 +1,4 @@
+worktree /home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal
+HEAD ecae73f35aa39e5c96789c099c025bd22ac0abf6
+branch refs/heads/coderabbit/audit-max-ecosystem-implementation/4a9653c6
+

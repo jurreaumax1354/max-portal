@@ -1,0 +1,11 @@
+A	apps/worker/src/private-inventory.ts
+M	apps/worker/src/research-execution.ts
+M	apps/worker/src/routes/research-runtime.ts
+M	apps/worker/src/types.ts
+A	apps/worker/test/private-inventory.example.json
+A	apps/worker/test/private-inventory.test.ts
+A	docs/engineering/PRIVATE_INVENTORY_RESEARCH.md
+M	openapi/openapi.yaml
+M	openapi/paths/research-runtime.yaml
+M	openapi/schemas/assignment.yaml
+M	scripts/build-runtime-openapi.mjs

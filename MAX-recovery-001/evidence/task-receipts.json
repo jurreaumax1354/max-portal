@@ -1,0 +1,384 @@
+{
+  "generatedBy": "CodeRabbit",
+  "scope": "Selected historical excerpts; local test and source claims are not independently verified",
+  "tasks": [
+    {
+      "threadId": "22634617-d164-43a6-9b50-bce17729041d",
+      "title": "Audit marketplace readiness and document findings in the work package",
+      "evidence": [
+        {
+          "seq": 205,
+          "createdAt": "2026-12-14T22:33:50.214Z",
+          "partial": false,
+          "lines": [
+            "[**MAX-MARKETPLACE-002 report**](outputs/MAX-MARKETPLACE-002.md) covers all 17 requested sections. The fixes are committed locally as `289a716`. Nothing was deployed.",
+            "**Verified:** 39 Worker tests passed. All 26 runnable browser cases had passing coverage after the sign-out regression was fixed; one native WebGL2 case was skipped. In cloud Chromium, two synthetic customers remained isolated, and the downloaded fixture matched its expected SHA-256."
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "122586dc-4c9a-4cbb-bd0c-7d0276f7c9ec",
+      "title": "Add authorized private inventory export to research assignments",
+      "evidence": [
+        {
+          "seq": 122,
+          "createdAt": "2026-12-14T23:12:16.682Z",
+          "partial": false,
+          "lines": [
+            "The private inventory export and research assignment integration have been implemented on the dedicated task branch. Verification passed using synthetic inventory and rights records. Actual MAX inventory, primary ownership documents and live executor availability remain outstanding.",
+            "| Base commit | `51d804d98c9a2b7c9c6f5283cff3b56f7314e814` |",
+            "| Implementation commit | `153243a8de954a90b414f62f38447c26491600a1` |",
+            "| Work branch | `coderabbit/private-inventory-research-integration/122586dc` |",
+            "| Working tree | Clean |",
+            "- File identifiers, formats and SHA-256 integrity metadata.",
+            "[Download synthetic inventory export](outputs/synthetic-inventory-export.json)",
+            "**30 distinct tests passed across seven test files.**",
+            "- [Download MAX-MARKETPLACE-003C implementation and verification report](outputs/MAX-MARKETPLACE-003C.md)",
+            "- [Download synthetic private inventory export](outputs/synthetic-inventory-export.json)",
+            "**003C is committed locally and ready for review. 003A remains undispatched pending the operational prerequisites identified for 003D.**"
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "2a801b75-6098-4e09-bec2-28af5fc754de",
+      "title": "Add versioned portable MAX ecosystem contracts",
+      "evidence": [
+        {
+          "seq": 79,
+          "createdAt": "2026-12-14T23:03:48.020Z",
+          "partial": false,
+          "lines": [
+            "**Status: COMPLETE as a locally verified candidate.** All deliverables are committed on the dedicated task branch. The working tree is clean.",
+            "| Repository | `jurreaumax1354/max-portal`, base branch `main` |",
+            "| Requested baseline | `b47da4b53a4d063d9aceb55e50d6615e2f61fcc1` |",
+            "| WP-F01 documentation commit | `4029f6f79226bc81a71f226f88b17a46290076f2` |",
+            "| Actual task base | `51d804d98c9a2b7c9c6f5283cff3b56f7314e814`; only the two WP-F01 documents changed from the requested baseline |",
+            "| Work branch | `coderabbit/portable-ecosystem-contracts/2a801b75` |",
+            "| Implementation commit | `b81894b532c7e67fc227bca197b2b2f7b76b7af8` |",
+            "| Report commit and final HEAD | `42f6ccf3a2798a6bd1f30b578d55649069fc0dd2` |",
+            "| Existing OpenAPI, RBAC, staff authorization, research runtime, pagination, and migration checks | Passed; 129 tests across 7 files. OpenAPI lint reported 5 Redocly and 15 Spectral warnings in unchanged specifications. |",
+            "| Git whitespace and working tree checks | Passed; clean |",
+            "**Merge status: NOT MERGED. Release status: NOT RELEASED.** The branch was committed locally and was not pushed. Recommended next package: **WP-F03 — node identity and scoped authorization**, with recorded D02 approval before canonical ownership or runtime adoption."
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "4d98d6d7-48b8-4679-9b71-dbe9f92bad00",
+      "title": "Reconcile the independent build with the original master checkpoint",
+      "evidence": [
+        {
+          "seq": 86,
+          "createdAt": "2026-12-14T00:48:25.565Z",
+          "partial": false,
+          "lines": [
+            "**The two builds cannot yet be reconciled.** Neither `79ebe7a` nor `64cea07` is in the fetched branch or pull-request history.",
+            "The [original task](/code/tasks/cc75706a-5191-414a-b77c-fea8e34b23a8) reports `79ebe7a` and a Git bundle, but its publication failed. The reported test results remain unverified here. Phase 2 remains **0/4 accepted**.",
+            "Please stage that task’s `outputs/master/max-chess.bundle` and a bundle or reachable ref containing `64cea07`. I can then compare their histories and contents."
+          ]
+        },
+        {
+          "seq": 506,
+          "createdAt": "2026-12-14T02:47:00.372Z",
+          "partial": true,
+          "lines": [
+            "**The reconstructed MAX-CHESS implementation is complete locally, committed and recoverable.** All ten implementation tracks have been addressed in one integrated application.",
+            "| Final local commit | **`541d0f0`** |",
+            "| Implementation commits | 4 |",
+            "| Working tree | Clean |",
+            "**Preserve the Git bundle from this task.** I verified its recovery in a separate repository, including the restored commit, complete tree identity and Git integrity check.",
+            "| Artifact | Download |",
+            "| Complete implementation and commit history | [Verified Git bundle](outputs/max-chess-vision.bundle) |",
+            "| Full evidence package | [Evidence ZIP — 2.2 MB](outputs/max-chess-evidence.zip) |",
+            "| Delivery report, recovery instructions and all 38 changed files | [Delivery report](outputs/vision/delivery.md) |",
+            "| Architecture and analytical methodology | [Integration guide](outputs/vision/integration.md) |",
+            "| Versioned evaluation dataset | [Dataset](outputs/vision/vision-1.json) |",
+            "| Evaluation results | [Results](outputs/vision/evaluation.json) |",
+            "| Independent reviewer packet | [75 review positions](outputs/vision/review-packet.json) |",
+            "| Human assessment coverage | [Coverage ledger](outputs/vision/review-coverage.json) |",
+            "| Controlled account workflow | [Playwright trace](outputs/vision/account-fixture-trace.zip) |",
+            "![MAX-CHESS desktop Battle Studio](outputs/vision/studio-1440.png)",
+            "[View mobile Battle Studio screenshot](outputs/vision/studio-390.png)",
+            "| **New integrated reconstruction `541d0f0`** | **Implemented, committed, tested and bundled locally** |",
+            "The five requested original-master file fingerprints were absent from the verified baseline. All five have now been reconstructed and integrated:"
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "3421c6b4-bd2e-48da-be3b-bc5d9118ffca",
+      "title": "Document Phase 2 Gate 4 assessment and Gate 2 deployment readiness",
+      "evidence": [
+        {
+          "seq": 533,
+          "createdAt": "2026-12-14T02:54:16.172Z",
+          "partial": true,
+          "lines": [
+            "**The integrated implementation is committed locally in MAX-PORTAL.** The working tree is clean, both production builds pass, and the Git recovery bundle has been independently restored and verified.",
+            "**Formal Phase 2 acceptance remains BLOCKED — 0 of 4 gates closed.**",
+            "[Download the complete implementation report](outputs/product/implementation.md) · [Download the Git recovery bundle](outputs/product/MAX-CHESS.bundle) · [Download verification evidence](outputs/verification.zip)",
+            "| **Implementation commit** | **`83878f1a940789c306df338beb327396e73e975f`** |",
+            "| Working tree | Clean |",
+            "I inspected 28 remote branch heads, 50 pull request heads, 499 reachable commits, the available worktree and historical bundle references.",
+            "Neither `79ebe7a` nor `64cea07` was recoverable from the accessible Git objects, provider lookups or available artifacts. The implementation was reconstructed from verified remote `main`. I cannot claim equivalence with those unavailable builds.",
+            "[Full changed-file inventory](outputs/product/files.txt) · [Commit ancestry](outputs/product/ancestry.txt) · [Recovery investigation](outputs/product/history/recovery.log)",
+            "| [Arena](outputs/product/visual/first/arena-1440.png) | [Arena](outputs/product/visual/first/arena-390.png) |",
+            "| [MAX Render](outputs/product/visual/first/render-1440.png) | [MAX Render](outputs/product/visual/first/render-390.png) |",
+            "| [Archetype Universe](outputs/product/visual/first/identity-1440.png) | [Archetype Universe](outputs/product/visual/first/identity-390.png) |",
+            "[Analytical evaluation report](outputs/product/evaluation/README.md) · [Final raw evaluation results](outputs/product/evaluation/final-results.json) · [Shared architecture and reproduction instructions](/home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal/docs/architecture/MAX-CHESS-ANALYSIS.md)",
+            "### Raw verification artifacts",
+            "- [Marketplace test log](outputs/product/checks/marketplace-suite.log)",
+            "- [Production build log](outputs/product/checks/builds.log)",
+            "- [Browser regression log](outputs/product/checks/browser-1.log)",
+            "- [Additional integrated journey result](outputs/product/checks/browser-lens-2.log)",
+            "- [Customer journey traces](outputs/journey-traces.zip)",
+            "- [Regression traces](outputs/regression-traces.zip)",
+            "- [Download checksums](outputs/downloads.sha256)",
+            "| **4 — Historical timeout** | **BLOCKED** | Independent QA and the acceptance owner must adjudicate the newly collected replacement evidence or supply the missing original artifacts. |"
+          ]
+        },
+        {
+          "seq": 773,
+          "createdAt": "2026-12-14T03:14:34.010Z",
+          "partial": true,
+          "lines": [
+            "**Implementation committed locally. Working tree clean. Recovery bundle verified.**",
+            "Formal Phase 2 acceptance remains **BLOCKED — 0 of 4 gates closed.**",
+            "| Working tree | Clean |",
+            "The [complete defect register](outputs/final/report.md) includes the resolution evidence and remaining verification boundaries.",
+            "| Arena | [1440px](outputs/final/visual/arena-1440.png) | [390px](outputs/final/visual/arena-390.png) |",
+            "| MAX Render | [1440px](outputs/final/visual/render-1440.png) | [390px](outputs/final/visual/render-390.png) |",
+            "| Archetype Universe | [1440px](outputs/final/visual/identity-1440.png) | [390px](outputs/final/visual/identity-390.png) |",
+            "| Distinct browser tests across both runs | **30 passed, 1 skipped** |",
+            "[Download analytical evaluation](outputs/final/evaluation.json)",
+            "| Artifact | Download |",
+            "| Complete verification package, logs and screenshots | [WP-MC-FINAL-001.zip](outputs/WP-MC-FINAL-001.zip) |",
+            "| Verified full-history Git recovery bundle | [MAX-CHESS-FINAL.bundle](outputs/final/MAX-CHESS-FINAL.bundle) |",
+            "| Defect register and reproducible verification instructions | [Report](outputs/final/report.md) |",
+            "| Exact changed-file inventory | [files.txt](outputs/final/files.txt) |",
+            "| Commit and ancestry evidence | [ancestry.txt](outputs/final/ancestry.txt) |",
+            "| Browser traces — Arena, reviews and HUD | [Trace archive A](outputs/final-chess-traces-a.zip) |",
+            "| Browser traces — study and customer journeys | [Trace archive B](outputs/final-chess-traces-b.zip) |",
+            "| Download checksums | [SHA-256 manifest](outputs/final-downloads.sha256) |",
+            "The recovery bundle was restored into a separate bare repository, passed `git fsck --full`, and reproduced the exact committed tree.",
+            "**Local product implementation:** Committed and recoverable.  ",
+            "**Formal Phase 2 acceptance:** BLOCKED — 0/4."
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "17509167-9c72-47f5-bf17-932ac80dfe1e",
+      "title": "Add Modular BEEMAX Research and Governance Configuration",
+      "evidence": []
+    },
+    {
+      "threadId": "6764de0a-143f-450b-b4b3-90d76422937d",
+      "title": "Verify MAX-CHESS Phase 2 and document acceptance evidence",
+      "evidence": [
+        {
+          "seq": 218,
+          "createdAt": "2026-12-13T01:58:16.293Z",
+          "partial": true,
+          "lines": [
+            "**Phase 2 formal acceptance: BLOCKED — 0 of 4 gates closed.**",
+            "[Paired browser observations](outputs/readiness/observations.log) · [Architecture and security-boundary assessment](outputs/architecture-and-contract.md)",
+            "[Native 3D readiness and verification procedure](outputs/native-3d-verification.md)",
+            "The preventive procedure is now documented: use one browser controller during Playwright execution, finish guest checks separately, and preserve each run in a distinct artifact directory.",
+            "**Evidence:** [Recovered timeout timeline](outputs/readiness/timeout-timeline.log) · [Trace extraction script](outputs/readiness/recover.py) · [Trace checksums](outputs/readiness/traces.sha256)",
+            "| **[Infrastructure readiness report](outputs/infrastructure-readiness.md)** | **Created** |",
+            "| [Native 3D verification](outputs/native-3d-verification.md) | Updated |",
+            "| [Formal verification results](outputs/verification-results.md) | Updated |",
+            "| [Architecture and contract](outputs/architecture-and-contract.md) | Updated |",
+            "| [Preserved historical evidence archive](outputs/readiness/intake.zip) | Created |",
+            "| [Readiness checksums](outputs/readiness.sha256) | Verified |",
+            "- [Original timeout failure](outputs/e2e.log)",
+            "- [Original successful isolated rerun](outputs/account.log)",
+            "- [First subsequent suite and PGN failure](outputs/blockers/chess-suite.log)",
+            "- [Final serial traced suite](outputs/blockers/chess-serial.log)",
+            "- [Serial execution timings](outputs/blockers/timing.log)",
+            "| Revision | Commit |",
+            "| Acceptance baseline | `ecad943bf82c8b388a5301a37bb41d00b040869e` |"
+          ]
+        }
+      ]
+    },
+    {
+      "threadId": "cc75706a-5191-414a-b77c-fea8e34b23a8",
+      "title": "Implement evidence-linked competitive battle intelligence for MAX-CHESS",
+      "evidence": [
+        {
+          "seq": 918,
+          "createdAt": "2026-12-13T23:20:06.613Z",
+          "partial": true,
+          "lines": [
+            "**All nine local implementation tracks have been integrated and committed.** The combined application passes the applicable local verification suite, and the working tree is clean.",
+            "| Formal Phase 2 gates closed | 0 of 4 |",
+            "| Working tree | **Clean** |",
+            "- [Complete verification report and changed-file inventory](outputs/master/verification.md)",
+            "- [Complete evidence package — tests, evaluations, screenshots and trace](outputs/master/evidence.zip)",
+            "- [Verified Git bundle — local implementation and commit history](outputs/master/max-chess.bundle)",
+            "The Git bundle preserves the local Sprint 4–6 history and this build-out. It requires the verified `69b3a6e` main baseline.",
+            "The reported Sprint 6 baseline existed in the workspace. Its ancestry was verified before implementation.",
+            "| Revision | Verified commit |",
+            "| Main baseline | `69b3a6e` |",
+            "**Integration branch:** `coderabbit/competitive-battle-intelligence/cc75706a`",
+            "Eight independent local worktrees supported the implementation alongside the central analytical contract track. Every track tip was verified as an ancestor of the final integration branch before its temporary worktree was removed.",
+            "Existing work was preserved. No older baseline was substituted.",
+            "| Track | Integrated capability | Local commits |",
+            "![MAX-CHESS Battle Studio desktop](outputs/master/studio-1440.png)",
+            "![MAX-CHESS Battle Studio mobile](outputs/master/studio-390.png)"
+          ]
+        }
+      ]
+    }
+  ],
+  "delivery": [
+    {
+      "threadId": "22634617-d164-43a6-9b50-bce17729041d",
+      "state": "none",
+      "assignedBranch": "coderabbit/marketplace-readiness-audit/22634617",
+      "observedAt": "2026-12-14T23:38:20.401Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "122586dc-4c9a-4cbb-bd0c-7d0276f7c9ec",
+      "state": "none",
+      "assignedBranch": "coderabbit/private-inventory-research-integration/122586dc",
+      "observedAt": "2026-12-14T23:38:43.969Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "2a801b75-6098-4e09-bec2-28af5fc754de",
+      "state": "none",
+      "assignedBranch": "coderabbit/portable-ecosystem-contracts/2a801b75",
+      "observedAt": "2026-12-14T23:38:20.653Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "4d98d6d7-48b8-4679-9b71-dbe9f92bad00",
+      "state": "failed",
+      "assignedBranch": "coderabbit/reconcile-dual-build-provenance/4d98d6d7",
+      "observedAt": "2026-12-14T23:38:41.396Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "3421c6b4-bd2e-48da-be3b-bc5d9118ffca",
+      "state": "failed",
+      "assignedBranch": "coderabbit/phase-two-gate-readiness-docs/3421c6b4",
+      "observedAt": "2026-12-14T23:38:20.223Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "17509167-9c72-47f5-bf17-932ac80dfe1e",
+      "state": "failed",
+      "assignedBranch": "coderabbit/modular-beemax-configs/17509167",
+      "observedAt": "2026-12-14T23:38:44.298Z",
+      "publication": {
+        "publishedBranch": "coderabbit/modular-beemax-configs/17509167",
+        "commitSha": "119def3c2ec88cd6b2b7a22d5e997961d1088a1a",
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": {
+          "branch": "coderabbit/modular-beemax-configs/17509167",
+          "baseBranch": "main",
+          "headSha": "119def3c2ec88cd6b2b7a22d5e997961d1088a1a"
+        },
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "6764de0a-143f-450b-b4b3-90d76422937d",
+      "state": "failed",
+      "assignedBranch": "coderabbit/phase-2-acceptance-verification/6764de0a",
+      "observedAt": "2026-12-14T23:38:20.299Z",
+      "publication": {
+        "publishedBranch": "coderabbit/phase-2-acceptance-verification/6764de0a",
+        "commitSha": "43612186944bf4475901b3b80b85197fd8e695a5",
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": {
+          "branch": "coderabbit/phase-2-acceptance-verification/6764de0a",
+          "baseBranch": "main",
+          "headSha": "43612186944bf4475901b3b80b85197fd8e695a5"
+        },
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    },
+    {
+      "threadId": "cc75706a-5191-414a-b77c-fea8e34b23a8",
+      "state": "failed",
+      "assignedBranch": "coderabbit/competitive-battle-intelligence/cc75706a",
+      "observedAt": "2026-12-14T23:39:22.102Z",
+      "publication": {
+        "publishedBranch": null,
+        "commitSha": null,
+        "commitUrl": null,
+        "prUrl": null,
+        "prNumber": null,
+        "prStatus": "none",
+        "publishedWorkBranch": null,
+        "deliveryResult": null,
+        "providerVerification": "runtime_records"
+      }
+    }
+  ]
+}

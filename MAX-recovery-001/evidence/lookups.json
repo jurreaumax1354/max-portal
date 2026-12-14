@@ -1,0 +1,52 @@
+[
+  {
+    "query": "289a716",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 289a716 (HTTP 422)"
+  },
+  {
+    "query": "153243a8de954a90b414f62f38447c26491600a1",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 153243a8de954a90b414f62f38447c26491600a1 (HTTP 422)"
+  },
+  {
+    "query": "b81894b532c7e67fc227bca197b2b2f7b76b7af8",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: b81894b532c7e67fc227bca197b2b2f7b76b7af8 (HTTP 422)"
+  },
+  {
+    "query": "42f6ccf3a2798a6bd1f30b578d55649069fc0dd2",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 42f6ccf3a2798a6bd1f30b578d55649069fc0dd2 (HTTP 422)"
+  },
+  {
+    "query": "79ebe7ab6dccfa73bd68fe04e1abfb3cdf7032d7",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 79ebe7ab6dccfa73bd68fe04e1abfb3cdf7032d7 (HTTP 422)"
+  },
+  {
+    "query": "64cea07f470ad8c7372bcbfc63bcbaa687ee2ddf",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 64cea07f470ad8c7372bcbfc63bcbaa687ee2ddf (HTTP 422)"
+  },
+  {
+    "query": "541d0f0",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 541d0f0 (HTTP 422)"
+  },
+  {
+    "query": "96f98fca36915db0debbbb14bf06caf3845bd724",
+    "exit": 1,
+    "result": "gh: No commit found for SHA: 96f98fca36915db0debbbb14bf06caf3845bd724 (HTTP 422)"
+  },
+  {
+    "query": "119def3c2ec88cd6b2b7a22d5e997961d1088a1a",
+    "exit": 0,
+    "result": "119def3c2ec88cd6b2b7a22d5e997961d1088a1a"
+  },
+  {
+    "query": "43612186944bf4475901b3b80b85197fd8e695a5",
+    "exit": 0,
+    "result": "43612186944bf4475901b3b80b85197fd8e695a5"
+  }
+]

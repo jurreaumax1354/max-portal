@@ -1,0 +1,30 @@
+/home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal/MAX-COGNITIVE-002-P1-against-616353c.bundle is okay
+The bundle contains this ref:
+40aa56566e322d3a32a7c182b5d510c2e25a27f2 refs/heads/coderabbit/refresh-p1-publication-handoff/b9c014ac
+The bundle requires these 3 refs:
+58437ba8f05dfcd486d4267c9db46a054e2c79ee 
+d5c5e12fb1031736348625da976db061a51c387e 
+616353c4211e0cb1b62ecc8d3b82802c2023769b 
+The bundle uses this hash algorithm: sha1
+40aa56566e322d3a32a7c182b5d510c2e25a27f2 refs/heads/coderabbit/refresh-p1-publication-handoff/b9c014ac
+/home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal/MAX-COGNITIVE-005-P4.bundle is okay
+The bundle contains this ref:
+8a25ee11b3de3167ccc4025e94eb05928c4f1dda refs/heads/feature/max-cognitive-005-evidence-aware-reasoning
+The bundle requires this ref:
+c1694b65b0fc05d09183278f2be7b01852fa40f2 
+The bundle uses this hash algorithm: sha1
+8a25ee11b3de3167ccc4025e94eb05928c4f1dda refs/heads/feature/max-cognitive-005-evidence-aware-reasoning
+/home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal/P4-PUB-004.bundle is okay
+The bundle contains this ref:
+0e79c8ffd741f49a0cda018dfe544422103ac25c refs/heads/feature/max-cognitive-005-evidence-aware-reasoning
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+0e79c8ffd741f49a0cda018dfe544422103ac25c refs/heads/feature/max-cognitive-005-evidence-aware-reasoning
+289a716 not found
+153243a8 not found
+b81894b5 not found
+42f6ccf3 not found
+79ebe7a not found
+64cea07 not found
+541d0f0 not found
+96f98fc not found

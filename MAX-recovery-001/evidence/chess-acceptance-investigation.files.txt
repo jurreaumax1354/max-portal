@@ -1,0 +1,1 @@
+M	docs/architecture/MAX-CHESS-PHASE-2.md
