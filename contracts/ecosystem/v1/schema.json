@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:max:ecosystem:v1",
+  "title": "MAX ecosystem contract candidates, version 1.0.0",
+  "description": "Select a named definition for validation; the bundle itself is not a message schema.",
+  "not": {},
+  "$defs": {
+    "EcosystemId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}(?![\\s\\S])", "maxLength": 128},
+    "EcosystemTimestamp": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "EcosystemVersion": {"type": "object", "required": ["major", "minor", "patch"], "additionalProperties": false, "properties": {
+      "major": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+      "minor": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+      "patch": {"type": "integer", "minimum": 0, "maximum": 9007199254740991}
+    }},
+    "EcosystemContractRef": {"type": "object", "required": ["id", "version"], "additionalProperties": false, "properties": {
+      "id": {"$ref": "#/$defs/EcosystemId"},
+      "version": {"$ref": "#/$defs/EcosystemVersion"}
+    }},
+    "EcosystemNodeRef": {"type": "object", "required": ["projectId", "nodeId"], "additionalProperties": false, "properties": {
+      "projectId": {"$ref": "#/$defs/EcosystemId"},
+      "nodeId": {"$ref": "#/$defs/EcosystemId"}
+    }},
+    "EcosystemComponentRef": {"type": "object", "required": ["projectId", "componentId"], "additionalProperties": false, "properties": {
+      "projectId": {"$ref": "#/$defs/EcosystemId"},
+      "componentId": {"$ref": "#/$defs/EcosystemId"}
+    }},
+    "EcosystemNodeKind": {"enum": ["repository", "application", "intelligence", "icv-execution", "entry-point"]},
+    "EcosystemComponentKind": {"enum": ["ecosystem-component", "project", "service", "application-module", "icv-provider", "icvs-provider", "external-integration"]},
+    "EcosystemLifecycle": {"enum": ["proposed", "registered", "deprecated", "retired"]},
+    "EcosystemNode": {"type": "object", "required": ["identity", "kind", "contract", "environment", "lifecycle"], "additionalProperties": false, "properties": {
+      "identity": {"$ref": "#/$defs/EcosystemNodeRef"},
+      "kind": {"$ref": "#/$defs/EcosystemNodeKind"},
+      "contract": {"$ref": "#/$defs/EcosystemContractRef"},
+      "environment": {"$ref": "#/$defs/EcosystemId"},
+      "lifecycle": {"$ref": "#/$defs/EcosystemLifecycle"},
+      "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true}
+    }},
+    "EcosystemDependency": {"type": "object", "required": ["component", "required"], "additionalProperties": false, "properties": {
+      "component": {"$ref": "#/$defs/EcosystemComponentRef"},
+      "required": {"type": "boolean"},
+      "version": {"$ref": "#/$defs/EcosystemVersion"}
+    }},
+    "EcosystemComponent": {"type": "object", "required": ["identity", "kind", "owner", "version", "dependencies", "lifecycle", "contracts"], "additionalProperties": false, "properties": {
+      "identity": {"$ref": "#/$defs/EcosystemComponentRef"},
+      "kind": {"$ref": "#/$defs/EcosystemComponentKind"},
+      "owner": {"$ref": "#/$defs/EcosystemComponentRef"},
+      "version": {"$ref": "#/$defs/EcosystemVersion"},
+      "dependencies": {"type": "array", "items": {"$ref": "#/$defs/EcosystemDependency"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "lifecycle": {"$ref": "#/$defs/EcosystemLifecycle"},
+      "contracts": {"type": "array", "items": {"$ref": "#/$defs/EcosystemContractRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true}
+    }},
+    "EcosystemAudience": {"oneOf": [
+      {"type": "object", "required": ["kind", "node"], "additionalProperties": false, "properties": {
+        "kind": {"const": "node"},
+        "node": {"$ref": "#/$defs/EcosystemNodeRef"}
+      }},
+      {"type": "object", "required": ["kind", "id"], "additionalProperties": false, "properties": {
+        "kind": {"const": "audience"},
+        "id": {"$ref": "#/$defs/EcosystemId"}
+      }}
+    ]},
+    "EcosystemScopeRequirement": {"type": "object", "required": ["scope", "resourceOwner", "action", "audience"], "additionalProperties": false, "properties": {
+      "scope": {"$ref": "#/$defs/EcosystemId"},
+      "resourceOwner": {"$ref": "#/$defs/EcosystemComponentRef"},
+      "action": {"$ref": "#/$defs/EcosystemId"},
+      "audience": {"$ref": "#/$defs/EcosystemAudience"},
+      "policy": {"$ref": "#/$defs/EcosystemContractRef"}
+    }},
+    "EcosystemEvidenceSource": {"type": "object", "required": ["repository", "commit"], "additionalProperties": false, "properties": {
+      "repository": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?![\\s\\S])", "maxLength": 300},
+      "commit": {"type": "string", "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})(?![\\s\\S])", "maxLength": 64}
+    }},
+    "EcosystemEvidenceRef": {"type": "object", "required": ["id", "type", "producer", "recordedAt"], "additionalProperties": false, "properties": {
+      "id": {"$ref": "#/$defs/EcosystemId"},
+      "type": {"enum": ["source", "artifact", "verification", "runtime-observation"]},
+      "producer": {"$ref": "#/$defs/EcosystemNodeRef"},
+      "recordedAt": {"$ref": "#/$defs/EcosystemTimestamp"},
+      "component": {"$ref": "#/$defs/EcosystemComponentRef"},
+      "source": {"$ref": "#/$defs/EcosystemEvidenceSource"},
+      "workPackage": {"$ref": "#/$defs/EcosystemId"},
+      "verification": {"type": "object", "required": ["result", "check"], "additionalProperties": false, "properties": {
+        "result": {"enum": ["PASS", "WARNING", "FAIL"]},
+        "check": {"$ref": "#/$defs/EcosystemId"}
+      }},
+      "integrity": {"type": "object", "required": ["algorithm", "digest"], "additionalProperties": false, "properties": {
+        "algorithm": {"const": "sha256"},
+        "digest": {"type": "string", "pattern": "^[0-9a-f]{64}(?![\\s\\S])", "maxLength": 64}
+      }}
+    }},
+    "EcosystemCapability": {"type": "object", "required": ["id", "version", "provider", "description", "input", "output", "requiredScopes", "dependencies", "availability", "evidence"], "additionalProperties": false, "properties": {
+      "id": {"$ref": "#/$defs/EcosystemId"},
+      "version": {"$ref": "#/$defs/EcosystemVersion"},
+      "provider": {"type": "object", "required": ["node", "component"], "additionalProperties": false, "properties": {
+        "node": {"$ref": "#/$defs/EcosystemNodeRef"},
+        "component": {"$ref": "#/$defs/EcosystemComponentRef"}
+      }},
+      "description": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"},
+      "input": {"$ref": "#/$defs/EcosystemContractRef"},
+      "output": {"$ref": "#/$defs/EcosystemContractRef"},
+      "requiredScopes": {"type": "array", "items": {"$ref": "#/$defs/EcosystemScopeRequirement"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "dependencies": {"type": "array", "items": {"$ref": "#/$defs/EcosystemDependency"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "availability": {"enum": ["declared", "not-offered", "unknown"]},
+      "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true}
+    }},
+    "EcosystemVersionOffer": {"type": "object", "required": ["version"], "additionalProperties": false, "properties": {
+      "version": {"$ref": "#/$defs/EcosystemVersion"},
+      "deprecation": {"type": "object", "required": ["since"], "additionalProperties": false, "properties": {
+        "since": {"$ref": "#/$defs/EcosystemTimestamp"},
+        "sunset": {"$ref": "#/$defs/EcosystemTimestamp"},
+        "replacement": {"$ref": "#/$defs/EcosystemContractRef"}
+      }}
+    }},
+    "EcosystemVersionSupport": {"type": "object", "required": ["contractId", "versions"], "additionalProperties": false, "properties": {
+      "contractId": {"$ref": "#/$defs/EcosystemId"},
+      "versions": {"type": "array", "items": {"$ref": "#/$defs/EcosystemVersionOffer"}, "minItems": 1, "maxItems": 100, "uniqueItems": true}
+    }},
+    "EcosystemCompatibility": {"oneOf": [
+      {"type": "object", "required": ["status", "contractId", "selected"], "additionalProperties": false, "properties": {
+        "status": {"const": "compatible"},
+        "contractId": {"$ref": "#/$defs/EcosystemId"},
+        "selected": {"$ref": "#/$defs/EcosystemVersionOffer"}
+      }},
+      {"type": "object", "required": ["status", "contractId", "reason"], "additionalProperties": false, "properties": {
+        "status": {"const": "unsupported"},
+        "contractId": {"$ref": "#/$defs/EcosystemId"},
+        "reason": {"enum": ["invalid-offer", "different-contract", "no-common-version"]}
+      }}
+    ]},
+    "EcosystemDiscoveryRequest": {"type": "object", "required": ["limit"], "additionalProperties": false, "properties": {
+      "limit": {"type": "integer", "minimum": 1, "maximum": 100},
+      "cursor": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "\\S"},
+      "filter": {"type": "object", "required": [], "additionalProperties": false, "properties": {
+        "node": {"$ref": "#/$defs/EcosystemNodeRef"},
+        "component": {"$ref": "#/$defs/EcosystemComponentRef"},
+        "nodeKind": {"$ref": "#/$defs/EcosystemNodeKind"},
+        "componentKind": {"$ref": "#/$defs/EcosystemComponentKind"},
+        "capabilityId": {"$ref": "#/$defs/EcosystemId"},
+        "compatibility": {"$ref": "#/$defs/EcosystemVersionSupport"},
+        "environment": {"$ref": "#/$defs/EcosystemId"},
+        "nodeLifecycle": {"$ref": "#/$defs/EcosystemLifecycle"},
+        "componentLifecycle": {"$ref": "#/$defs/EcosystemLifecycle"}
+      }}
+    }},
+    "EcosystemDiscoveryEntry": {"type": "object", "required": ["node", "component"], "additionalProperties": false, "properties": {
+      "node": {"$ref": "#/$defs/EcosystemNode"},
+      "component": {"$ref": "#/$defs/EcosystemComponent"},
+      "capabilities": {"type": "array", "items": {"$ref": "#/$defs/EcosystemCapability"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "supportedContracts": {"type": "array", "items": {"$ref": "#/$defs/EcosystemVersionSupport"}, "minItems": 0, "maxItems": 100, "uniqueItems": true}
+    }},
+    "EcosystemDiscoveryResponse": {"type": "object", "required": ["effect", "entries", "observedAt", "evidence"], "additionalProperties": false, "properties": {
+      "effect": {"const": "metadata-only"},
+      "entries": {"type": "array", "items": {"$ref": "#/$defs/EcosystemDiscoveryEntry"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "observedAt": {"$ref": "#/$defs/EcosystemTimestamp"},
+      "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "nextCursor": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "\\S"},
+      "expiresAt": {"$ref": "#/$defs/EcosystemTimestamp"}
+    }},
+    "Json": {"anyOf": [{"type": "null"}, {"type": "boolean"}, {"type": "number"}, {"type": "string"}, {"type": "array", "items": {"$ref": "#/$defs/Json"}}, {"type": "object", "additionalProperties": {"$ref": "#/$defs/Json"}}]},
+    "EcosystemError": {"type": "object", "required": ["code", "message"], "additionalProperties": false, "properties": {
+      "code": {"$ref": "#/$defs/EcosystemId"},
+      "message": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"},
+      "details": {"$ref": "#/$defs/Json"}
+    }},
+    "EcosystemRequest": {"type": "object", "required": ["messageId", "contract", "sender", "recipient", "correlationId", "issuedAt", "evidence", "payload"], "additionalProperties": false, "properties": {
+      "messageId": {"$ref": "#/$defs/EcosystemId"},
+      "contract": {"$ref": "#/$defs/EcosystemContractRef"},
+      "sender": {"$ref": "#/$defs/EcosystemNodeRef"},
+      "recipient": {"$ref": "#/$defs/EcosystemAudience"},
+      "correlationId": {"$ref": "#/$defs/EcosystemId"},
+      "issuedAt": {"$ref": "#/$defs/EcosystemTimestamp"},
+      "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+      "payload": {"$ref": "#/$defs/Json"},
+      "expiresAt": {"$ref": "#/$defs/EcosystemTimestamp"}
+    }},
+    "EcosystemResponse": {"oneOf": [
+      {"type": "object", "required": ["messageId", "contract", "sender", "recipient", "correlationId", "issuedAt", "evidence", "status", "result"], "additionalProperties": false, "properties": {
+        "messageId": {"$ref": "#/$defs/EcosystemId"},
+        "contract": {"$ref": "#/$defs/EcosystemContractRef"},
+        "sender": {"$ref": "#/$defs/EcosystemNodeRef"},
+        "recipient": {"$ref": "#/$defs/EcosystemAudience"},
+        "correlationId": {"$ref": "#/$defs/EcosystemId"},
+        "issuedAt": {"$ref": "#/$defs/EcosystemTimestamp"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+        "status": {"const": "ok"},
+        "result": {"$ref": "#/$defs/Json"},
+        "expiresAt": {"$ref": "#/$defs/EcosystemTimestamp"}
+      }},
+      {"type": "object", "required": ["messageId", "contract", "sender", "recipient", "correlationId", "issuedAt", "evidence", "status", "error"], "additionalProperties": false, "properties": {
+        "messageId": {"$ref": "#/$defs/EcosystemId"},
+        "contract": {"$ref": "#/$defs/EcosystemContractRef"},
+        "sender": {"$ref": "#/$defs/EcosystemNodeRef"},
+        "recipient": {"$ref": "#/$defs/EcosystemAudience"},
+        "correlationId": {"$ref": "#/$defs/EcosystemId"},
+        "issuedAt": {"$ref": "#/$defs/EcosystemTimestamp"},
+        "evidence": {"type": "array", "items": {"$ref": "#/$defs/EcosystemEvidenceRef"}, "minItems": 0, "maxItems": 100, "uniqueItems": true},
+        "status": {"const": "error"},
+        "error": {"$ref": "#/$defs/EcosystemError"},
+        "expiresAt": {"$ref": "#/$defs/EcosystemTimestamp"}
+      }}
+    ]}
+  }
+}
