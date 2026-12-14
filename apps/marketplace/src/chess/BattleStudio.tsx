@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Chess, type Move } from "chess.js";
 import { archetypes } from "./archetypes";
+import Competitive from "./Competitive";
+import RenderDesk from "./RenderDesk";
+import { buildEvents } from "./events";
 import BattleTimeline from "./BattleTimeline";
 import type { Analysis } from "./development";
 import { gameStatus, flagship, flagshipMoves, pieceCareer, pressureShift } from "./battle";
@@ -19,11 +22,14 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
   const [match, setMatch] = useState<"arena" | "showcase">("arena");
   const [demoPly, setDemoPly] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [speed, setSpeed] = useState(1250);
   const [playing, setPlaying] = useState(false);
   useEffect(() => { setPlaying(false); }, [manualSeek]);
   const demo = useMemo(flagshipMoves, []);
   const showcase = match === "showcase";
   const sequence = showcase ? demo : moves;
+  const [arenaId] = useState(() => crypto.randomUUID());
+  const events = useMemo(() => !showcase && analysis ? analysis.events.map(event => event.evidence) : buildEvents(sequence, showcase ? "Flagship" : arenaId), [sequence, showcase, analysis, arenaId]);
   const step = showcase ? demoPly : ply;
   const seek = showcase ? setDemoPly : onSeek;
   useEffect(() => {
@@ -32,9 +38,9 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
       setPlaying(false);
       return;
     }
-    const timer = window.setTimeout(() => seek(step + 1), 1250);
+    const timer = window.setTimeout(() => seek(step + 1), speed);
     return () => window.clearTimeout(timer);
-  }, [playing, showcase, replay, step, seek, sequence.length]);
+  }, [playing, showcase, replay, step, seek, sequence.length, speed]);
 
   function jump(next: number) {
     setPlaying(false);
@@ -79,6 +85,9 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
             setPlaying(!playing);
           }}>{playing ? "Pause sequence" : "Play sequence"}</button>
         </div>
+        <label>Replay speed<select value={speed} onChange={e => setSpeed(Number(e.target.value))}>
+          <option value={2500}>Slow · 0.5×</option><option value={1250}>Standard · 1×</option><option value={625}>Fast · 2×</option>
+        </select></label>
         {highlights.length > 0 && <div className="battle-controls battle-highlights" role="group" aria-label="Captures and checks">
           {highlights.map(event => <button key={event.ply} aria-pressed={event.ply === step}
             onClick={() => jump(event.ply)}>{event.ply} · {event.san}</button>)}
@@ -130,6 +139,8 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
         <p>Lenses may overlap or be ruled out. No lens classifies a player.</p>
       </article>
     </div>
+    <RenderDesk events={events} step={step} seek={jump} />
+    <Competitive key={`competitive-${match}`} events={events} step={step} seek={jump} />
     <div className="battle-controls"><button disabled={!sequence.length} aria-expanded={expanded && !!sequence.length} onClick={() => setExpanded(!expanded)}>
       {expanded && sequence.length ? "Hide" : "Explore"} Piece Careers · Temporal Intelligence · Identity Evolution
     </button></div>

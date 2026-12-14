@@ -1,0 +1,65 @@
+.max-chess .chess-scene-shell .chess-scene {
+  border-radius: 14px;
+  background: #0d191a;
+  box-shadow: 0 0 0 1px #edcb854a, 0 10px 22px #030c0847;
+}
+
+.max-chess .chess-scene-shell :is(button, .chess-scene):focus-visible {
+  outline: 3px solid #fbdb90;
+  outline-offset: 2px;
+}
+
+.max-chess .chess-scene-shell .chess-perspective-board button:focus-visible {
+  outline: 3px solid #13261e;
+  outline-offset: -5px;
+}
+
+.max-chess .arena-guidance {
+  margin: .75rem auto 0;
+  text-align: center;
+  text-wrap: balance;
+  font-size: .81rem;
+  color: #c6d3c9;
+}
+
+.arena-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.max-chess .chess-scene-shell .chess-scene-controls {
+  margin: .75rem 0 0;
+  gap: .375rem;
+}
+
+.max-chess .chess-scene-shell .chess-scene-controls button {
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  padding: .45rem .65rem;
+  background: linear-gradient(#253b32, #192c25);
+  border: 1px solid #647869;
+  border-radius: .6rem;
+  color: #ffebc7;
+  font-size: .875rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.max-chess .chess-scene-shell fieldset.chess-scene-controls button:not(:last-child) {
+  font: 500 1.25rem/1 system-ui, sans-serif;
+}
+
+.max-chess .chess-scene-shell .chess-scene-controls button:enabled:hover {
+  background: #334c3c;
+  border-color: #e8c682;
+}
+
+.max-chess .chess-scene-shell .chess-scene-controls button:disabled {
+  cursor: default;
+  opacity: .55;
+}

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import type { Color, Move } from "chess.js";
 import { describeRoles } from "./careers";
-import { version, type Analysis, type Frame } from "./development";
+import { archetypes, challenges } from "./archetypes";
+import { version, lensOverlap, type Analysis, type Frame } from "./development";
 import { careerOf, lensStory, matchEvidence } from "./temporal";
 
 type Props = {
@@ -13,7 +14,14 @@ type Props = {
   lens: number;
   comparison: number | null;
 };
-const names: Record<string, string> = { p: "Pawn", n: "Knight", b: "Bishop", r: "Rook", q: "Queen", k: "King" };
+const names: Record<string, string> = {
+  p: "Pawn",
+  n: "Knight",
+  b: "Bishop",
+  r: "Rook",
+  q: "Queen",
+  k: "King",
+};
 const pieceName = (id: string) => `${id[0] === "w" ? "White" : "Black"} ${names[id[1]]} · ${id.slice(3)}`;
 const notation = (e: Frame) => `${e.fullmove}${e.move.color === "w" ? "." : "..."} ${e.move.san}`;
 
@@ -24,6 +32,11 @@ export default function BattleTimeline({ moves, analysis, source, step, seek, le
   const active = game.events[step - 1];
   const origin = game.initial.has(chosen) ? chosen : (active ?? game.events[0]).lineage;
   const career = careerOf(game, origin);
+  const overlap = useMemo(
+    () =>
+      comparison === null || comparison === lens ? null : lensOverlap(game.events, side, lens, comparison),
+    [game, side, lens, comparison],
+  );
   const { pivot: peak, reversals, volatility } = game;
   const max = Math.max(1, Math.abs(peak.whiteDelta));
   function inspectCareer(ply: number) {
@@ -67,7 +80,8 @@ export default function BattleTimeline({ moves, analysis, source, step, seek, le
         ))}
       </div>
       <div className="battle-controls">
-        Largest absolute swing {link(peak)} Δ {peak.whiteDelta} · {reversals.length} immediate direction reversals
+        Largest absolute swing {link(peak)} Δ {peak.whiteDelta} · {reversals.length} immediate direction
+        reversals
       </div>
       {active && (
         <div className="battle-commentary">
@@ -77,8 +91,8 @@ export default function BattleTimeline({ moves, analysis, source, step, seek, le
           <p>
             Net pressure {Number((active.score - active.whiteDelta).toFixed(2))} → {active.score}.{" "}
             {reversals.includes(active) ? "The pressure shift reversed on this ply." : ""}{" "}
-            {active.ply === peak.ply ? "This is the largest swing in this record." : ""} Pressure does not measure
-            advantage.
+            {active.ply === peak.ply ? "This is the largest swing in this record." : ""} Pressure does not
+            measure advantage.
           </p>
           <details>
             <summary>Source positions · ply {step}</summary>
@@ -157,6 +171,23 @@ export default function BattleTimeline({ moves, analysis, source, step, seek, le
             Choose lenses in Archetype Universe above. Compare the first and last halves of this side’s turns,
             excluding an odd middle turn. Each half needs three turns. These are provisional patterns.
           </p>
+          {overlap && comparison !== null && (
+            <details>
+              <summary>Compare lenses · {overlap.both.length} shared turns</summary>
+              {(
+                [
+                  ["Both lenses", overlap.both],
+                  [archetypes[lens][0] + " only", overlap.firstOnly],
+                  [archetypes[comparison][0] + " only", overlap.secondOnly],
+                  ["Neither lens", overlap.neither],
+                ] as const
+              ).map(([label, frames]) => (
+                <div key={label} className="battle-controls">
+                  {label} ({frames.length}) {frames.map((frame) => link(frame))}
+                </div>
+              ))}
+            </details>
+          )}
           {Array.from(new Set(comparison === null ? [lens] : [lens, comparison])).map((index) => {
             const story = lensStory(game.events, side, index);
             return (
@@ -170,6 +201,19 @@ export default function BattleTimeline({ moves, analysis, source, step, seek, le
                     ? `Early ${story.early}/${story.size} · late ${story.late}/${story.size}.`
                     : "No paired turns yet."}
                 </p>
+                <details>
+                  <summary>Challenge this lens</summary>
+                  <p>{challenges[archetypes[index][0]]}</p>
+                  {story.support
+                    .filter((e) => e.evidence.challengers.length > 0)
+                    .map((e) => (
+                      <div className="battle-controls" key={e.ply}>
+                        {link(e)} The arrival square {e.move.to} was attacked from{" "}
+                        {e.evidence.challengers.join(", ")}.
+                        {game.events[e.ply] && <>Recorded reply {link(game.events[e.ply])}</>}
+                      </div>
+                    ))}
+                </details>
                 <details>
                   <summary>Supporting moves ({story.support.length})</summary>
                   <div className="battle-controls">{story.support.map((e) => link(e))}</div>

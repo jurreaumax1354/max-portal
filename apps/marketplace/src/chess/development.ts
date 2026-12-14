@@ -1,5 +1,6 @@
 import { Chess, type Color, type Move } from "chess.js";
-import { originsOf, advanceOrigins, roleMap, roleChanges } from "./careers";
+import { originsOf, roleMap } from "./careers";
+import { buildEvents } from "./events";
 import { archetypes } from "./archetypes";
 import { evaluateDoctrineTelemetry } from "./maxChessDoctrine";
 
@@ -30,23 +31,21 @@ export function analyze(record: RecordSource) {
   const board = new Chess(startFen);
   const origins = originsOf(board);
   const initial = roleMap(board, origins);
-  let samples = initial;
   const own = side === "w" ? "white" : "black";
   const sign = side === "w" ? 1 : -1;
   let prior = evaluateDoctrineTelemetry(startFen);
   const lastRoles = new Map<string, string[]>();
-  const moves: Move[] = [];
-  const events = record.moves.map((entry, index) => {
+  const moves = record.moves.map((entry) => {
     const move = board.move(entry.san, { strict: true });
-    const { before, after, to, color, san } = move;
+    const { before, color, san } = move;
     if (entry.color !== color || entry.number !== Number(before.split(" ")[5]) || san !== entry.san)
       throw Error("Record mismatch");
-    moves.push(move);
-    const { lineage, captured, rook } = advanceOrigins(origins, move);
-    const afterRoles = roleMap(board, origins);
-    const changes = roleChanges(samples, afterRoles);
-    const { roles, targets } = afterRoles.get(lineage)!;
-    samples = afterRoles;
+    return move;
+  });
+  const events = buildEvents(moves, id).map((event, index) => {
+    const move = moves[index];
+    const { lineage, captured, rook, changes, color, after } = event;
+    const { roles, targets } = changes.find((change) => change.origin === lineage)!.next!;
     const next = evaluateDoctrineTelemetry(after);
     const pressure = round(sign * (next.pressureScore - prior.pressureScore));
     const danger = prior.kingRingDanger[own];
@@ -55,23 +54,19 @@ export function analyze(record: RecordSource) {
     const moverRelief = prior.kingRingDanger[mover] - next.kingRingDanger[mover];
     const whiteDelta = round(next.pressureScore - prior.pressureScore);
     prior = next;
-    const enemy = board.turn();
-    const supported = board.isAttacked(to, color);
-    const exposed = !supported && board.isAttacked(to, enemy);
-    const forcing = !!captured || board.isCheck();
-    const pieces = board
-      .board()
-      .flat()
-      .filter((p) => p !== null);
-    const balance = pieces.reduce((sum, p) => sum + (p.color === side ? 1 : -1) * value[p.type], 0);
+    const supported = event.defenders.length > 0;
+    const exposed = !supported && event.challengers.length > 0;
+    const forcing = !!captured || event.check;
+    const balance = sign * event.material;
     const previous = lastRoles.get(lineage);
     lastRoles.set(lineage, roles);
     return {
       version,
       game: id,
       number,
-      ply: index + 1,
-      fullmove: entry.number,
+      ply: event.ply,
+      fullmove: record.moves[index].number,
+      evidence: event,
       move,
       lineage,
       rook,
@@ -174,14 +169,25 @@ export const lenses = [
   lens(
     11,
     "Queen or rook increases net pressure with check",
-    (e) => /[qr]/.test(e.move.piece) && (e.move.color === "w" ? e.whiteDelta : -e.whiteDelta) > 0 && /[+#]$/.test(e.move.san),
+    (e) =>
+      /[qr]/.test(e.move.piece) &&
+      (e.move.color === "w" ? e.whiteDelta : -e.whiteDelta) > 0 &&
+      /[+#]$/.test(e.move.san),
   ),
 ];
 export const signatures: Rule[] = [
   { label: "Forcing", method: "Capture or check versus quiet move", hit: (e) => e.forcing },
   { label: "Activity", method: "Same lineage moves again", hit: (e) => e.repeated },
-  { label: "Space", method: "Pawn reaches opposing half", hit: (e) => e.move.piece === "p" && rank(e.move) >= 5 },
-  { label: "Pressure", method: "Weighted net attack score rises for reviewed side", hit: (e) => e.pressure > 0 },
+  {
+    label: "Space",
+    method: "Pawn reaches opposing half",
+    hit: (e) => e.move.piece === "p" && rank(e.move) >= 5,
+  },
+  {
+    label: "Pressure",
+    method: "Weighted net attack score rises for reviewed side",
+    hit: (e) => e.pressure > 0,
+  },
   {
     label: "Pressure response",
     method: "Opponent attacks around own king fall from nonzero",
@@ -232,8 +238,9 @@ export function historyFor(games: Analysis[], rule: Rule, piece = "") {
     const eligible = game.turns.filter(
       (e) => (!piece || e.move.piece === piece) && (!rule.eligible || rule.eligible(e)),
     );
-    const support = eligible.filter(rule.hit);
-    const counter = eligible.filter((e) => !rule.hit(e));
+    const support: Frame[] = [],
+      counter: Frame[] = [];
+    for (const turn of eligible) (rule.hit(turn) ? support : counter).push(turn);
     return {
       game,
       support,
@@ -288,4 +295,62 @@ export function compare(a: Analysis, b: Analysis) {
     return match ? [[e, match] as const] : [];
   });
   return { same, responses };
+}
+
+/** Compare like-for-like opportunities, retaining source frames even when evidence is sparse. */
+export function developmentWindows(history: ReturnType<typeof historyFor>) {
+  const qualifying = history.rows.filter((row) => row.sufficient);
+  const split = Math.floor(qualifying.length / 2);
+  function window(rows: typeof qualifying) {
+    const support = rows.flatMap((row) => row.support);
+    const counter = rows.flatMap((row) => row.counter);
+    const opportunities = support.length + counter.length;
+    return {
+      games: rows.map((row) => row.game.number),
+      support,
+      counter,
+      opportunities,
+      rate: opportunities ? support.length / opportunities : null,
+    };
+  }
+  const early = window(qualifying.slice(0, split));
+  const late = window(qualifying.slice(split));
+  const change =
+    qualifying.length >= 3 && early.rate !== null && late.rate !== null
+      ? Math.round((late.rate - early.rate) * 100)
+      : null;
+  return { early, late, change };
+}
+
+/** Partition a reviewed side's turns so overlapping hypotheses never double-count a move. */
+export function lensOverlap(events: Frame[], side: Color, first: number, second: number) {
+  const result = {
+    both: [] as Frame[],
+    firstOnly: [] as Frame[],
+    secondOnly: [] as Frame[],
+    neither: [] as Frame[],
+  };
+  for (const frame of events) {
+    if (frame.move.color !== side) continue;
+    const a = lenses[first].hit(frame),
+      b = lenses[second].hit(frame);
+    result[a ? (b ? "both" : "firstOnly") : b ? "secondOnly" : "neither"].push(frame);
+  }
+  return result;
+}
+
+/** Compare a legal one-ply alternative at a recorded decision without touching replay or draft state. */
+export function practiceMove(frame: Frame, san: string) {
+  const board = new Chess(frame.move.before);
+  const move = board.move(san, { strict: true });
+  const telemetry = evaluateDoctrineTelemetry(move.after);
+  const sign = move.color === "w" ? 1 : -1;
+  const own = move.color === "w" ? "white" : "black";
+  return {
+    san: move.san,
+    after: move.after,
+    pressure: round(sign * (telemetry.pressureScore - evaluateDoctrineTelemetry(move.before).pressureScore)),
+    danger: telemetry.kingRingDanger[own],
+    replies: board.moves().length,
+  };
 }

@@ -1,0 +1,218 @@
+.max-chess :is(section, form, #studio) {
+  scroll-margin-top: 2rem;
+}
+.max-chess :focus-visible {
+  outline: 3px solid #ffde99;
+  outline-offset: 3px;
+}
+.chess-journey,
+.chess-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-block: 1rem;
+}
+.chess-journey {
+  border-block: 1px solid #71897960;
+  padding: 0.7rem 0;
+  margin-bottom: 1.6rem;
+}
+.chess-journey a,
+.chess-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #d6e6c1;
+  font-size: 0.88rem;
+  text-decoration: underline;
+  text-underline-offset: 0.28em;
+}
+.chess-journey a {
+  border-radius: 2rem;
+  padding: 0.55rem 1rem;
+  background: #1e3028;
+  text-decoration: none;
+}
+.chess-journey a:hover,
+.chess-actions a:hover {
+  color: #fff1cf;
+  background: #34483b;
+}
+.study-import {
+  border-block: 1px solid #78917160;
+  padding: 0.8rem 0;
+}
+.study-import summary,
+.render-desk summary {
+  color: #edcb85;
+  cursor: pointer;
+  padding-block: 0.35rem;
+}
+.study-import label,
+.promotion-choice,
+.render-desk label,
+.battle-grid article > label {
+  display: grid;
+  gap: 0.4rem;
+  color: #e7dcc0;
+  margin-block: 0.8rem;
+  font-size: 0.88rem;
+}
+.max-chess
+  :is(.study-import, .render-desk, .chess-validation, .promotion-choice)
+  :is(
+    textarea,
+    select,
+    input:not([type="range"], [type="checkbox"], [type="radio"])
+  ) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.65rem;
+  font: inherit;
+  color: #f9f3e0;
+  border: 1px solid #617c6b;
+  border-radius: 0.5rem;
+  background: #10211b;
+}
+.max-chess :is(.study-import, .chess-validation) textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+.render-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(1rem, 3vw, 2rem);
+  margin-block: 1.35rem;
+  padding: clamp(0.75rem, 2vw, 1.4rem);
+  background: linear-gradient(140deg, #152b25, #0a1816);
+  border: 1px solid #526c61;
+  border-radius: 1rem;
+}
+.render-desk > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.render-desk svg {
+  display: block;
+  width: min(100%, 22rem);
+  margin: 0.8rem auto;
+  border: 3px solid #c9ab72;
+  border-radius: 0.45rem;
+}
+.render-reel {
+  display: flex;
+  overflow-x: auto;
+  padding: 0.3rem;
+  gap: 3px;
+  background: linear-gradient(transparent 49%, #516355 50%, transparent 51%);
+}
+.render-reel button {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex: 1 0 2.5rem;
+  max-width: 5rem;
+  height: 8rem;
+  padding: 0.2rem;
+  color: #f5edd8;
+  font: 12px monospace;
+  background: #1b302a;
+  border: 1px solid transparent;
+}
+.render-reel button[aria-pressed="true"] {
+  border-color: #f7cc7a;
+  background: #423e29;
+}
+.render-reel button span {
+  position: absolute;
+  left: 25%;
+  width: 50%;
+  min-height: 2px;
+  border-radius: 2px;
+}
+.render-caption {
+  border-left: 3px solid #edcb85;
+  background: #1b302a;
+  padding: 0.9rem;
+  margin-block: 0.75rem;
+}
+.max-chess .validation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1.4rem;
+}
+.max-chess :is(.validation-layout > *, .validation-game, .chess-players label) {
+  min-width: 0;
+}
+.max-chess
+  :is(
+    .validation-game,
+    .validation-metric,
+    .validation-export,
+    .validation-doctrine,
+    .chess-tournament
+  ) {
+  padding: clamp(0.7rem, 1.75vw, 1.3rem);
+  margin-block: 1rem;
+  border-radius: 0.9rem;
+  border: 1px solid #536c576b;
+  background: #15251e;
+}
+.max-chess .validation-metric {
+  background: #101d19;
+}
+.max-chess .validation-moves {
+  max-height: 13rem;
+  overflow: auto;
+  line-height: 1.9;
+}
+.max-chess :is(.validation-header, .validation-game-head, .validation-export) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.max-chess .validation-export p {
+  flex-basis: 100%;
+}
+.max-chess
+  :is(
+    .validation-game-head,
+    .validation-export,
+    .chess-actions,
+    .battle-controls
+  )
+  button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+  max-width: 100%;
+}
+.max-chess
+  :is(.battle-studio, .development, .chess-game-panel, .chess-tournament) {
+  overflow-wrap: anywhere;
+}
+.max-chess .chess-players input {
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  .max-chess .validation-layout,
+  .render-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chess-journey {
+    gap: 0.35rem;
+  }
+  .chess-journey a {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
+  }
+  .max-chess .battle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,42 @@
+.chess-competitive {
+  margin-block: 1rem;
+  padding: clamp(0.85rem, 2vw, 1.4rem);
+  background: #11251f;
+  color: #f3ead5;
+  border: 1px solid #43564a;
+  border-radius: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.competitive-evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+.competitive-evidence strong {
+  color: #edcb85;
+  text-transform: uppercase;
+  font-size: 0.8em;
+}
+.competitive-evidence small,
+.chess-competitive code {
+  display: block;
+  color: #bcd6c9;
+  padding-block: 0.3rem;
+}
+.chess-competitive summary {
+  cursor: pointer;
+  padding-block: 0.6rem;
+}
+.chess-competitive .battle-controls {
+  align-items: center;
+  max-height: 14rem;
+  overflow-y: auto;
+  padding: 0.35rem;
+}
+.chess-competitive .battle-controls button {
+  min-height: 44px;
+}
+.chess-competitive :is(button, summary):focus-visible {
+  outline: 2px solid #ffdf9b;
+  outline-offset: 2px;
+}
