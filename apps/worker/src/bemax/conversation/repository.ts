@@ -57,7 +57,7 @@ export class ConversationRepository {
     const [write] = await this.db.batch([
       this.db.prepare(`INSERT INTO bemax_messages (id, conversation_id, role, content, created_at, metadata) SELECT ?, ?, ?, ?, ?, ? WHERE ${liveWriter}`)
         .bind(id, input.conversationId, input.role, content, createdAt, metadata, sessionId, sessionId, input.ownerId),
-      this.db.prepare("UPDATE bemax_conversations SET updated_at = ? WHERE id = ? AND owner_id = ? AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=?)")
+      this.db.prepare("UPDATE bemax_conversations SET updated_at = MAX(updated_at, ?) WHERE id = ? AND owner_id = ? AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=?)")
         .bind(createdAt, input.conversationId, input.ownerId, id),
     ]);
     if (!write?.meta.changes) throw new SessionEnded();
