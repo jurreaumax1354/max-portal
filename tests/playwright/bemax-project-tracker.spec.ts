@@ -144,3 +144,46 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   await expect(tracker.getByText("The development package is approved.", { exact: false })).toBeVisible();
   await expect(page).toHaveURL(/\/portal\/bemax$/);
 });
+
+test("BE-MAX and Mission Control agree on the same proposal without granting execution", async ({ page, baseURL }) => {
+  const actor = "dev-bypass", correlationId = "shared-observation";
+  const project = {
+    id: "shared-advisory", name: "Inspect source quality", module: "max-media", actor, correlationId, status: "queued",
+    factoryHandoff: null, dependencies: [],
+    steps: [{ id: "step", name: "Compare references", stepKey: "compare", capability: "research", icvId: "research-icv",
+      status: "pending", workflowId: "workflow", assignmentId: "assigned", attempts: 0, resultId: null,
+      failureCode: null, summary: null, payload: null }],
+    events: [{ id: "observed", actor, correlationId, eventType: "project_created", stepId: null, createdAt: "2026-01-01T00:00:00Z" }],
+  };
+  const writes: string[] = [];
+  let active = true;
+  await page.route(/\/api\/(projects|registry\/icvs)(\/|\?|$)/, route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    if (request.method() !== "GET") {
+      writes.push(path);
+      return route.fulfill({ status: 403, json: { error: "Read only" } });
+    }
+    if (path === "/api/registry/icvs/research-icv") return route.fulfill({ json: {
+      id: "research-icv", role: "research", status: active ? "active" : "suspended",
+    } });
+    if (path === "/api/projects") return route.fulfill({ json: { items: [project], nextCursor: null, hasMore: false } });
+    if (path === `/api/projects/${project.id}`) return route.fulfill({ json: project });
+    return route.continue();
+  });
+  const observe = async (path: string, scope: string) => {
+    await page.goto(new URL(path, baseURL).href);
+    const proposal = page.locator(scope).locator("details").filter({ hasText: "BE-MAX proposal" });
+    await proposal.locator("summary").click();
+    await expect(proposal).toContainText(active ? "Assignment assigned" : "not active");
+    await expect(proposal).toContainText("project_created · observed");
+    await expect(proposal.locator("button, a, input, form, [role=button]")).toHaveCount(0);
+    return proposal.innerText();
+  };
+  for (active of [true, false]) {
+    const conversation = await observe("/portal/bemax", ".bemax-project-run");
+    const mission = await observe(`/portal/mission-control?project=${project.id}`, "main");
+    expect(mission).toEqual(conversation);
+    if (!active) expect(mission).not.toContain("Assignment assigned");
+  }
+  expect(writes).toEqual([]);
+});

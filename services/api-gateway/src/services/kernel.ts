@@ -53,3 +53,15 @@ export function kernelServices(kernel: Kernel) {
     },
   };
 }
+
+/** A host supplies an isolated project kernel; only the selected ICV is readable. */
+export function scopedKernelReads(kernel: Kernel, icvId: string, authorize: () => Promise<void>) {
+  const { icvs } = kernelServices(kernel);
+  const denied = async (): Promise<never> => { throw new GatewayError(404, "ICV not found"); };
+  const get = async (id: string) => {
+    if (id !== icvId) return denied();
+    await authorize();
+    return icvs.get(id);
+  };
+  return { icvs: { get, async list() { return [await get(icvId)]; }, start: denied, stop: denied, restart: denied } };
+}

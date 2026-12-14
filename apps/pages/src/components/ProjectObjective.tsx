@@ -83,8 +83,9 @@ function Assessment({ project }: { project: Project }) {
       ))}
       {"focus" in plan && plan.focus && (
         <>
+          {plan.priority && <p>{plan.priority}</p>}
           <p>
-            {plan.focus.capability} · {plan.focus.icvId} · Assignment {plan.focus.assignmentId} · Workflow{" "}
+            {plan.focus.name} · {plan.focus.capability} · {plan.focus.icvId} · Assignment {plan.focus.assignmentId} · Workflow{" "}
             {plan.focus.workflowId}
           </p>
           {plan.inputs.map((input) => (

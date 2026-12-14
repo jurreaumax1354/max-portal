@@ -1,4 +1,5 @@
 import { sha256, staffIdentity } from "../access.js";
+import { reviewJournal } from "../project-evidence.js";
 import { liveWriter } from "../session-write.js";
 import type { Env } from "../types.js";
 import { publicWebUrl } from "../bemax/web/search.js";
@@ -41,6 +42,7 @@ LEFT JOIN bemax_conversations c ON c.id=link.conversation_id AND c.owner_id=p.ac
 LEFT JOIN orchestration_results pr ON pr.step_id=s.id
 LEFT JOIN project_icv_operations op ON op.step_id=s.id AND op.project_id=p.id
 LEFT JOIN orchestration_reviews v ON v.step_id=s.id AND v.project_id=p.id AND v.actor=p.actor
+  AND julianday(pr.created_at)>=julianday(a.assigned_at) AND ${reviewJournal}
   AND length(trim(v.reason))>0 AND julianday(v.reviewed_at) BETWEEN julianday(pr.created_at) AND julianday('now')
 LEFT JOIN research_resolutions res ON res.workflow_id=w.workflow_id AND res.icv_id=a.icv_id AND s.id IS NULL
 LEFT JOIN research_executions e ON e.assignment_id=a.id AND e.workflow_id=w.workflow_id AND s.id IS NULL

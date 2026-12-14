@@ -1,3 +1,4 @@
+import { investigationPlan } from "../../../../icvs/project-plan";
 import { MAX_LAYER, type MaxLayerFormat } from "../../../../icvs/max-layer";
 import { api } from "./client";
 import { gamesProjectPlan } from "../../../../icvs/games-project-plan";
@@ -12,12 +13,14 @@ export const listProjects = (cursor: string | null, signal?: AbortSignal, conver
   return api<{items:ProjectSummary[];hasMore:boolean;nextCursor:string|null}>(`/api/projects${params.size ? `?${params}` : ""}`, {signal});
 };
 export const getProject = (id:string,signal?:AbortSignal) => api<Project>(`/api/projects/${encodeURIComponent(id)}`,{signal});
-export const createProject = (name:string,module:string,key:string) => api<Project>("/api/projects",{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({ name,module,steps:[
-  {key:"research",name:`Research ${name}`,capability:"research",dependsOn:[]},
-  {key:"analysis",name:`Analyze ${name}`,capability:"analysis",dependsOn:["research"]},
-  {key:"writing",name:`Write ${name}`,capability:"writing",dependsOn:["analysis"]},
-  {key:"review",name:`Review ${name}`,capability:"review",dependsOn:["writing"]},
-]})});
+export function createProject(name: string, module: string, key: string, investigation = false) {
+  const plan = investigationPlan(name, module);
+  if (!investigation) plan.steps.push(
+    { key: "writing", name: `Write ${name}`, capability: "writing", dependsOn: ["analysis"] },
+    { key: "review", name: `Review ${name}`, capability: "review", dependsOn: ["writing"] },
+  );
+  return api<Project>("/api/projects", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(plan) });
+}
 export const startProject = (id:string,key:string) => api<Project>(`/api/projects/${encodeURIComponent(id)}/start`,{method:"POST",headers:{"Idempotency-Key":key},body:"{}"});
 export const reviewProject = (id:string,stepId:string|null,reason:string,key:string,decision:"approved"|"rejected"="approved") => api<Project>(`/api/projects/${encodeURIComponent(id)}${stepId ? `/steps/${encodeURIComponent(stepId)}` : ""}/review`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({reason,decision})});
 

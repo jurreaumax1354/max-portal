@@ -30,21 +30,30 @@ export class ProvenanceRecorder implements ProvenanceRepository {
   verify<T>(entityId: string, replay: ProvenanceReplay<T>): ProvenanceVerification {
     const relevant = this.events.filter((event) => event.entityId === entityId);
     if (!relevant.length) return { valid: false, divergence: 1, reason: "No provenance events" };
-    let previous: string | undefined;
+
     let state: T | undefined;
     try {
       if (typeof replay !== "function") throw new Error("Replay function required");
-      for (const event of relevant) {
-        const position = this.positions.get(event.id)!;
-        if (event.dependencies.some((id) => {
-          const dependency = this.positions.get(id);
-          return dependency === undefined || dependency >= position;
-        })) throw new Error(`Invalid dependency in ${event.id}`);
-        if (previous !== undefined && !event.dependencies.includes(previous))
-          throw new Error(`Missing previous event dependency in ${event.id}`);
-        state = replay(state, copyJson(event));
-        previous = event.id;
+      // Validate only reachable history, before delivering any payload to replay.
+      // A dependency may be another entity whose own inputs are incomplete.
+      const needed = new Set(relevant.map(event => event.id));
+      for (let i = this.events.length - 1; i >= 0; i--) {
+        const event = this.events[i]!;
+        if (!needed.has(event.id)) continue;
+        for (const id of event.dependencies) {
+          const position = this.positions.get(id);
+          if (position === undefined || position >= i) throw new Error(`Invalid dependency in ${event.id}`);
+          needed.add(id);
+        }
       }
+      const last = new Map<string, string>();
+      for (const event of this.events) {
+        const previous = last.get(event.entityId);
+        if (needed.has(event.id) && previous !== undefined && !event.dependencies.includes(previous))
+          throw new Error(`Missing previous event dependency in ${event.id}`);
+        last.set(event.entityId, event.id);
+      }
+      for (const event of relevant) state = replay(state, copyJson(event));
       return { valid: true, divergence: 0 };
     } catch (error) {
       return { valid: false, divergence: 1, reason: error instanceof Error ? error.message : "Replay failed" };

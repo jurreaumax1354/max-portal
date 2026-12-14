@@ -1,4 +1,4 @@
-import { runtimeList, provenanceList } from "../../pages/src/api/runtime-readiness";
+import { runtimeList, runtimeSummary, provenanceList } from "../../pages/src/api/runtime-readiness";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -153,6 +153,149 @@ describe("BEEMAX gateway boundary", () => {
 });
 
 describe("host-bound kernel services", () => {
+  it("scopes restored reads to the issuing session, project and active ICV", async () => {
+    const { signStaffJwt } = await import("../src/staff-jwt");
+    const { gatewayServices } = await import("../src/gateway");
+    const { gateway } = await import("../../../services/api-gateway/src/index");
+    const { Kernel } = await import("../../../max-core/runtime/index");
+    const { captureRuntimeSnapshot, restoreRuntimeSnapshot } = await import("../../../max-core/runtime/recovery/RecoveryPolicy");
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const local = { ...bindings, STAFF_JWT_SECRET: "synthetic-only-signing-key-at-least-32-characters" };
+    const ownerId = "governor", sessionId = crypto.randomUUID(), icvId = "analysis-icv";
+    const now = Date.now(), stamp = new Date(now).toISOString();
+    await local.DB.batch([
+      local.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+        .bind(sessionId, ownerId, now, now + 60000),
+      local.DB.prepare(`INSERT INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at)
+        VALUES(?,?,'analysis','global','inactive','governor','governor',?,?)`).bind(icvId, icvId, stamp, stamp),
+      local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId),
+    ]);
+    const token = await signStaffJwt(local, { userId: ownerId, role: "Governor", sessionId, tokenId: crypto.randomUUID() });
+    const headers = { Authorization: `Bearer ${token}` };
+    const created = await request("/api/projects", {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({ name: "Local project", module: "max-sport",
+        steps: [{ key: "analysis", name: "Analyze input", capability: "analysis", dependsOn: [] }] }),
+    }, local);
+    expect(created.status).toBe(201);
+    const { id: projectId } = await created.json() as { id: string };
+    const source = new Kernel();
+    const factory = (id: string) => () => ({ id, name: id, async initialize() { throw new Error("unexpected start"); },
+      async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
+    const icvs = new Map([icvId, "other"].map((id) => [id, factory(id)] as const));
+    for (const create of icvs.values()) source.icvs.register(create());
+    const kernel = await restoreRuntimeSnapshot(captureRuntimeSnapshot(source), { icvs, objects: new Map() });
+    const recorder = new ProvenanceRecorder();
+    const event = { id: "one", entityId: projectId, source: icvId, type: "count", version: "1", timestamp: 1,
+      payload: 1, dependencies: [] };
+    recorder.record(event);
+    recorder.record({ ...event, id: "foreign", entityId: "another" });
+    recorder.record({ ...event, id: "private", source: "other" });
+    recorder.record({ ...event, id: "mixed", dependencies: ["private"] });
+    const host = { ownerId, sessionId, projectId, icvId, kernel, recorder };
+    const req = new Request("https://portal.test/api/icvs", { headers });
+    const services = gatewayServices(req, local, host);
+    const read = (path: string, selected = services) => gateway.fetch(new Request(new URL(path, req.url), { headers }), { services: selected });
+    expect(await (await read("/api/runtime/icvs")).json()).toEqual([expect.objectContaining({ id: icvId, state: "STOPPED" })]);
+    expect((await read("/api/icvs/other/status")).status).toBe(404);
+    expect(await (await read("/api/provenance")).json()).toEqual([event]);
+    expect(await (await read("/api/provenance/one")).json()).toEqual(event);
+    for (const id of ["foreign", "private", "mixed"]) expect((await read(`/api/provenance/${id}`)).status).toBe(404);
+    for (const mismatch of [{ ownerId: "other" }, { sessionId: crypto.randomUUID() }, { projectId: "other" }, { icvId: "other" }]) {
+      const denied = gatewayServices(req, local, { ...host, ...mismatch });
+      expect((await read("/api/icvs", denied)).status).toBe(404);
+      expect((await read("/api/provenance", denied)).status).toBe(404);
+    }
+    const anonymous = gatewayServices(new Request(req.url), local, host);
+    await expect(anonymous.icvs!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(services.icvs!.start(icvId)).rejects.toMatchObject({ status: 404 });
+    expect(kernel.running).toBe(false);
+    await local.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id=?").bind(icvId).run();
+    expect((await read("/api/provenance/one")).status).toBe(404);
+    await local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId).run();
+    expect((await read(`/api/icvs/${icvId}`)).status).toBe(200);
+    await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
+    expect((await read(`/api/icvs/${icvId}`)).status).toBe(404);
+    expect((await read("/api/provenance")).status).toBe(404);
+  });
+
+  it("reports a restored kernel as stopped and refuses a mismatched identity without starting work", async () => {
+    const { Kernel } = await import("../../../max-core/runtime/index");
+    const { captureRuntimeSnapshot, restoreRuntimeSnapshot } = await import("../../../max-core/runtime/recovery/RecoveryPolicy");
+    const { kernelServices } = await import("../../../services/api-gateway/src/index");
+    const kernel = new Kernel();
+    const factory = () => ({ id: "unit", name: "Unit", async initialize() { throw new Error("unexpected start"); },
+      async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
+    kernel.icvs.register(factory());
+    const snapshot = captureRuntimeSnapshot(kernel);
+    const restore = (name: string, input = snapshot) => restoreRuntimeSnapshot(input, {
+      icvs: new Map([["unit", () => ({ ...factory(), name })]]), objects: new Map(),
+    });
+    await expect(restore("Other")).rejects.toThrow(/mismatch/);
+    const descriptor = snapshot.icvs[0]!;
+    await expect(restore("Unit", {
+      ...snapshot, icvs: [{ ...descriptor, status: { ...descriptor.status, id: "other" } }],
+    })).rejects.toThrow(/Invalid ICV snapshot/);
+    const restored = await restore("Unit");
+    const adapter = kernelServices(restored).icvs;
+    const units = runtimeList(await adapter.list());
+    expect(units).toEqual([await adapter.get("unit")]);
+    expect(runtimeSummary(units)).toMatch(/0 of 1 running.*unverified.*Confirm identity and state/);
+    expect(await adapter.get("unit")).toMatchObject({ id: "unit", state: "STOPPED" });
+    expect(restored.running).toBe(false);
+    expect(kernel.runtime.status("unit").state).toBe("CREATED");
+  });
+
+  it("distinguishes linked history from verified replay and from durable storage", async () => {
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const { provenanceEventServices } = await import("../../../services/api-gateway/src/index");
+    const source = new ProvenanceRecorder();
+    const first = { id: "one", entityId: "fixture", timestamp: 1, type: "count", source: "unit", version: "1",
+      dependencies: [], payload: 1 };
+    source.record(first);
+    source.record({ ...first, id: "two", dependencies: ["one"], timestamp: 2, payload: 2 });
+    const exported = await provenanceEventServices(source).provenanceEvents.list();
+    const restored = new ProvenanceRecorder();
+    expect(await provenanceEventServices(restored).provenanceEvents.list()).toEqual([]);
+    const replay = (recorder: typeof source) => recorder.verify<number>("fixture", (state = 0, event) => {
+      if (event.payload !== state + 1) throw new Error("output divergence");
+      return state + 1;
+    });
+    for (const event of exported) restored.record(event);
+    expect(replay(restored)).toMatchObject({ valid: true, divergence: 0 });
+    const altered = new ProvenanceRecorder();
+    altered.record(first);
+    altered.record({ ...exported[1]!, payload: 99 });
+    expect(provenanceList(altered.list())).toEqual(provenanceList(restored.list()));
+    expect(replay(altered)).toMatchObject({ valid: false, reason: "output divergence" });
+    const partial = new ProvenanceRecorder();
+    partial.record(exported[1]!);
+    expect(() => provenanceList(partial.list())).toThrow(/dependency/);
+    expect(replay(partial).valid).toBe(false);
+  });
+  it("requires the entity predecessor even when another entity supplies a valid dependency", async () => {
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const { provenanceEventServices } = await import("../../../services/api-gateway/src/index");
+    for (const dependencies of [["b"], ["a", "b"]]) {
+      const recorder = new ProvenanceRecorder();
+      const first = { id: "a", entityId: "first", timestamp: 1, type: "count", source: "unit", version: "1",
+        dependencies: [], payload: 1 };
+      recorder.record(first);
+      recorder.record({ ...first, id: "b", entityId: "second", dependencies: ["a"] });
+      recorder.record({ ...first, id: "c", dependencies, payload: 2 });
+      const replay = (entityId: string) => recorder.verify<number>(entityId, (state = 0, event) => {
+        if (event.payload !== state + 1) throw new Error("output divergence");
+        return state + 1;
+      });
+      const history = await provenanceEventServices(recorder).provenanceEvents.list();
+      const linked = dependencies.includes("a");
+      expect(replay("first").valid).toBe(linked);
+      expect(replay("second").valid).toBe(true);
+      if (linked) expect(provenanceList(history)).toHaveLength(3);
+      else expect(() => provenanceList(history)).toThrow(/previous event/);
+    }
+  });
+
   it("starts an ICV and routes events and messages through the actual kernel", async () => {
     const { Kernel } = await import("../../../max-core/runtime/index");
     const { gateway, kernelServices, provenanceEventServices } = await import("../../../services/api-gateway/src/index");
