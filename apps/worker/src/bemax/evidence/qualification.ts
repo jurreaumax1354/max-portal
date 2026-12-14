@@ -1,3 +1,5 @@
+import { timestamp } from "../../../../../icvs/evidence-time.js";
+export { timestamp };
 import type { MemoryNode } from "../memory-graph/types.js";
 
 export type Status =
@@ -63,15 +65,6 @@ export function terms(text: string) {
           ].includes(t),
       ) ?? []
   );
-}
-
-export function timestamp(value: unknown) {
-  if (typeof value !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value))
-    return NaN;
-  const date = new Date(value.slice(0, 10));
-  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value.slice(0, 10)
-    ? Date.parse(value)
-    : NaN;
 }
 
 const statementSeparator = /:|\s+(?:is|was|equals|costs)\s+/i;
@@ -160,18 +153,25 @@ export function memoryFinding(node: MemoryNode, canonical: boolean, replacements
 }
 
 export function selectFindings(query: string, records: Finding[], limit: number) {
-  const words = terms(query);
+  // A spending question asks for a budget subject, never a mention in a value.
+  // Keep aliases local to this intent and include both forms in dissent checks.
+  const spend = /^how much (?:can|may) (?:we|i) spend on (.+?)\??$/iu.exec(query.trim());
+  const tokensFor = (text: string) => spend
+    ? terms(text).map((word) => word.replace(/^(repair|service|upgrade)s$/, "$1"))
+    : terms(text);
+  const words = tokensFor(spend ? spend[1]! : query);
+  if (spend && words.length) words.push("budget");
 
   const matched = records.filter((r) => {
-    const tokens = new Set(terms(r.text));
+    const tokens = new Set(tokensFor(spend ? r.subject : r.text));
     return words.length && words.every((w) => tokens.has(w));
   });
   // Expand by subject before truncation: a value-specific question must not hide dissent.
-  const subjects = new Set(matched.map((r) => terms(r.subject).join(" ")).filter(Boolean));
-  const relevant = records.filter((r) => matched.includes(r) || subjects.has(terms(r.subject).join(" ")));
+  const subjects = new Set(matched.map((r) => tokensFor(r.subject).join(" ")).filter(Boolean));
+  const relevant = records.filter((r) => matched.includes(r) || subjects.has(tokensFor(r.subject).join(" ")));
   const groups = new Map<string, Finding[]>();
   for (const row of relevant) {
-    const key = terms(row.subject).join(" ");
+    const key = tokensFor(row.subject).join(" ");
     if (!key || !["verified", "unverified"].includes(row.evidence.status)) continue;
     const group = groups.get(key) ?? [];
     group.push(row);

@@ -65,14 +65,17 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
   const routedEnv=providerId==="workers-ai" && !env.BEEMAX_REASONING_PROVIDER
     ? {...env,BEEMAX_REASONING_PROVIDER:"workers-ai"} : env;
   const claimTime = new Date().toISOString();
+  // Keep the recursive lineage predicate last to stay within D1 expression depth.
   const inserted=await env.DB.prepare(`INSERT OR IGNORE INTO project_icv_operations(step_id,project_id,request_hash,model,status,lease_until,created_at,updated_at)
     SELECT ?,?,?,?,'running',?,?,? WHERE EXISTS (
       SELECT 1 FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
       JOIN icv_assignments a ON a.id=s.assignment_id WHERE s.id=? AND ${claimCount}=1 AND s.attempts=1 AND s.lease_owner=? AND p.session_id IS ? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
-      AND ${readyDependencies} AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id AND a.assigned_by=p.actor
-    AND i.status='active' AND i.role=s.capability AND a.status='running' AND (?=0 OR p.session_id IS NOT NULL)
+      AND (a.workflow_id,a.icv_id,a.assigned_by,i.status,i.role,a.status)
+        = (s.workflow_id,s.icv_id,p.actor,'active',s.capability,'running')
+      AND (?=0 OR p.session_id IS NOT NULL)
       AND (p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessions session WHERE session.id=p.session_id AND session.user_id=p.actor
-        AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>?))) RETURNING step_id`)
+        AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>?))
+      AND ${readyDependencies}) RETURNING step_id`)
     .bind(step.id,step.project_id,hash,model,new Date(Date.now()+90000).toISOString(),claimTime,claimTime,step.id,step.lease_owner,step.session_id,claimTime,production?1:0,Date.now()).first();
   if (!inserted) {
     const saved=await env.DB.prepare("SELECT request_hash,status,response,lease_until FROM project_icv_operations WHERE step_id=?").bind(stepId).first<Operation>();

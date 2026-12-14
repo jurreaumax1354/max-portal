@@ -39,6 +39,8 @@ export class D1MemoryRepository implements MemoryRepository {
         WHERE u.conversation_id=json_extract(n.meta,'$.conversationId') AND u.id=json_extract(n.meta,'$.sourceMessageIds[0]')
         AND json_extract(n.meta,'$.source')='conversation-consolidation' AND u.role='user' AND a.role='assistant'
         AND u.created_at<=n.created_at AND a.created_at=n.created_at
+        AND json_array_length(n.meta,'$.sourceMessageIds')=1
+        AND json_type(a.metadata,'$.memoriesCreated')='array'
         AND EXISTS (SELECT 1 FROM json_each(a.metadata,'$.memoriesCreated') WHERE value=n.id)) AS source_text,
       EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.target_id=n.id
         AND e.relation IN ('corrects','supersedes') AND NOT EXISTS (SELECT 1 FROM eligible x WHERE x.id=e.source_id))

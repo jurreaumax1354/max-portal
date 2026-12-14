@@ -1,3 +1,6 @@
+import { InvestigationPreview } from "../../../components/InvestigationPreview";
+import { ambiguousObjective } from "../../../components/project-status";
+import { ProjectObjective } from "../../../components/ProjectObjective";
 import { ProjectStepEvidence } from "../../../components/ProjectStepEvidence";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
 import { DiscoveryResult } from "./DiscoveryResult";
@@ -13,7 +16,7 @@ import { projectLifetimeMs, PublishWorkspaceProject } from "../../../routes/work
 import { projectStatus, projectStepStatus } from "../../../components/project-status";
 
 export function ProjectPanel() {
-  const { actorId } = useGovernor();
+  const { actorId, role } = useGovernor();
   const [params, setParams] = useSearchParams();
   const linkedId = params.get("project");
   const scope = `staff:${actorId}`;
@@ -49,6 +52,7 @@ export function ProjectPanel() {
   const [format,setFormat,formatFailed] = useTabDraft(scope, "project-discovery-format", "auto", isMaxLayerFormat);
   const mediaLink = params.get("domain") === "max-media";
   const module = mediaLink ? "max-media" : draftModule;
+  const investigation = type === "investigation";
   const discoveryMode = module === "max-media" && type === "discovery";
   const [reason,setReason,reasonFailed] = useTabDraft(scope, "project-reason", "", isString);
   const [factoryName,setFactoryName,factoryNameFailed] = useTabDraft(scope, "project-factory-name", "", isString);
@@ -65,18 +69,24 @@ export function ProjectPanel() {
     catch(cause) { setError(cause instanceof Error ? cause.message : "Project request failed"); }
     finally {setBusy(false);}
   }
+  const [preview, setPreview] = useState("");
+  const proposal = JSON.stringify([actorId, module, name.trim(), createKey]);
+  const needsClarification = investigation && ambiguousObjective(name);
   async function create(gamesPlan = false) {
+    if (busy || (investigation && (role !== "Governor" || preview !== proposal || needsClarification))) return;
     if (!name.trim() || (discoveryMode && !idea.trim())) return;
     setCreateKey(createKey);
-    await perform(async()=>{ const created=discoveryMode ? await createMaxLayerProject(name.trim(),idea.trim(),format,createKey) : gamesPlan ? await createGamesProject(name.trim(),createKey) : await createProject(name.trim(),module,createKey);selectProject(created.id);setFactoryName(created.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setCreateKey(crypto.randomUUID());setName("");if(discoveryMode) setIdea(""); });
+    await perform(async()=>{ const created=discoveryMode ? await createMaxLayerProject(name.trim(),idea.trim(),format,createKey) : gamesPlan ? await createGamesProject(name.trim(),createKey) : await createProject(name.trim(),module,createKey,investigation);selectProject(created.id);setFactoryName(created.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setCreateKey(crypto.randomUUID());setName("");if(discoveryMode) setIdea(""); });
   }
   return <section id="projects" className="panel"><h2>Projects</h2>
     <p>Coordinate research, analysis, writing and review as separate ICV steps. Each result needs Governor review before dependent work starts.</p>
-    <label>Domain <select value={module} onChange={(e)=>{setModule(e.target.value);setCreateKey(crypto.randomUUID());
+    <label>Domain <select value={module} onChange={(e)=>{setModule(e.target.value);setType("standard");setCreateKey(crypto.randomUUID());
       if (mediaLink) setParams((current) => { const next = new URLSearchParams(current); next.delete("domain"); return next; }, { replace: true });}}><option value="max-sport">MAX-SPORT</option><option value="max-games">MAX-GAMES</option><option value="max-media">MAX-MEDIA</option></select></label>{" "}
-    {module === "max-media" && <label>Project type <select value={type} onChange={(e)=>{setType(e.target.value);setCreateKey(crypto.randomUUID());}}>
-      <option value="standard">Standard ICV project</option><option value="discovery">MAX-LAYER Discovery</option>
-    </select></label>}{" "}
+    <label>Project type <select value={type} onChange={(e)=>{setType(e.target.value);setCreateKey(crypto.randomUUID());}}>
+      <option value="standard">Standard ICV project</option><option value="investigation">Bounded investigation</option>
+      {module === "max-media" && <option value="discovery">MAX-LAYER Discovery</option>}
+    </select></label>
+    {investigation && <p>Research and analysis only. Start separately and review each result before proceeding.</p>}{" "}
     <label>{discoveryMode ? "Working title " : "Project objective "} <input maxLength={150} value={name} onChange={(e)=>{setName(e.target.value);setCreateKey(crypto.randomUUID());}} /></label>{" "}
     {discoveryMode && <div>
       <p>Stage 1 discovers and assesses the idea. Stage 2 researches and plans the work after Governor review.</p>
@@ -85,17 +95,26 @@ export function ProjectPanel() {
         {maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}
       </select></label>
     </div>}
-    <button disabled={busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>
-    {module === "max-games" && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
+    {investigation ? <>
+      {needsClarification && <p>Specify what the investigation should establish.</p>}
+      {preview === proposal && role === "Governor" ? <>
+        <InvestigationPreview name={name.trim()} module={module} />
+        <button disabled={busy} onClick={()=>void create()}>Confirm and queue investigation</button>
+        <button disabled={busy} onClick={()=>setPreview("")}>Cancel proposal</button>
+      </> : <button disabled={role !== "Governor" || busy || !name.trim() || needsClarification}
+        onClick={()=>setPreview(proposal)}>Review investigation</button>}
+    </> : <button disabled={role !== "Governor" || busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>}
+    {module === "max-games" && !investigation && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
     <AsyncState {...list} retry={list.reload} />
     {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects to display.</p>)}
     <button disabled={cursors.length===1} onClick={()=>setCursors((items)=>items.slice(0,-1))}>Previous projects</button>{" "}
     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
     {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
       <h3>{detail.data.name} · {projectStatus(detail.data)}</h3>
+      {!busy && !detail.error && !error && <ProjectObjective project={detail.data} selected={selected} actor={actorId} observedAt={detail.updatedAt} />}
       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
       {detail.data.discovery && detail.data.steps.length < 5 && <p>Each next stage is created after the Governor approves the current result.</p>}
-      {["queued","paused"].includes(detail.data.status) && <button disabled={busy} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
+      {["queued","paused"].includes(detail.data.status) && <button disabled={busy || role !== "Governor" || !!detail.error || detail.refreshing || detail.data.actor !== actorId || detail.data.id !== selected} onClick={()=>void perform(()=>startProject(selected,actionKey))}>{detail.data.status === "paused" ? "Resume project" : "Start project"}</button>}
       <ol>{orderProjectSteps(detail.data.steps, detail.data.dependencies).map((step)=><li key={step.id}><strong>{step.name}</strong> · {step.icvId} · {projectStepStatus(step).label}
         {step.failureCode && step.attempts > 0 && <> · Attempts: {step.attempts}</>}
         {projectStepStatus(step).guidance && <p>{projectStepStatus(step).guidance}</p>}
