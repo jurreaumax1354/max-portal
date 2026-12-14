@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Chess, type Move } from "chess.js";
 import { archetypes } from "./archetypes";
+import { navigateSquares } from "./SquareBoard";
 import Competitive from "./Competitive";
 import RenderDesk from "./RenderDesk";
 import { buildEvents } from "./events";
@@ -15,7 +16,7 @@ const glyphs: Record<string, string> = {
 };
 const positive = (value: number) => value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2);
 
-export default function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
+function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
   const [lens, setLens] = useState(0);
   const [comparison, setComparison] = useState<number | null>(null);
   const [inspect, setInspect] = useState("e4");
@@ -24,7 +25,7 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
   const [expanded, setExpanded] = useState(false);
   const [speed, setSpeed] = useState(1250);
   const [playing, setPlaying] = useState(false);
-  useEffect(() => { setPlaying(false); }, [manualSeek]);
+  useEffect(() => { setPlaying(false); setMatch("arena"); }, [manualSeek]);
   const demo = useMemo(flagshipMoves, []);
   const showcase = match === "showcase";
   const sequence = showcase ? demo : moves;
@@ -101,11 +102,11 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
         <span className="chess-small-label">MAX INTELLIGENCE / CALCULATED METRICS</span>
         <h3>Pressure in motion</h3>
         <p>Mint favors White; violet favors Black. Each tile shows the change in weighted attacks from the preceding position.</p>
-        <div className="battle-map" role="group" aria-label="Pressure change by square">
+        <div className="battle-map" role="group" aria-label="Pressure change by square" onKeyDown={navigateSquares}>
           {frame.board().flatMap((rank, y) => rank.map((piece, x) => {
             const square = `${"abcdefgh"[x]}${8 - y}`;
             const delta = shift.squares.find(item => item.square === square)?.delta ?? 0;
-            return <button type="button" key={square} onClick={() => setInspect(square)} aria-pressed={inspect === square} className={delta > 0 ? "toward-white" : delta < 0 ? "toward-black" : ""}
+            return <button type="button" key={square} tabIndex={inspect === square ? 0 : -1} onFocus={() => setInspect(square)} onClick={() => setInspect(square)} aria-pressed={inspect === square} className={delta > 0 ? "toward-white" : delta < 0 ? "toward-black" : ""}
               title={`${square}: ${positive(delta)}`} aria-label={`${square}: ${positive(delta)}${piece ? `, ${piece.color === "w" ? "white" : "black"} ${piece.type}` : ""}`}>
               {piece ? (piece.color === "w" ? glyphs[piece.type.toUpperCase()] : glyphs[piece.type]) : "·"}
             </button>;
@@ -147,3 +148,5 @@ export default function BattleStudio({ arenaStatus, manualSeek, analysis, review
     {expanded && !!sequence.length && <BattleTimeline key={match} moves={sequence} analysis={analysis} source={showcase ? "Flagship" : reviewNumber ? `Game ${reviewNumber}` : "Arena"} step={step} seek={jump} lens={lens} comparison={comparison} />}
   </section>;
 }
+
+export default memo(BattleStudio);

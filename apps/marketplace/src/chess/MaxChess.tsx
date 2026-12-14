@@ -13,11 +13,7 @@ import "./max-chess.css";
 import "./journey.css";
 import StudyImport from "./StudyImport";
 import { replayAt } from "./study";
-
-const pieceSymbols: Record<string, string> = {
-  wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
-  bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟",
-};
+import SquareBoard from "./SquareBoard";
 
 export default function MaxChess() {
   useEffect(() => {
@@ -63,47 +59,29 @@ export default function MaxChess() {
   }, []);
 
   const last = history[(ply ?? history.length) - 1];
-  const trail = last ? [last.from, last.to] : [];
   const snapshot = useMemo(() => position(board, selected, ply !== null), [board, selected, ply, revision]);
-  const legalMoves = destinations(board, selected);
-  const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
-  const files = flipped ? "hgfedcba" : "abcdefgh";
+  const legalMoves = useMemo(() => destinations(board, selected), [board, selected, revision]);
   const status = gameStatus(board);
   const [manualSeek, setManualSeek] = useState(0);
-  function selectHistory(next: number | null) {
+  const selectHistory = useCallback((next: number | null) => {
     setManualSeek(value => value + 1);
     seek(next);
-  }
+  }, [seek]);
 
-  function openStudy(next: Chess | null) {
+  const openStudy = useCallback((next: Chess | null) => {
     if (study && !window.confirm("Leave this study? Export its PGN first to keep your changes.")) return false;
     setStudy(next);
     setSource(value => value + 1);
     selectHistory(null);
     setMessage("");
-    document.getElementById("play")?.scrollIntoView();
+    document.getElementById("play")?.focus();
     return true;
-  }
+  }, [study, selectHistory]);
 
   function persistGame() {
-    setPly(null);
+    selectHistory(null);
     if (!study) setSavedPgn(game.pgn());
     setRevision((value) => value + 1);
-  }
-
-  function applyPositionFen(nextFen: string, label?: string) {
-    try {
-      game.load(nextFen);
-      setSource(value => value + 1);
-      game.setHeader("SetUp", "1");
-      game.setHeader("FEN", nextFen);
-      setSelected(null);
-      setMessage("");
-      persistGame();
-      if (label) setMessage(`Loaded ${label}.`);
-    } catch {
-      setMessage("That position could not be loaded.");
-    }
   }
 
   function chooseSquare(square: Square) {
@@ -122,10 +100,11 @@ export default function MaxChess() {
     }
 
     const piece = board.get(square);
-    setSelected(piece?.color === game.turn() ? square : null);
+    setSelected(selected !== square && piece?.color === game.turn() ? square : null);
   }
 
   function resetGame() {
+    if ((history.length || game.getHeaders().FEN) && !window.confirm("Start over? Export your current line first to keep it.")) return;
     game.reset();
     setSource(value => value + 1);
     setSelected(null);
@@ -147,10 +126,11 @@ export default function MaxChess() {
     link.href = url;
     link.download = "max-chess-game.pgn";
     link.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
 
+  const boardProps = { game: board, selected, moves: legalMoves, flipped, last, onSquare: chooseSquare, readOnly: ply !== null || board.isGameOver() };
   return (
     <div className="max-chess">
       <nav className="chess-breadcrumb" aria-label="Breadcrumb">
@@ -168,10 +148,10 @@ export default function MaxChess() {
       <nav className="chess-journey" aria-label="Chess workspace">
         <a href="#play">Arena</a><a href="#studio">Battle Studio</a><a href="#import-review">Review games</a><a href="#development">Player development</a><a href="#tournament">Tournament</a>
       </nav>
-      <section className="chess-play" id="play" aria-label="Chess game">
+      <section className="chess-play" id="play" tabIndex={-1} aria-label="Chess game">
         <div className="chess-board-area">
           <div className="chess-board-top">
-            <div><span className="chess-small-label">{study ? "STUDY / LOCAL COPY" : "THE BOARD / LOCAL PLAY"}</span><h2>{ply === null ? "Make your move." : `Replay · ${ply} / ${history.length}`}</h2></div>
+            <div><span className="chess-small-label">{study ? "STUDY / LOCAL COPY" : "THE BOARD / LOCAL PLAY"}</span><h2>{ply === null ? board.isGameOver() ? "Game complete." : "Make your move." : `Replay · ${ply} / ${history.length}`}</h2></div>
             <div className="chess-view-toggle" role="group" aria-label="Board view">
               <button type="button" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
               <button type="button" aria-pressed={view === "2d"} onClick={() => setView("2d")}>2D</button>
@@ -179,30 +159,7 @@ export default function MaxChess() {
           </div>
 
           <div className="chess-board-wrap">
-            {view === "3d" ? (
-              <ChessScene game={board} selected={selected} moves={legalMoves} flipped={flipped} last={last} onSquare={chooseSquare} />
-            ) : (
-              <div className="chess-2d" role="group" aria-label="Chess board">
-                {ranks.flatMap((rank) => [...files].map((file) => {
-                  const square = `${file}${rank}` as Square;
-                  const piece = board.get(square);
-                  const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 1;
-                  const highlighted = selected === square || legalMoves.includes(square);
-                  return (
-                    <button
-                      key={square}
-                      type="button"
-                      aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`}
-                      aria-pressed={selected === square}
-                      className={`${dark ? "dark" : "light"}${highlighted ? " selected" : ""}${trail.includes(square) ? " trail" : ""}`}
-                      onClick={() => chooseSquare(square)}
-                    >
-                      <span>{piece ? pieceSymbols[piece.color + piece.type] : ""}</span>
-                    </button>
-                  );
-                }))}
-              </div>
-            )}
+            {view === "3d" ? <ChessScene {...boardProps} /> : <SquareBoard {...boardProps} />}
           </div>
 
           <div className="chess-board-bottom">
@@ -226,7 +183,7 @@ export default function MaxChess() {
           <div className="chess-matchup"><span>♔ {game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}</span>
             <span>♚ {game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}</span></div>
           <p>Two-player chess on this device. Select a piece, then choose a highlighted destination.</p>
-          <div className="chess-move-list" aria-label="Move history">
+          <div className="chess-move-list" role="group" aria-label="Move history">
             {history.length === 0 ? <p>Moves will appear here.</p> : history.map((move, index) => (
               <button key={index} aria-pressed={ply === index + 1} onClick={() => selectHistory(index + 1)}>
                 {move.color === "w" ? `${move.before.split(" ")[5]}. ` : index === 0 ? `${move.before.split(" ")[5]}… ` : ""}{move.san}
@@ -240,7 +197,7 @@ export default function MaxChess() {
           <label className="promotion-choice">Promote pawns to<select value={promotion} onChange={e => setPromotion(e.target.value)}>
             <option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option>
           </select></label>
-          <div className="chess-actions"><a href="#studio">Analyze this position</a><a href="#import-review">Prepare a review</a></div>
+          <div className="chess-actions"><a href="#studio" onClick={() => setManualSeek(value => value + 1)}>Analyze this position</a><a href="#import-review">Prepare a review</a></div>
           <SharePosition key={source} snapshot={snapshot} />
         </aside>
       </section>
@@ -248,7 +205,7 @@ export default function MaxChess() {
       <p className="chess-play-note">Local two-player chess · Standard rules · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
       <div id="studio"><BattleStudio key={source} arenaStatus={status} manualSeek={manualSeek} fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} /></div>
       <Tournament />
-      <ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={game.fen()} onApplyFen={applyPositionFen} />
+      <ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={board.fen()} />
       <footer className="chess-end">
         <span>MAX<span>CHESS</span></span>
         <p>Which reality will become the future?</p>

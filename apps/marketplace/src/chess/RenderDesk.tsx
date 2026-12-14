@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { direct } from "./director";
 import type { AnalysisEvent } from "./events";
@@ -28,6 +28,17 @@ export default function RenderDesk({
   const [layer, setLayer] = useState<(typeof layers)[number]>("All moves");
   const [trail, setTrail] = useState<"recent" | "career" | "single">("recent");
   const active = film[step - 1];
+  const reel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Follow playback horizontally without moving the page away from the Arena.
+    const strip = reel.current;
+    const button = strip?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!strip || !button) return;
+    const bounds = strip.getBoundingClientRect();
+    const item = button.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right)
+      strip.scrollLeft += item.left - bounds.left + (item.width - bounds.width) / 2;
+  }, [step, layer, film]);
   if (!film.length) return null;
   const entries = film.filter((e) => {
     switch (layer) {
@@ -161,7 +172,7 @@ export default function RenderDesk({
       <div>
         <h3>Follow the exchange</h3>
         <p>
-          Mint tracks White, lilac tracks Black. The chart measures change in
+          Paths show the moving side. Bars show which side gained pressure: mint for White, lilac for Black. The chart measures change in
           weighted pressure, not winning chances.
         </p>
         <label>
@@ -176,7 +187,7 @@ export default function RenderDesk({
           </select>
         </label>
         {!entries.length && <p>No matching moments. Try another layer.</p>}
-        <div className="render-reel" role="group" aria-label="Replay moments">
+        <div ref={reel} className="render-reel" role="group" aria-label="Replay moments">
           {entries.map((e) => (
             <button
               key={e.ply}
@@ -187,7 +198,7 @@ export default function RenderDesk({
             >
               <span
                 style={{
-                  height: `${(Math.abs(e.delta) / max) * 40}%`,
+                  height: `${(Math.abs(e.delta) / max) * 31}%`,
                   [e.delta >= 0 ? "bottom" : "top"]: "50%",
                   background: e.delta >= 0 ? "#94e6cc" : "#d6a8ff",
                 }}

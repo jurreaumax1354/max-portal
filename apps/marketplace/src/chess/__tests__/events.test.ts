@@ -82,3 +82,12 @@ it("values a captured promoted piece separately from its pawn origin", () => {
     material: -5,
   });
 });
+
+it("rejects contradictory capture and mover metadata even when both position keys match", () => {
+  const game = new Chess();
+  const move = game.move("e4");
+  for (const patch of [{ color: "b" }, { piece: "n" }, { captured: "q" }]) {
+    const changed = Object.assign(Object.create(Object.getPrototypeOf(move)), move, patch);
+    expect(() => buildEvents([changed], "bad-record")).toThrow(/mismatch at ply 1/);
+  }
+});

@@ -25,7 +25,26 @@ The product route is `/max-chess` in Marketplace. Portal’s existing `/hud` rec
 
 `director.ts` enriches events for `max-chess/render/1`. Structural phase is heuristic; a change requires two consecutive proposals. Missing future turns stay unknown. `development.ts` uses each game's selected side, distinguishes a zero rate from missing opportunities and withholds longitudinal labels for fewer than three qualifying games. Order is batch order, not a verified calendar. `OpponentStudy.tsx` partitions by side per record; labels are unverified metadata. A practice line compares one legal ply only. No named identity, analysis payload or draft is added to the HUD wire format; `ChessPosition.tsx` computes its single-move summary locally from the validated frame. It cannot infer a full career.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:686ea53d2b9617220487176897a2f7fdb8397fa8922d7d8f8fc744cdd1b5c0e4 -->
+
+## WP-MC-FINAL-001 · interaction and rendering boundaries
+
+The recoverable predecessor is `83878f1a940789c306df338beb327396e73e975f`. Opening scaffolds now enter the same isolated study workflow as imported games. Previously they replaced the local draft with a FEN and discarded the opening sequence. The selected line now retains its moves for analysis and review. Leaving a study requires confirmation. Resetting a played line also requires confirmation. A study is still temporary; use PGN export to keep it.
+
+The displayed position drives the Arena, pressure map, opening telemetry and an explicitly connected HUD. Live play and manual history selections return the analysis source to the Arena after a synthetic demonstration. The review import control takes the **full current line**, not a truncated replay. Exported `max-chess/analysis/1` fields are unchanged. Reconstruction checks mover color, piece, capture and promotion in addition to SAN and both positions. A castling reply can move an attacked rook away while leaving other targets available. A resulting capture is still only a conversion candidate.
+
+- `SquareBoard.tsx` is shared by explicit 2D mode and GPU fallback. Each board has one tab stop; use arrows, Home and End, then Space or Enter. A dot marks a legal landing, a ring marks a capture, and an inset border marks selection. The pressure map and read-only HUD share directional navigation. Replay and terminal positions allow inspection without play.
+- `ChessScene.tsx` discards a pointer selection once it has left tap tolerance, even if the pointer returns. Multitouch cancels selection. A failed renderer retry restores keyboard focus to Retry. The capability guard and the separate 2D option remain available. Under reduced motion, native piece transitions and camera rotation settle immediately and CSS transitions are disabled.
+- While `/max-chess` is active, the closed Marketplace world uses its existing static background instead of a second WebGL loop. Explicitly opening the world restores its renderer; returning retains the Arena. Gameplay does not own Portal state. The two Vite builds split the UI runtime, Three core and WebGL renderer without changing the chunk warning threshold. This improves cache boundaries; it does not imply fewer total bytes on first load.
+
+For finalization tests, use the commands below and the shared Preview procedure. Omit the `max-chess` filter to run all Marketplace browser regressions. For the separate Portal client tests run `node_modules/.bin/vitest run --config apps/pages/vite.config.ts apps/pages/src/api/__tests__ --maxWorkers=2 --reporter=verbose`. This selects frontend tests without the Worker database plugin. Neither synthetic staff fixtures nor local account routes demonstrate deployed access.
+
 ## Reproduce
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 From the repository root with Node 24 and npm 11, use `npm ci --include=dev --no-audit --no-fund`. Run the following checks serially:
 

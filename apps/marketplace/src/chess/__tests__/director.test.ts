@@ -74,3 +74,10 @@ it("links a promoted piece to its pawn across endgame replays without rewriting 
   expect(direct(events)).toEqual(frames);
   expect(JSON.stringify(events)).toBe(source);
 });
+
+it("keeps a conversion candidate when castling leaves the original target in place", () => {
+  const frames = film("e4 O-O exd5", "4k2r/8/8/3p4/8/8/4P3/4K3 w k - 0 1");
+  expect(frames[0].reply).toMatchObject({kind: "candidate", text: expect.stringContaining("exd5"), counterevidence: expect.any(String)});
+  const escape = film("Rh2 O-O", "4k2r/8/8/8/8/8/8/4K2R w k - 0 1");
+  expect(escape[0].reply).toMatchObject({kind: "fact", text: expect.stringContaining("moved away")});
+});

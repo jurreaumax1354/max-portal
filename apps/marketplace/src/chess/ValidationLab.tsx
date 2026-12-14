@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { memo, useMemo, useState, type FormEvent } from "react";
 import Development from "./PlayerDevelopment";
 import { Chess } from "chess.js";
 import {
@@ -13,7 +13,6 @@ interface ValidationLabProps {
   fen: string;
   arenaPgn: string;
   openStudy: (game: Chess) => void;
-  onApplyFen: (nextFen: string, label?: string) => void;
 }
 
 const metrics = [
@@ -41,7 +40,7 @@ function isComparisons(value: unknown): value is Record<string, Comparison> {
   return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(item => !!item && typeof item === "object" && Object.keys(emptyComparison).every(key => typeof (item as Record<string, unknown>)[key] === "string"));
 }
 
-export default function ValidationLab({ fen, onApplyFen, arenaPgn, openStudy }: ValidationLabProps) {
+function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
   const [pgn, setPgn, pgnFailed] = useTabDraft("marketplace-tab", "chess-review-pgn", "", (value): value is string => isString(value) && value.length <= limit);
   const [side, setSide, sideFailed] = useTabDraft<"" | "w" | "b">("marketplace-tab", "chess-review-side", "", isSide);
   const [games, setGames, gamesFailed] = useTabDraft<RecordGame[]>("marketplace-tab", "chess-review-games", [], isGames);
@@ -72,7 +71,7 @@ export default function ValidationLab({ fen, onApplyFen, arenaPgn, openStudy }: 
     try {
       const position = new Chess();
       position.loadPgn(selectedScaffold.pgn);
-      onApplyFen(position.fen(), selectedScaffold.name);
+      openStudy(position);
     } catch {
       setError("Could not load this opening scaffold.");
     }
@@ -133,7 +132,7 @@ export default function ValidationLab({ fen, onApplyFen, arenaPgn, openStudy }: 
         setRevision(result.revision); setSyncStatus("Review saved to your account.");
       } else if (action === "load") {
         const result = await request<{ revision: string | null; payload: unknown }>("/api/chess/review");
-        if (!result.revision || !result.payload) { setSyncStatus("No review is saved to this account."); return; }
+        if (!result.revision || !result.payload) { setRevision(null); setSyncStatus("No review is saved to this account."); return; }
         const snapshot = result.payload as Record<string, unknown>;
         if (snapshot.format !== "max-chess-review-snapshot-v1" || !isGames(snapshot.games) || !isCounter(snapshot.nextNumber) || !isComparisons(snapshot.comparisons)) throw new Error("The saved review has an unsupported format.");
         if (games.length && !window.confirm("Loading replaces the review currently in this tab. Export it first if you need to keep it. Continue?")) return;
@@ -155,7 +154,7 @@ export default function ValidationLab({ fen, onApplyFen, arenaPgn, openStudy }: 
       <select id="chaos-scaffold-select" value={selectedScaffold?.id ?? ""} onChange={event => setSelectedScaffoldId(event.target.value)}>
         {OPENING_CHAOS_SCAFFOLDS.map(scaffold => <option key={scaffold.id} value={scaffold.id}>{scaffold.name}</option>)}
       </select>
-      <button type="button" onClick={loadScaffold} disabled={!selectedScaffold}>Load scaffold position into the board</button>
+      <button type="button" onClick={loadScaffold} disabled={!selectedScaffold}>Open scaffold as a study</button>
       {selectedScaffold && <div><p>{selectedScaffold.trapSummary}</p><p><strong>Illustrative line:</strong> {selectedScaffold.pgn}</p><p><strong>Focus squares:</strong> {selectedScaffold.pressurePockets.join(", ")}</p></div>}
       <div aria-live="polite">
         <h4>Doctrine telemetry for current position</h4>
@@ -201,3 +200,5 @@ export default function ValidationLab({ fen, onApplyFen, arenaPgn, openStudy }: 
     </div></div>
   </section>;
 }
+
+export default memo(ValidationLab);

@@ -12,8 +12,8 @@ export const worldDestinations = [
   { path: "/institute", name: "Institute", subtitle: "KEEP EXPLORING", color: 0x86c7b6, x: -9, z: 4 },
 ];
 
-type Props = { active: boolean; onOpen(path: string): void; onBrowse(): void };
-export function MarketplaceWorld({ active, onOpen, onBrowse }: Props) {
+type Props = { active: boolean; staticBackdrop: boolean; onOpen(path: string): void; onBrowse(): void };
+export function MarketplaceWorld({ active, staticBackdrop, onOpen, onBrowse }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const open = useRef(onOpen);
   const move = useRef<(x: number, z: number) => void>(() => {});
@@ -22,7 +22,8 @@ export function MarketplaceWorld({ active, onOpen, onBrowse }: Props) {
 
   useEffect(() => {
     const target = host.current;
-    if (!target) return;
+    // The chess Arena owns the GPU while the world is just its backdrop.
+    if (!target || staticBackdrop) return;
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); }
     catch { setUnavailable(true); return; }
@@ -125,14 +126,14 @@ export function MarketplaceWorld({ active, onOpen, onBrowse }: Props) {
       renderer.domElement.removeEventListener("webglcontextlost",contextLost); renderer.domElement.removeEventListener("webglcontextrestored",contextRestored);
       controls.dispose(); geometries.forEach(g=>g.dispose()); mats.forEach(m=> { if (m instanceof THREE.SpriteMaterial) m.map?.dispose(); m.dispose(); }); renderer.dispose(); renderer.domElement.remove();
     };
-  }, []);
+  }, [staticBackdrop]);
 
   return <div className={`marketplace-world ${active ? "is-active" : ""}`}>
-    <div ref={host} className="world-canvas" tabIndex={0} aria-label="3D Marketplace world. Drag to look around, scroll to zoom, or use the movement buttons. Choose a destination from the list." onKeyDown={event => {
+    <div ref={host} className="world-canvas" inert={staticBackdrop} tabIndex={staticBackdrop ? -1 : 0} aria-label="3D Marketplace world. Drag to look around, scroll to zoom, or use the movement buttons. Choose a destination from the list." onKeyDown={event => {
       const directions: Record<string,[number,number]> = { w:[0,1], ArrowUp:[0,1], s:[0,-1], ArrowDown:[0,-1], a:[-1,0], ArrowLeft:[-1,0], d:[1,0], ArrowRight:[1,0] };
       const direction=directions[event.key]; if (direction) { event.preventDefault(); move.current(...direction); }
     }} />
-    {unavailable && <svg className="world-fallback" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    {(unavailable || staticBackdrop) && <svg className="world-fallback" viewBox="0 0 1440 820" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs><linearGradient id="fallback-sky" x2="0" y2="1"><stop stopColor="#cbd7bf"/><stop offset="1" stopColor="#94b2a4"/></linearGradient><linearGradient id="fallback-land" x2="0" y2="1"><stop stopColor="#bfcea8"/><stop offset="1" stopColor="#77947a"/></linearGradient></defs>
       <rect width="1440" height="820" fill="url(#fallback-sky)"/><circle cx="1130" cy="142" r="86" fill="#f5eac2" opacity=".7"/>
       <path d="M0 520L205 320 370 460 560 290 805 515 1010 350 1190 505 1340 380 1440 470V820H0Z" fill="#a4b9a6" opacity=".55"/>

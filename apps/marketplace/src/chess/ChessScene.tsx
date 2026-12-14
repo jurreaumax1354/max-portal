@@ -4,14 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Chess, Move, Square } from "chess.js";
 import "./arena.css";
 
-type Props = {
-  game: Chess;
-  selected: Square | null;
-  moves: Square[];
-  flipped: boolean;
-  last?: Move;
-  onSquare: (square: Square) => void;
-};
+import SquareBoard, { type BoardProps } from "./SquareBoard";
 
 const CLICK_SLOP_PX = 6;
 const MOVE_DURATION_MS = 280;
@@ -20,12 +13,14 @@ const CAMERA_HEIGHT = 16;
 
 type PointerStart = { x: number; y: number; pointerId: number };
 
-export default function ChessScene({ game, selected, moves, flipped, last, onSquare }: Props) {
+export default function ChessScene(props: BoardProps) {
+  const { game, selected, moves, flipped, last, onSquare, readOnly } = props;
   const instructionsId = useId();
   const [cursor, setCursor] = useState<Square | null>(null);
   const [recovery, setRecovery] = useState("");
   const retrying = useRef(false);
   const focusSquare = useRef<((square: Square | null) => void) | null>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const callback = useRef(onSquare);
   const controlsRef = useRef<OrbitControls | null>(null);
@@ -360,6 +355,12 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
       if (pointerStart?.pointerId === event.pointerId) pointerStart = null;
     };
 
+    // A drag that returns to its starting point is still a camera gesture.
+    const trackDrag = (event: PointerEvent) => {
+      if (pointerStart?.pointerId === event.pointerId &&
+        Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > CLICK_SLOP_PX) pointerStart = null;
+    };
+
     const click = (event: PointerEvent) => {
       const start = pointerStart;
       if (event.button !== 0 || !start || start.pointerId !== event.pointerId) return;
@@ -379,6 +380,7 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
     };
 
     renderer.domElement.addEventListener("pointerdown", down);
+    renderer.domElement.addEventListener("pointermove", trackDrag);
     renderer.domElement.addEventListener("pointerup", click);
     renderer.domElement.addEventListener("pointercancel", cancelPointer);
     renderer.domElement.addEventListener("lostpointercapture", cancelPointer);
@@ -387,6 +389,7 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
       const width = host.clientWidth;
       const height = host.clientHeight;
       if (!width || !height) return;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
@@ -478,6 +481,7 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
       cancelAnimationFrame(frameId);
       observer.disconnect();
       renderer.domElement.removeEventListener("pointerdown", down);
+      renderer.domElement.removeEventListener("pointermove", trackDrag);
       renderer.domElement.removeEventListener("pointerup", click);
       renderer.domElement.removeEventListener("pointercancel", cancelPointer);
       renderer.domElement.removeEventListener("lostpointercapture", cancelPointer);
@@ -504,9 +508,12 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
     invalidate.current?.();
   }, [flipped]);
 
-  useEffect(() => { updateBoard.current?.(game, selected, moves, last); });
+  useEffect(() => { updateBoard.current?.(game, selected, moves, last); }, [game, selected, moves, last, unavailable]);
 
-  useEffect(() => { focusSquare.current?.(cursor); }, [cursor]);
+  useEffect(() => { focusSquare.current?.(cursor); }, [cursor, unavailable]);
+  useEffect(() => {
+    if (unavailable && recovery && document.activeElement === document.body) retryButton.current?.focus({ preventScroll: true });
+  }, [unavailable, recovery]);
 
   function rotate(delta: number) {
     const targetYaw = targetYawRef.current;
@@ -542,30 +549,27 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
     controls.update();
   }
 
-  const fallbackSymbols: Record<string, string> = {
-    wk: "♔", wq: "♕", wr: "♖", wb: "♗", wn: "♘", wp: "♙",
-    bk: "♚", bq: "♛", br: "♜", bb: "♝", bn: "♞", bp: "♟",
-  };
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? "hgfedcba" : "abcdefgh";
 
+  const entry = selected ?? (game.turn() === "w" ? "e2" : "e7");
   const cursorPiece = cursor && game.get(cursor);
   const pieceNames = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
   const cursorDescription = cursorPiece ? `${cursorPiece.color === "w" ? "White" : "Black"} ${pieceNames[cursorPiece.type]}` : "empty";
 
   return (
     <div className="chess-scene-shell">
-      <div className="chess-scene" ref={hostRef} role="group" aria-label="Interactive 3D tournament chess board"
+      <div className="chess-scene" ref={hostRef} role="group" aria-label={unavailable ? "2D fallback" : "Interactive 3D tournament chess board"}
         aria-describedby={unavailable ? undefined : instructionsId} tabIndex={unavailable ? undefined : 0}
-        onFocus={event => { if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) setCursor(selected ?? "e2"); }}
+        onFocus={event => { if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) setCursor(entry); }}
         onBlur={() => setCursor(null)}
         onPointerDown={() => setCursor(null)}
         onKeyDown={event => {
           if (unavailable || event.altKey || event.metaKey || event.ctrlKey) return;
-          const active = cursor ?? selected ?? "e2";
+          const active = cursor ?? entry;
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            if (!event.repeat) callback.current(active);
+            if (!readOnly && !event.repeat) callback.current(active);
             setCursor(active);
             return;
           }
@@ -579,36 +583,18 @@ export default function ChessScene({ game, selected, moves, flipped, last, onSqu
         }}>
         {unavailable && (
           <div className="chess-perspective">
-            <div className="chess-perspective-board">
-              {ranks.flatMap((rank) => [...files].map((file) => {
-                const square = `${file}${rank}` as Square;
-                const piece = game.get(square);
-                const dark = ("abcdefgh".indexOf(file) + rank) % 2 === 1;
-                return (
-                  <button
-                    key={square}
-                    type="button"
-                    aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`}
-                    aria-pressed={selected === square}
-                    className={`${dark ? "dark" : "light"}${selected === square || moves.includes(square) ? " selected" : ""}${square === last?.from || square === last?.to ? " trail" : ""}`}
-                    onClick={() => callback.current(square)}
-                  >
-                    <span>{piece ? fallbackSymbols[piece.color + piece.type] : ""}</span>
-                  </button>
-                );
-              }))}
-            </div>
+            <SquareBoard {...props} fallback />
           </div>
         )}
       </div>
       {unavailable ? <div role="status" className="chess-scene-controls">2D fallback · WebGL unavailable
-        <button type="button" onClick={() => { retrying.current = true; setRecovery(""); setUnavailable(false); }}>Retry 3D</button>
+        <button ref={retryButton} type="button" onClick={() => { retrying.current = true; setRecovery(""); setUnavailable(false); }}>Retry 3D</button>
       </div> : <p className="arena-guidance" id={instructionsId}>
-        {cursor ? `${cursor} · ${cursorDescription}` : "Right-drag or swipe to orbit. Pinch to zoom."} Arrow keys to explore, Enter to play.
+        {cursor ? `${cursor} · ${cursorDescription}` : "Right-drag or swipe to orbit. Pinch to zoom."} Arrow keys to explore. {readOnly ? "Read-only position." : "Enter to play."}
       </p>}
       <span className="arena-announcement" role="status">{recovery}</span>
       <span className="arena-announcement" aria-live="polite" aria-atomic="true">
-        {cursor && `${cursor}, ${cursorDescription}.`} {selected && `Selected ${selected}. Legal moves: ${moves.join(", ") || "none"}.`}
+        {!unavailable && cursor && `${cursor}, ${cursorDescription}.`} {!unavailable && selected && `Selected ${selected}. Legal moves: ${moves.join(", ") || "none"}.`}
       </span>
       <fieldset disabled={unavailable} className="chess-scene-controls" aria-label="3D board controls">
         <button type="button" aria-label="Rotate board left" onClick={() => rotate(-Math.PI / 8)}>←</button>

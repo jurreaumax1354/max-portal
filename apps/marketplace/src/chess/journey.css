@@ -216,3 +216,59 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Square state must survive last-move highlighting and work without color cues. */
+.max-chess :is(.chess-2d, .chess-perspective-board) button {
+  position: relative;
+  touch-action: manipulation;
+}
+.max-chess :is(.chess-2d, .chess-perspective-board) button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 4px #164b37, inset 0 0 0 6px #f6e4bb;
+}
+.max-chess :is(.chess-2d, .chess-perspective-board) .destination::after {
+  content: "";
+  position: absolute;
+  width: 22%;
+  aspect-ratio: 1;
+  background: #123b2b;
+  border: 2px solid #fff5dc;
+  border-radius: 50%;
+}
+.max-chess :is(.chess-2d, .chess-perspective-board) .capture::after {
+  width: 82%;
+  background: transparent;
+  border-color: #652708;
+  box-shadow: 0 0 0 2px #fff5dc;
+}
+.max-chess .chess-board-wrap :is(.chess-2d, .chess-perspective-board) button:focus-visible {
+  outline: 3px dashed #0c1914;
+  outline-offset: -6px;
+  z-index: 1;
+}
+.max-chess :is(.chess-board-bottom, .chess-view-toggle, .chess-game-panel, .chess-tournament, .chess-validation, .battle-grid) :is(button,select):not(.battle-map *, .render-reel *, .pressure-track *),
+.max-chess summary {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+.max-chess summary { padding-block: .7rem; cursor: pointer; }
+.max-chess :is(.chess-breadcrumb, .chess-end, .battle-header) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #d6e6c1;
+}
+.max-chess .render-reel button { flex-basis: 44px; }
+.max-chess .render-reel button span { pointer-events: none; }
+.max-chess .render-reel button { align-items: flex-end; padding-bottom: 3px; }
+@media (max-width: 480px) {
+  .max-chess .chess-board-top { margin-bottom: .7rem; }
+  .max-chess .chess-board-top h2 { margin-bottom: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .max-chess *, .max-chess *::before, .max-chess *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto;
+  }
+}

@@ -176,3 +176,24 @@ it("labels controls and exposes valid accessible relationships in the interactiv
     result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)]),
   ).toEqual([]);
 }, 15000);
+
+it("discards the stale account revision when another device has deleted the remote copy", async () => {
+  const revisions: unknown[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/save")) {
+      revisions.push(JSON.parse(String(init.body)).revision);
+      return Response.json({ revision: "saved" });
+    }
+    return Response.json({ revision: null, payload: null });
+  });
+  input("#validation-pgn", "1. e4 e5 *");
+  input("#validation-side", "w");
+  await click("Add to review");
+  await click("Save review to account");
+  await click("Load account review");
+  expect(find(".validation-workspace").textContent).toContain(
+    "No review is saved",
+  );
+  await click("Save review to account");
+  expect(revisions).toEqual([null, null]);
+});

@@ -68,7 +68,8 @@ export function buildEvents(
       promotion: input.promotion,
     });
     const { before, after, san, from, to, color, piece, promotion } = move;
-    if (input.before !== before || input.after !== after || input.san !== san) {
+    if (input.before !== before || input.after !== after || input.san !== san ||
+        input.color !== color || input.piece !== piece || input.captured !== move.captured || input.promotion !== promotion) {
       throw new Error(`Move history mismatch at ply ${ply}`);
     }
     const { lineage, captured, rook } = advanceOrigins(origins, move);

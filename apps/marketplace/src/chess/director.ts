@@ -41,14 +41,14 @@ function response(events: AnalysisEvent[], i: number): Observation | undefined {
     follow.lineage === opportunity.lineage &&
     targets.has(follow.to) &&
     reply.to !== follow.to &&
-    !reply.rook
+    follow.captured !== reply.rook
   )
     return {
       kind: "candidate",
       text: `Possible conversion: ${follow.san} took a target on ${follow.to} at ply ${follow.ply}.`,
       counterevidence: "A recapture or stronger reply may offset the gain.",
     };
-  if (targets.has(reply.from))
+  if (targets.has(reply.from) || (reply.rook && reply.changes.some(c => c.origin === reply.rook && targets.has(c.prior.square))))
     return {
       kind: "fact",
       text: `A target moved away with ${reply.san} at ply ${reply.ply}.`,

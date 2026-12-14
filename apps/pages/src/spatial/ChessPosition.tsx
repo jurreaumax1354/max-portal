@@ -3,6 +3,7 @@ import { SQUARES, type Square } from "chess.js";
 import { ARENA_ORIGIN, READY, decodePosition, destinations } from "../../../marketplace/src/chess/spatialContract";
 import { localRoles, describeRoles } from "../../../marketplace/src/chess/careers";
 import { buildEvents } from "../../../marketplace/src/chess/events";
+import { navigateSquares } from "../../../marketplace/src/chess/SquareBoard";
 import { pressureShift } from "../../../marketplace/src/chess/battle";
 
 const symbols: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
@@ -11,6 +12,7 @@ export function ChessPosition() {
   const [frame, setFrame] = useState<ReturnType<typeof decodePosition>>(null);
   const [notice, setNotice] = useState("Open MAX-CHESS and choose Share with Spatial HUD to inspect a board.");
   const [inspect, setInspect] = useState<Square | null>(null);
+  const [cursor, setCursor] = useState<Square>("e2");
   const [pressure, setPressure] = useState(true);
   useEffect(() => {
     if (!window.opener || location.hash !== "#max-chess") return;
@@ -70,12 +72,12 @@ export function ChessPosition() {
   return <div className="hud-position">
     <strong>MAX-CHESS / {replay ? "REPLAY" : "LIVE"} · READ ONLY</strong>
     <p>{game.turn() === "w" ? "White" : "Black"} to move · {move ? `${move.from} → ${move.to} · ${move.san}` : "Initial position"}</p>
-    <div className="hud-board" role="group" aria-label="Inspect shared chess position">
+    <div className="hud-board" onKeyDown={navigateSquares} role="group" aria-label="Inspect shared chess position">
       {SQUARES.map(square => {
         const piece = game.get(square);
         const net = shift.squares.find(item => item.square === square)!.netPressure;
         const tone = pressure && net ? (net > 0 ? "white-control" : "black-control") : "";
-        return <button key={square} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
+        return <button key={square} tabIndex={cursor === square ? 0 : -1} onFocus={() => setCursor(square)} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
           className={`${game.squareColor(square)} ${tone} ${targets.includes(square) ? "legal" : ""} ${move && [move.from, move.to].includes(square) ? "trail" : ""}`}
           aria-pressed={focus === square} onClick={() => setInspect(inspect === square ? null : square)}>
           <span className={piece?.color}>{piece && symbols[piece.type]}</span>
