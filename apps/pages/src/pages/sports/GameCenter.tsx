@@ -1,10 +1,12 @@
+import DossierReview, { type DossierView } from "./DossierReview";
 import GeometryReview, { type GeometryReviewData } from "./GeometryReview";
 import { useMemo, useState } from "react";
 import { useLiveGames, useTeams } from "../../hooks/useSports";
 import { AsyncState } from "../../components/AsyncState";
 import LeagueFilterBar, { type LeagueFilterValue } from "./LeagueFilterBar";
 
-export default function GameCenter({ research }: { research?: GeometryReviewData } = {}) {
+export default function GameCenter({ research, dossier }: { research?: GeometryReviewData; dossier?: DossierView } = {}) {
+  if (dossier) return <DossierReview data={dossier} />;
   if (research) return <GeometryReview data={research} />;
   return <Catalog />;
 }
