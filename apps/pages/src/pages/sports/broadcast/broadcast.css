@@ -1,0 +1,101 @@
+.cast19 {
+  max-width: 1160px;
+  margin: auto;
+}
+.arena {
+  position: relative;
+  overflow: hidden;
+  background: #112035;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px #0005;
+}
+.arena canvas {
+  cursor: crosshair;
+}
+.score19,
+.bug19 {
+  position: absolute;
+  top: 4%;
+  font: 800 clamp(9px, 1.3vw, 18px) system-ui;
+  padding: 0.45em 0.85em;
+  color: white;
+  background: #061323e8;
+  letter-spacing: 0.03em;
+  border-radius: 3px;
+}
+.score19 {
+  left: 3%;
+  border-bottom: 3px solid #52e0cf;
+}
+.score19 b {
+  background: #155999;
+  padding: 0.3em 0.55em;
+}
+.score19 b + b {
+  background: #a2232b;
+}
+.bug19 {
+  right: 3%;
+  font-size: clamp(8px, 1vw, 14px);
+  font-style: italic;
+}
+.loss19 {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: #0e2235;
+}
+.cast19 form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.cast19 .tvbar {
+  font-size: 14px;
+}
+.cast19 p {
+  font-size: 13px;
+}
+
+.arena canvas {
+  animation: take20 0.32s ease-out;
+}
+.cast19 select,
+.cast19 input {
+  max-width: 100%;
+}
+.cast19 [type="search"] {
+  padding: 9px;
+  color: white;
+  background: #102235;
+  border: 1px solid #426077;
+  border-radius: 6px;
+}
+.cast19 article {
+  overflow-wrap: anywhere;
+}
+.cast19 .tvbar {
+  gap: 9px;
+}
+.score19 {
+  border-left: 4px solid #76f6dc;
+  background: linear-gradient(115deg, #081222, #182a47);
+  box-shadow: 0 4px 16px #00132e70;
+}
+.bug19 {
+  border-right: 3px solid #90ffea;
+}
+.cast19 pre {
+  overflow: auto;
+  max-height: 340px;
+}
+@keyframes take20 {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}

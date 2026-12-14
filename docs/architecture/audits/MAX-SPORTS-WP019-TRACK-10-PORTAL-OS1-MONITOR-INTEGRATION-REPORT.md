@@ -1,0 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP019 · TRACK 10 PORTAL OS1 MONITOR INTEGRATION REPORT
+
+**Local harness only.** The Governor application was not modified. The authenticated `portalLayer` requests `/api/sports/digital-twins/{id}/monitor?seed=…`, checks portal-monitor-v1, MAX-SPORTS ownership, matching identity, readiness, expiry and same-resource URL. Fetch redirects are rejected. View payload identity, clock, digest and provenance must agree. Broadcast additionally verifies the evidence and simulation link before playback.
+
+Same-origin local sessions, ICV checks, scoped receipts and two-minute grants remain MAX-SPORTS responsibilities. Host-side session revocation also blocks a previously issued view. Browser polling checks session status every five seconds; cached bytes cannot be recalled. Audit records omit grant queries. A server denial or expiry requires renewed access; renderer loss can be recovered locally. Portal retains oversight; no rights to mutate the project or activate forecasts. A deployed consumer needs agreed trust issuers, transport, audience, origin policy, version negotiation and operational approval. The launcher does not permit arbitrary cross-origin embedding.

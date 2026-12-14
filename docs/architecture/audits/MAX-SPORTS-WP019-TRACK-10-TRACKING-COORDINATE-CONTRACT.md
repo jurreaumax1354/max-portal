@@ -1,0 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP019 · TRACK 10 TRACKING COORDINATE CONTRACT
+
+`qualification/tracking.ts` accepts synthetic fixtures only. Rights bind source, sport, game, expiry, exact roster and independent coordinate/frame permissions. No real authorization path is enabled. x is longitudinal, z transverse; origin at center. NFL ±60 yards by ±26.667; NBA ±47 feet by ±25. Ball is reserved. Require finite positions, confidence in [0,1], unique known entities, positive Hz, increasing integer sample index and UTC time equal to start + rounded index × 1000 / Hz milliseconds. No late publication or expired rights.
+
+Revision 1 has null parent. Further revisions increment by one, reference the prior digest, and preserve game, source and nondecreasing publication. Missing players, ball or indices produce unavailable state; no interpolation into observed evidence. Clock mapping adds explicit offset to relative sample time. Review binds source, game, digest, reviewer, event list and time. No frame rights means no media join. Digest chains require a trusted retained head; production source signing, clock calibration, persisted tracking archives and real tracking ingestion remain open. These inputs do not animate the demo.

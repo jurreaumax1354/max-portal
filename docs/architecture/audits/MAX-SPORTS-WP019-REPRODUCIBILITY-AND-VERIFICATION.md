@@ -1,0 +1,11 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP019 · REPRODUCIBILITY AND VERIFICATION
+
+From the repository root with the WP017/018 working files, locked dependencies, Node 24.21.0 and shared Chromium:
+
+1. Run `node_modules/.bin/vitest run --maxWorkers=2 apps/worker/test/sports-broadcast.test.ts` (isolated test D1). Run `npm run typecheck -w @portal/worker` and `npm run typecheck -w @portal/pages` sequentially.
+2. Start `node scripts/sports-twins.mjs` on loopback. Wait for `/health` at http://localhost:4181. Use this exact host. The launcher rotates its private local access code at `~/.max-sports-wp018/access`; enter it in the local form without publishing it. Synthetic Miniflare storage lives under `~/.max-sports-wp018/d1`.
+3. Select Broadcast. Select the league, Play, Tactics and a perspective. Choose an athlete or pick a visible mesh. Pause and drag the timeline. Switch to Historical replay; inspect the second event under Monitor provenance. Refresh grant if the two-minute view expires. Investigate → choose a profile → compare seeds and support → save a simulation → reopen → return.
+4. In the same authenticated Preview, `node tests/integration/sports-twins.browser.mjs` and `BROADCAST_EVIDENCE=/tmp/media19 node tests/integration/sports-broadcast.browser.mjs` using an existing empty capture directory. The latter uses coderabbit-agent-browser, captureStream(24), MediaRecorder and VP8; no external stream. Both journeys create local fixture selections. Repeat at 390×844, historical source, 2× speed, pause after event 2 begins, expand provenance and verify no horizontal overflow. Both sports were checked.
+5. Inspect each WebM with `ffprobe -v error -show_entries stream=width,height,codec_name:format=duration -of json FILE` and `ffmpeg -loglevel error -i FILE -f framemd5 -`. Counts in the rendering report exclude comments. Baseline manifest checks will identify the two documented hooks in the final tree; compare them to originals/ in the archive. The package is incremental, not a standalone checkout.
