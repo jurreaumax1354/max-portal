@@ -107,3 +107,19 @@ test("separates unconfigured history from a failed runtime read and validates re
   await expect(ops.getByText("Host unit")).toBeVisible();
   await expect(ops.getByText(/Execution readiness is unverified/)).toBeVisible();
 });
+
+test("keeps Governor queue failures distinct from an empty queue or learning approval", async ({ page, baseURL }) => {
+  let available = false;
+  await page.route("**/api/approvals", route => {
+    expect(route.request().method()).toBe("GET");
+    return route.fulfill(available ? { json: [{ status: "pending", risk: "High" }] } : { status: 503, json: {} });
+  });
+  await page.goto(new URL("/portal/bemax", baseURL).href);
+  const decisions = page.getByRole("region", {name: "Governor decisions"});
+  await expect(decisions).toContainText("Approval queue unavailable");
+  available = true;
+  await decisions.getByRole("button", {name: "Refresh requests"}).click();
+  await expect(decisions).toContainText("Pending requests: 1 · High risk: 1");
+  await expect(decisions).toContainText("does not verify learning approval");
+  await expect(decisions.getByRole("button")).toHaveCount(0);
+});

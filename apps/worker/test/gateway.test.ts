@@ -1,4 +1,4 @@
-import { runtimeList, provenanceList } from "../../pages/src/api/runtime-readiness";
+import { runtimeList, runtimeSummary, provenanceList } from "../../pages/src/api/runtime-readiness";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -162,13 +162,19 @@ describe("host-bound kernel services", () => {
       async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
     kernel.icvs.register(factory());
     const snapshot = captureRuntimeSnapshot(kernel);
-    const restore = (name: string) => restoreRuntimeSnapshot(snapshot, {
+    const restore = (name: string, input = snapshot) => restoreRuntimeSnapshot(input, {
       icvs: new Map([["unit", () => ({ ...factory(), name })]]), objects: new Map(),
     });
     await expect(restore("Other")).rejects.toThrow(/mismatch/);
+    const descriptor = snapshot.icvs[0]!;
+    await expect(restore("Unit", {
+      ...snapshot, icvs: [{ ...descriptor, status: { ...descriptor.status, id: "other" } }],
+    })).rejects.toThrow(/Invalid ICV snapshot/);
     const restored = await restore("Unit");
     const adapter = kernelServices(restored).icvs;
-    expect(runtimeList(await adapter.list())).toEqual([await adapter.get("unit")]);
+    const units = runtimeList(await adapter.list());
+    expect(units).toEqual([await adapter.get("unit")]);
+    expect(runtimeSummary(units)).toMatch(/0 of 1 running.*unverified.*Confirm identity and state/);
     expect(await adapter.get("unit")).toMatchObject({ id: "unit", state: "STOPPED" });
     expect(restored.running).toBe(false);
     expect(kernel.runtime.status("unit").state).toBe("CREATED");
@@ -201,6 +207,29 @@ describe("host-bound kernel services", () => {
     expect(() => provenanceList(partial.list())).toThrow(/dependency/);
     expect(replay(partial).valid).toBe(false);
   });
+  it("requires the entity predecessor even when another entity supplies a valid dependency", async () => {
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const { provenanceEventServices } = await import("../../../services/api-gateway/src/index");
+    for (const dependencies of [["b"], ["a", "b"]]) {
+      const recorder = new ProvenanceRecorder();
+      const first = { id: "a", entityId: "first", timestamp: 1, type: "count", source: "unit", version: "1",
+        dependencies: [], payload: 1 };
+      recorder.record(first);
+      recorder.record({ ...first, id: "b", entityId: "second", dependencies: ["a"] });
+      recorder.record({ ...first, id: "c", dependencies, payload: 2 });
+      const replay = (entityId: string) => recorder.verify<number>(entityId, (state = 0, event) => {
+        if (event.payload !== state + 1) throw new Error("output divergence");
+        return state + 1;
+      });
+      const history = await provenanceEventServices(recorder).provenanceEvents.list();
+      const linked = dependencies.includes("a");
+      expect(replay("first").valid).toBe(linked);
+      expect(replay("second").valid).toBe(true);
+      if (linked) expect(provenanceList(history)).toHaveLength(3);
+      else expect(() => provenanceList(history)).toThrow(/previous event/);
+    }
+  });
+
   it("starts an ICV and routes events and messages through the actual kernel", async () => {
     const { Kernel } = await import("../../../max-core/runtime/index");
     const { gateway, kernelServices, provenanceEventServices } = await import("../../../services/api-gateway/src/index");
