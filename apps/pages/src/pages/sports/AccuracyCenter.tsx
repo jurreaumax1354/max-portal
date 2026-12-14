@@ -28,7 +28,7 @@ export default function AccuracyCenter({ report }: { report?: LocalReport } = {}
         <td>{r.gameId} / {r.assessmentId ?? r.id}</td>
         <td>{r.status.replaceAll("_", " ")} · {r.evidence === "ABSENT" ? "No evidence recorded" : `Snapshot hash: ${r.evidence}`}</td>
         <td>{[...r.findings, ...r.missing, ...r.conflicts, ...r.invalid, ...r.incomplete].join(", ") || "—"}</td>
-        <td>{r.revisions.map(g => `${g.resultId}: ${g.winCorrect === 1 ? "correct" : "incorrect"}`).join(" → ") || "No grade"} · {r.projection}</td>
+        <td>{r.revisions.map(g => `${g.resultId ?? "Unknown result"}: ${g.winCorrect === 1 || g.winCorrect === "1" ? "correct" : g.winCorrect === 0 || g.winCorrect === "0" ? "incorrect" : "unavailable"}`).join(" → ") || "No grade"} · {r.projection}</td>
         <td>{r.recovery.replaceAll("_", " ")}</td>
       </tr>)}</tbody>
     </table>

@@ -1,169 +1,216 @@
-import type { DossierView } from "../../../../../services/sports-data/nfl-dossier";
-export type { DossierView };
-const rates = (v: number[] | undefined) =>
-  v ? v.map((n) => (100 * n).toFixed(1) + "%").join(" · ") : "Unavailable";
-export default function DossierReview({ data: d }: { data: DossierView }) {
-  const [home, away] = d.panels;
-  const leaders = new Set(
-    d.comparisons.flatMap((c) => (c.beneficiary ? [c.beneficiary] : [])),
-  );
+import type { matchGeometry } from "../../../../../services/sports-data/nfl-matched";
+import type {
+  PanelReview,
+  scenarios,
+} from "../../../../../services/sports-data/nfl-scenarios";
+import GeometryReview, { type GeometryReviewData } from "./GeometryReview";
+
+export type DossierData = {
+  scope: "SYNTHETIC_RESEARCH";
+  version: string;
+  dossierId: string;
+  geometry: GeometryReviewData & { policy: string; normalization: string };
+  matchingPolicy: string;
+  observed: {
+    scheduleId: string;
+    included: {
+      id: string;
+      fingerprint: string;
+      reference: string;
+      quality: string;
+    }[];
+    excluded: { id: string; reason: string }[];
+    rejected: { id: string; reason: string }[];
+  };
+  teams: PanelReview[];
+  comparisons: ReturnType<typeof matchGeometry>;
+  interpretation: string;
+  runs: (ReturnType<typeof scenarios>[number] & {
+    algorithm: string;
+    seed: number;
+    trials: number;
+    executedTrials: number;
+    fingerprint: string;
+    limitation: string;
+  })[];
+  prediction: { decision: "abstain" };
+  accuracy: { reason: string };
+};
+const labels: Record<string, string> = {
+  TI: "Team identity",
+  PS: "Pressure stability",
+  FR: "Fragmentation risk",
+  MG: "Matchup geometry",
+  CP: "Collapse risk proxy",
+  CSP: "Coherence spike potential",
+};
+const rates = (v?: number[]) =>
+  v ? v.map((x) => `${(100 * x).toFixed(2)}%`).join(" / ") : "Unavailable";
+export default function DossierReview({ data: d }: { data: DossierData }) {
+  if (d.scope !== "SYNTHETIC_RESEARCH" || d.geometry.scope !== d.scope)
+    return null;
+  const { game, cutoff, snapshotId, policy, normalization } = d.geometry;
+  const [home, away] = d.teams;
+  const excluded = [...d.observed.excluded, ...d.observed.rejected];
   return (
-    <article style={{ overflowWrap: "anywhere" }}>
-      <header className="panel">
-        <div className="eyebrow">
-          MAX-SPORTS / GAME CENTER · SYNTHETIC NFL RESEARCH
+    <article
+      style={{ overflowWrap: "anywhere" }}
+      aria-label="Matchup intelligence"
+    >
+      <header className="page-heading">
+        <div>
+          <div className="eyebrow">MAX-SPORTS / Synthetic NFL research</div>
+          <h1>
+            {away.team} at {home.team} · {game}
+          </h1>
+          <p>
+            As of {cutoff} · MAX-PREDICT: {d.prediction.decision} ·{" "}
+            {d.accuracy.reason}
+          </p>
         </div>
-        <h1>
-          Home {home.team} vs Away {away.team}
-        </h1>
-        <p>
-          {d.game} · As of {d.cutoff} ·{" "}
-          {d.partial ? "Partial evidence" : "Research panels complete"}
-        </p>
-        <strong>Abstain · No forecast or grade</strong> — sample sufficiency and
-        predictive confidence are unknown.
       </header>
       <section className="panel">
-        <h2>01 / Recorded evidence</h2>
+        <h2>Observed fixture evidence</h2>
         <p>
-          {d.plays} synthetic plays · {d.observations} supporting observations ·{" "}
-          {d.excluded.length} exclusions
+          {d.observed.included.length} selected records · {excluded.length}{" "}
+          exclusion or rejection records. Historical coverage and sample
+          sufficiency unverified.
         </p>
         <details>
-          <summary>Source packets and snapshot exclusions</summary>
-          {d.sources.map((s) => (
-            <p key={s.id}>
-              {s.id} · SHA-256 {s.fingerprint}
-            </p>
-          ))}
-          {d.excluded.map((x) => (
+          <summary>Sources, exclusions and versions</summary>
+          <p>
+            {d.version} · {d.dossierId}
+            <br />
+            Schedule {d.observed.scheduleId}
+            <br />
+            Snapshot {snapshotId} · {policy} · {normalization} ·{" "}
+            {d.matchingPolicy}
+          </p>
+          {excluded.map((x) => (
             <p key={x.id}>
               {x.reason} · {x.id}
             </p>
           ))}
+          {d.observed.included.map((x) => (
+            <p key={x.id}>
+              {x.reference} · {x.quality} · {x.id} · SHA-256 {x.fingerprint}
+            </p>
+          ))}
         </details>
       </section>
-      <h2>02 / SICM-001 measurements</h2>
-      <p>
-        Quarter panels measure research proxies. CP is not a probability. The
-        play comparison below does not change MG.
-      </p>
+      <h2>Derived measurements · SICM-001</h2>
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,340px),1fr))",
-          gap: 16,
+          gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))",
+          gap: "1rem",
         }}
       >
-        {d.panels.map((p) => (
-          <section key={p.id} className="panel">
+        {d.teams.map((t, i) => (
+          <section className="panel" key={t.team}>
             <h3>
-              {p.team === home.team ? "Home" : "Away"} {p.team} · CI{" "}
-              {p.ci ?? "Unavailable"}
+              {i ? "Away" : "Home"} · {t.team}
             </h3>
-            {Object.values(p.results).map((r) => (
-              <details key={r.dimension}>
+            <p>
+              {t.status} · Coherence index: {t.ci ?? "Unavailable"}
+            </p>
+            {Object.entries(t.results).map(([key, r]) => (
+              <details key={key}>
                 <summary>
-                  {r.dimension} · {r.score ?? r.status.replaceAll("_", " ")}
+                  {labels[key]} ({key}) ·{" "}
+                  {r.score ?? r.status.replaceAll("_", " ")}
                 </summary>
                 <p>
                   {r.explanation} {r.limitations}
                 </p>
-                <small>
-                  {[...r.missing, ...r.conflicts, ...r.evidence].join(" · ")}
-                </small>
+                {r.missing.length > 0 && <p>Missing: {r.missing.join(", ")}</p>}
+                {r.rejected.map((x) => (
+                  <p key={x.id}>
+                    {x.reason} · {x.id}
+                  </p>
+                ))}
+                <p>
+                  Conflicts: {r.conflicts.join(", ") || "none"} · Evidence:{" "}
+                  {r.evidence.join(", ") || "none"}
+                </p>
               </details>
             ))}
-            <small>
-              {p.version} / {p.implementation} · {p.id}
-            </small>
+            <details>
+              <summary>{t.version} · Assessment references</summary>
+              {t.id} · Specification {t.specHash}
+            </details>
           </section>
         ))}
       </div>
       <section className="panel">
-        <h2>03 / Where the matchup changes</h2>
+        <h2>Research interpretation · matched situations</h2>
         <p>
-          Research interpretation:{" "}
-          {leaders.size > 1
-            ? "Different measures favor opposing sides."
-            : leaders.size
-              ? "Only some event patterns align."
-              : "No directional advantage established."}{" "}
-          Higher explosive rates favor the offense; other events favor the
-          defense. No overall winner is inferred.
+          {d.interpretation} Quarter panels and play rates are separate
+          measures. No overall winner inferred.
         </p>
         <p>
-          Reading order: home defense · away offense · away defense · home
-          offense. Matching gives equal weight to situations observed in all
-          four units.
+          Rates in order: {home.team} defense / {away.team} offense /{" "}
+          {away.team} defense / {home.team} offense. Only situations shared by
+          all four contribute.
         </p>
         {d.comparisons.map((c) => (
-          <details key={c.metric} open={c.metric === "pressure"}>
+          <details key={c.metric}>
             <summary>
-              {c.metric} · {c.change.replaceAll("_", " ")} ·{" "}
+              {c.metric} · {c.change} ·{" "}
               {c.beneficiary
-                ? `Favors ${c.beneficiary}`
-                : "No directional finding"}
+                ? `Favors ${c.beneficiary}; vulnerability for ${c.beneficiary === home.team ? away.team : home.team}`
+                : (c.reason ?? "No aligned advantage")}
             </summary>
             <p>
-              Raw: {rates(c.aggregate?.rates)} (
-              {c.raw
-                .map(([n, t]) => (t ? `${n}/${t}` : "unavailable"))
-                .join(" · ")}
-              )<br />
-              Matched: {rates(c.matched?.rates)} · {c.support} shared situations
+              Raw: {rates(c.raw?.values)}
+              <br />
+              Matched: {rates(c.matched?.values)} · Common weight {c.support}
             </p>
             {c.strata.map((s) => (
-              <div key={s.label}>
-                {s.label}:{" "}
-                {s.counts.map((n) => n?.join("/") ?? "—").join(" · ")}{" "}
-                {s.reason}
-              </div>
+              <p key={s.label}>
+                {s.label} · weight {s.weight} ·{" "}
+                {s.events
+                  .map((n, i) =>
+                    s.exposures[i] ? `${n}/${s.exposures[i]}` : "Unavailable",
+                  )
+                  .join(" · ")}
+              </p>
             ))}
           </details>
         ))}
       </section>
       <section className="panel">
-        <h2>04 / MAX-SIM · Opportunity mix</h2>
+        <h2>MAX-SIM · Scenario assumptions</h2>
         <p>
-          {d.scenarios[0].assumption} {d.scenarios[0].limitation} Counts follow
-          the same four-unit order.
+          Counts and changes from baseline are ordered defense / offense.{" "}
+          {d.runs[0].limitation}
         </p>
-        {d.scenarios.map((s) => (
-          <details key={s.metric} open={s.metric === "pressure"}>
+        {d.runs.map((r) => (
+          <details key={r.name}>
             <summary>
-              {s.metric} / {s.dimension} ·{" "}
-              {s.output
-                ? `Change: ${s.output.delta.join(" · ")}`
-                : "Unavailable"}
+              {r.name} ·{" "}
+              {r.reason
+                ? `Withheld: ${r.reason}`
+                : `${r.executedTrials} trials per measure`}
             </summary>
-            {s.output ? (
-              <p>
-                Baseline: {s.output.baseline.join(" · ")}
-                <br />
-                Matched: {s.output.alternative.join(" · ")}
+            <p>{r.assumption}</p>
+            {r.outputs.map((o) => (
+              <p key={o.metric}>
+                {o.metric} ({o.dimension}) · {rates(o.rates)} · Events{" "}
+                {o.events.join(" / ")} · Δ {o.delta.join(" / ")}
               </p>
-            ) : (
-              <p>{s.reason} · No trials run</p>
-            )}
-            <small>
-              {s.algorithm} · seed {s.seed} · configured trials {s.trials} ·{" "}
-              {s.fingerprint}
-            </small>
+            ))}
+            <p>
+              {r.algorithm} · Seed {r.seed} · Configured trials {r.trials} ·{" "}
+              {r.fingerprint}
+            </p>
           </details>
         ))}
       </section>
-      <footer className="panel">
-        <h3>Provenance</h3>
-        {d.policy} / {d.normalization} / {d.geometryPolicy} / {d.matchingPolicy}
-        <p>
-          Snapshot · {d.snapshotId}
-          <br />
-          Geometry · {d.geometryId}
-          <br />
-          Dossier · {d.digest}
-        </p>
-      </footer>
+      <details>
+        <summary>Raw geometry · before context matching</summary>
+        <GeometryReview data={d.geometry} />
+      </details>
     </article>
   );
 }

@@ -1,9 +1,18 @@
 <!-- coderabbit-ai-generated:v1 -->
 
-# MAX-SPORTS-WP014B-GAP-REGISTER
+# WP014 · Track B — Open product gaps
 
-`jurreaumax1354/max-portal` · `coderabbit/max-sports-repository-audit/4552b5cc` · 2026-12-13 · starting and ending HEAD `8a65a2695193370fff67b5ef3ea926edbb993db7`. Clean start, zero staged. Synthetic local research only. Live forecasting and production release: **NO-GO**.
+December 13, 2026 · `jurreaumax1354/max-portal` · `coderabbit/sports-intelligence-dual-track/87d26ef4` · `69b3a6e7887295409012caa3a3a3f42f305cdad4`. Local synthetic research only.
 
-Verified: two synthetic cutoffs, paired assessments, scenario replay, private Game Center projection and withheld grading. The panel proxies and play packets are separate evidence types; no claim they describe the same drives. Paired draws are illustrative, not a joint football process. No validated team model, external feed, operational assessment approval, authenticated dossier endpoint, production forecast or accuracy evaluation.
+|Priority|Status|Next evidence|
+|---|---|---|
+|P0|BLOCKED: predictive promotion|No licensed cohort, approved measurement rules, calibration, temporal holdout, validation or release authority. Fixed baseline remains separate.|
+|P1|Open: scenario validity|Shared draws compare marginal rates only. Assess alternative mixtures, panel/play disagreement, uncertainty, opponent dependence and repeatability across games. No effect size, joint possession model or score simulation.|
+|P1|Open: private product delivery|Offline projection and expandable SSR verified. No authenticated loader, persisted dossier ledger, live catalog activation, accessibility audit or hosted performance verification.|
+|P1|Open: evaluation|Abstention contract only. No actual dossier forecasts or grade rows. Need prospective version linkage, coverage accounting, frozen replay and correction-aware evaluation before comparisons.|
 
-**WP015B:** add an interactive private two-cutoff comparison that traces changed cells to individual plays and shows which panel or scenario was withheld and why. Use frozen fixtures immediately; do not wait for new feeds or approved scoring. Any operational use needs independent validation and Governor approval.
+WP015B: offline side-by-side cutoff explorer with scenario change explanations, a replayable export and abstention coverage ledger. Continue independently on fixtures while rights and foundation work proceed.
+
+**Live forecasting: NO-GO unless separately authorized and validated.**
+
+**Production release: NO-GO unless separately authorized and validated.**

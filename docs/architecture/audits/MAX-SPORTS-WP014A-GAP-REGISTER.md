@@ -1,9 +1,19 @@
 <!-- coderabbit-ai-generated:v1 -->
 
-# MAX-SPORTS-WP014A-GAP-REGISTER
+# WP014 · Track A — Open foundation gaps
 
-`jurreaumax1354/max-portal` · `coderabbit/max-sports-repository-audit/4552b5cc` · 2026-12-13 · starting and ending HEAD `8a65a2695193370fff67b5ef3ea926edbb993db7`. Clean start, zero staged. Synthetic local research only. Live forecasting and production release: **NO-GO**.
+December 13, 2026 · `jurreaumax1354/max-portal` · `coderabbit/sports-intelligence-dual-track/87d26ef4` · `69b3a6e7887295409012caa3a3a3f42f305cdad4`. Local synthetic research only.
 
-Verified: exact common contexts, missing support, mixed effects and synthetic reversal. Unknown or disjoint strata are displayed and omitted, not imputed. Full WP013 scope still requires the missing text. No authenticated source series, personnel controls, opponent adjustment, error bounds, adequate-sample rule or approved MG score. One shared cell establishes overlap only. Equal weighting can emphasize rare observations. No claim of causal identification.
+|Priority|Disposition|Closure evidence|
+|---|---|---|
+|P0|NOT ASSESSED: original WP013 continuation|Obtain original missing text if it exists; reconcile independently without retroactive acceptance.|
+|P0|BLOCKED: real coverage and source authenticity|Rights, reliable prior-game receipts, verified timestamps, audited rush/block and event classifications, adjudicated penalties and substitutions.|
+|P1|NOT TESTED: optional fields and exhaustive malformed combinations|Independent field-level round trips; label-based context keys depend on nfl-exposure-v1 wording.|
+|P1|Open: representativeness|Quantify excluded opportunity mass, opponent/drive dependence, repeated opponents, common-support loss and missingness sensitivity. Positive weight is not statistical adequacy.|
+|P1|Open: scope and scale|No direct shared prior head-to-head modeling, multi-provider reconciliation or large histories beyond WP009/011 envelopes. No operational MG approval.|
 
-**WP015A:** measure sensitivity to observed exposure weights and leave-one-game-out support on multiple synthetic prior games. Report per-context contribution and unstable directions before considering reviewed criteria. Trusted real-play licensing and source review remain separate gates.
+WP015A: use synthetic clustered multi-game mixtures, report support fractions and leave-one-game-out sensitivity; separately request rights review before real evidence. Track B can proceed with the fixed synthetic contract.
+
+**Live forecasting: NO-GO unless separately authorized and validated.**
+
+**Production release: NO-GO unless separately authorized and validated.**

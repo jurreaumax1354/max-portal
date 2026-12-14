@@ -1,0 +1,125 @@
+.rd {
+  max-width: 1150px;
+  margin: auto;
+  padding: 24px clamp(12px, 3vw, 44px);
+  font:
+    15px/1.52 system-ui,
+    sans-serif;
+  color: #153749;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rd > header,
+.rd > article,
+.rd-pair > article {
+  background: white;
+  border: 1px solid #d6e4e7;
+  border-radius: 16px;
+  padding: clamp(15px, 2.2vw, 28px);
+  margin: 0 0 16px;
+}
+.rd > header {
+  background: #0c2e40;
+  color: white;
+  border-top: 5px solid #30c5a9;
+}
+.rd > header small {
+  color: #94e9d6;
+  letter-spacing: 0.12em;
+}
+.rd > header h1 {
+  font-size: clamp(28px, 4vw, 42px);
+  letter-spacing: -0.04em;
+  margin: 6px 0;
+}
+.rd article h2 {
+  margin: 5px 0;
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+.rd article small {
+  font-weight: 700;
+  color: #156859;
+}
+.rd > nav,
+.rd-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rd > nav {
+  margin: 16px 0;
+}
+.rd :is(button, input, select, textarea) {
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 9px;
+  border: 1px solid #bfd2d8;
+  background: white;
+  color: #133d50;
+  font: 600 14px system-ui;
+}
+.rd button,
+.rd summary {
+  cursor: pointer;
+}
+.rd button:hover,
+.rd button[aria-pressed="true"],
+.rd-tools button:only-of-type {
+  color: white;
+  background: #006d60;
+  border-color: #006d60;
+}
+.rd :focus-visible {
+  outline: 3px solid #cd7b14;
+  outline-offset: 2px;
+}
+.rd textarea {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  font: 13px monospace;
+}
+.rd-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 375px), 1fr));
+  gap: 16px;
+}
+.rd-stat {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 28px;
+  padding: 9px 0;
+  border-bottom: 1px solid #dee9ed;
+}
+.rd-stat span:nth-child(2) {
+  color: #007464;
+  letter-spacing: 2px;
+}
+.rd article p {
+  color: #496374;
+  font-size: 14px;
+}
+.rd article summary {
+  color: #006557;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.rd article pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 310px;
+  background: #eef5f7;
+  padding: 14px;
+}
+.rd > div[role="status"]:not(:empty) {
+  padding: 12px;
+  background: #ffefca;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+.rd article section {
+  padding: 10px 0;
+  border-top: 1px solid #dde8ea;
+}

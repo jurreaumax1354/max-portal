@@ -1,0 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP018 · TRACK 10 SECURITY AND AUTHORIZATION SPECIFICATION
+
+scripts/sports-twins.mjs binds 127.0.0.1:4181 and requires localhost:4181 Host. A random launch code in the private user directory authorizes a synthetic analyst only through exact-origin POST /session. New random session, HttpOnly SameSite=Strict cookie, one hour, invalidated on restart. Loopback HTTP only. No customer credentials. Static shell and health are public locally; catalog and monitor require access.
+
+No foreign Origin, foreign fetch site or CORS grants. No embedding. Reference is a random UUID bound in isolated D1 to customer, hashed subject/session, action, resource, seed and state digest. Two-minute TTL capped by session; replay allowed until expiry. No-store, no-referrer, same-origin resource policy. Atomic rolling-hour limit 240 issued receipts per fixture customer. Session and receipt are both required. Do not publish access files or URLs. Expiry controls delivery; it cannot erase previously delivered content. Local file possession is not production authentication. Before any wider release require TLS, staff identity, revocation, audit retention, sign-in rate controls and isolation review.

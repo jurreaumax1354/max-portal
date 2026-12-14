@@ -1,0 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP021 · Evaluation Design
+
+**Protocol design, not validation.** The three synthetic blocks in each league cannot even reach the inherited four-game smoke rule. Preserve it. The separate 12-game code-path fixture is not additional evidence for the original cohort. Its fixed forecasts and alternating results are deliberately dependent. No cross-league pooling.
+
+For independent bounded game losses of range width W and K fixed simultaneous claims, a sufficient conservative count per claim is ceil(W² ln(2K/α)/(2ε²)). This follows by bounding each two-sided mean tail by 2 exp(−2nε²/W²) and summing over K. With α=.05 and ε=.10, use 185 for one Brier mean or one binary hit rate; use 738 for a paired Brier difference in [−1,1]. For five prespecified calibration bins using residual p−y in [−1,1], require 1,060 independent eligible blocks per bin for this bound. These illustrative precision choices are not approval criteria. Actual planning needs stakeholder-selected precision and coverage, dependence diagnostics and prospective registration. No finite distribution-free bound of this form for unrestricted log loss. Predeclare clipping with the changed estimand or justify a tail model. For ATS/totals define line source, snapshot time, side, pushes and abstentions before evaluation. For subgroup or temporal drift specify windows and multiplicity; use game blocks and qualify repeated teams. No empirical claim from the test set.
