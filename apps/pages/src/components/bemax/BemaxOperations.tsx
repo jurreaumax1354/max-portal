@@ -44,10 +44,18 @@ function GovernorDecisions() {
   const pending = useApi(getApprovals, 30000);
   return <section className="bemax-operation-panel" aria-label="Governor decisions">
     <div className="bemax-operation-title"><h2>Governor decisions</h2><Link to="/approvals">Review requests</Link></div>
-    {pending.loading ? <p>Checking requests…</p> : pending.error || !Array.isArray(pending.data)
+    {pending.loading ? <p>Checking requests…</p> : pending.error || !Array.isArray(pending.data) || pending.data.some(item => item?.status !== "pending" || !["Low", "Medium", "High"].includes(item.risk))
       ? <p>Approval queue unavailable. <button type="button" onClick={pending.reload}>Refresh requests</button></p>
       : <p>Pending requests: {pending.data.length} · High risk: {pending.data.filter(item => item.risk === "High").length}</p>}
     <p>Project reviews stay in Mission Control. This queue does not verify learning approval, independent evaluation or collective adoption.</p>
+    <details><summary>Cognitive authority and supervision</summary>
+      <dl>
+        <dt>P4 · Evidence</dt><dd>Independent acceptance is unverified here. Check the cited sources before relying on an answer.</dd>
+        <dt>P5 · Individual learning</dt><dd>Blocked here. Project consent, evaluation and learning authorization are separate decisions.</dd>
+        <dt>P6 · Investigations</dt><dd><Link to="/portal/mission-control#projects">Supervise projects</Link>. Confirm the plan, authorize the start, then review each handoff.</dd>
+        <dt>P7 · Collective development</dt><dd>Inactive here. Reviewing a result does not authorize sharing it across projects.</dd>
+      </dl>
+    </details>
     <p>To propose a two-step investigation, enter “Create MAX-SPORT investigation: Compare sources” in the conversation. Starting it requires a separate decision.</p>
   </section>;
 }

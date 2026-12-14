@@ -3,6 +3,10 @@ import { capabilityTargets, projectLeaseMs, parseProjectPlan } from "../../../..
 import { orderProjectSteps } from "../pages/mission-control/components/project-step-order";
 import type { Project, ProjectStep } from "../api/projects";
 
+export function ambiguousObjective(label: string) {
+  return /^(?:tbd|todo|untitled|unknown|\?+)$/i.test(label.trim());
+}
+
 /** Present the recorded state without guessing whether an executor call ran. */
 export function projectStepStatus(step: ProjectStep): { label: string; guidance?: string } {
   if (!step.failureCode) return { label: step.status };
@@ -102,7 +106,7 @@ export function projectObjective(
   const labels = steps.map((s) => s.name.trim().toLowerCase());
   if (
     !unique(labels) ||
-    [project.name, ...labels].some((label) => /^(?:tbd|todo|untitled|unknown|\?+)$/i.test(label.trim()))
+    [project.name, ...labels].some(ambiguousObjective)
   )
     return stop("Governor: clarify ambiguous or repeated objectives and their expected outcomes.");
   const byKey = new Map(steps.map((s) => [s.stepKey, s]));

@@ -8,6 +8,8 @@ import { previewBemaxCommand, executeBemaxCommand, type BemaxCommandPreview } fr
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
+import { ambiguousObjective } from "../project-status";
+import { InvestigationPreview } from "../InvestigationPreview";
 import { projectCommand, type ProjectCommand } from "../../bemax/routing/project-command";
 import { createMaxLayerProject, createProject } from "../../api/projects";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
@@ -70,7 +72,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   const [activeTools, setActiveTools] = useState<BemaxToolStatus>("idle");
   const [lastPrompt, setLastPrompt] = useState("");
   const [pendingSports, setPendingSports] = useState<{ preview: BemaxCommandPreview; tool: SportsCommand["toolId"] } | null>(null);
-  const [pendingProject, setPendingProject] = useState<ProjectCommand | null>(null);
+  const [pendingProject, setPendingProject] = useState<(ProjectCommand & { requestedBy: string }) | null>(null);
   const [projectFormat, setProjectFormat] = useState<MaxLayerFormat>("auto");
   const [createdProjectId, setCreatedProjectId] = useState("");
   const [mediaProjectId, setMediaProjectId] = useState("");
@@ -194,9 +196,10 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setMemories([]); setMemoryError("");
       if (role !== "Governor") { setError("Governor permission required to create a project."); setActionError(true); return; }
       if (project.discoveryIdea && project.discoveryIdea.length > maxLayerIdeaLimit) { setError("Raw ideas must be 2,000 characters or fewer."); setActionError(true); return; }
+      if (project.investigation && ambiguousObjective(project.name)) { setError("Specify what the investigation should establish."); setActionError(true); return; }
       if (project.name.length > 150) { setError("Project objectives must be 150 characters or fewer."); setActionError(true); return; }
       setMessages((previous) => [...previous, { role:"user", content:prompt }]);
-      projectRequestId.current = crypto.randomUUID(); setProjectFormat("auto"); setPendingProject(project); setActiveTools("idle"); return;
+      projectRequestId.current = crypto.randomUUID(); setProjectFormat("auto"); setPendingProject({ ...project, requestedBy: actorId }); setActiveTools("idle"); return;
     }
     const research = researchWorkflowCommand(prompt);
     if (research !== null) {
@@ -288,7 +291,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [conversationId, context, navigate, role, webSearch, refreshConversations]);
+  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations]);
 
   const confirmSports = useCallback(async () => {
     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
@@ -302,7 +305,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   }, [pendingSports, role]);
 
   const confirmProject = useCallback(async () => {
-    if (!pendingProject || workflowInFlight.current || role !== "Governor") return;
+    if (!pendingProject || pendingProject.requestedBy !== actorId || workflowInFlight.current || role !== "Governor") return;
     workflowInFlight.current = true; setLoading(true); setActiveTools("running"); setError("");
     try {
       const project = pendingProject.discoveryIdea
@@ -320,7 +323,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create project."); setActionError(true); setActiveTools("failed");
     } finally { workflowInFlight.current = false; setLoading(false); }
-  }, [conversationId,pendingProject,projectFormat,role]);
+  }, [actorId,conversationId,pendingProject,projectFormat,role]);
 
   const confirmResearch = useCallback(async () => {
     if (!pendingResearch || workflowInFlight.current || role !== "Governor") return;
@@ -398,7 +401,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
         <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>
         {pendingSports.preview.input.runs && <p>{Number(pendingSports.preview.input.runs).toLocaleString()} simulations</p>}
         <button type="button" disabled={loading} onClick={() => void confirmSports()}>Confirm and run</button>{" "}<button type="button" disabled={loading} onClick={() => setPendingSports(null)}>Cancel</button></section>}
-      {pendingProject && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3><p className="bemax-action-state">Proposed · awaiting Governor confirmation</p>
+      {role === "Governor" && pendingProject && pendingProject.requestedBy === actorId && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3><p className="bemax-action-state">Proposed · awaiting Governor confirmation</p>
         <p>{pendingProject.name} · {pendingProject.module}</p>
         {pendingProject.discoveryIdea
           ? <><p>{pendingProject.discoveryIdea}</p><p>MAX-LAYER will assess the idea and recommend a format. Research waits for Governor approval of its discovery package.</p>
@@ -406,7 +409,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
               if (isMaxLayerFormat(e.target.value)) { setProjectFormat(e.target.value); projectRequestId.current = crypto.randomUUID(); }
             }}>{maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}</select></label></>
           : pendingProject.investigation
-            ? <p>Queue research and analysis only. Start separately in Mission Control. Review the research before analysis and approve the outcome separately.</p>
+            ? <InvestigationPreview name={pendingProject.name} module={pendingProject.module} />
             : <p>Research, analysis, writing and review steps will be queued for supervision.</p>}
         <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
         <button type="button" disabled={loading} onClick={() => setPendingProject(null)}>Cancel</button></section>}

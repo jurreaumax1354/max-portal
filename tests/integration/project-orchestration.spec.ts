@@ -82,12 +82,21 @@ describe("project orchestration", () => {
     const project = await queued.json<View>();
     expect(project.status).toBe("queued");
     expect(project.steps).toHaveLength(2);
+    const startKey = crypto.randomUUID();
+    await bindings.DB.prepare("UPDATE icv_registry SET role='review' WHERE id='analysis-icv'").run();
+    try {
+      expect((await call(`/api/projects/${project.id}/start`, {}, startKey)).status).toBe(409);
+      expect(await bindings.DB.prepare("SELECT 1 FROM orchestration_starts WHERE project_id=?").bind(project.id).first()).toBeNull();
+    } finally {
+      await bindings.DB.prepare("UPDATE icv_registry SET role='analysis' WHERE id='analysis-icv'").run();
+    }
     for (const token of ["synthetic-operator-token", "synthetic-second-governor-token"]) {
       expect((await call(`/api/projects/${project.id}/start`, {}, crypto.randomUUID(), runtime, token)).status).toBe(403);
     }
     expect((await view(project.id)).status).toBe("queued");
-    const started=await call(`/api/projects/${project.id}/start`,{});
+    const started=await call(`/api/projects/${project.id}/start`,{},startKey);
     expect(started.status).toBe(202);
+    expect((await call(`/api/projects/${project.id}/start`,{},startKey)).status).toBe(200);
     let current=await view(project.id);
     const research=current.steps.find((s)=>s.stepKey === "research")!, analysis=current.steps.find((s)=>s.stepKey === "analysis")!;
     expect(research.status).toBe("review"); expect(analysis.status).toBe("pending"); expect(executionCount).toBe(0);

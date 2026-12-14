@@ -121,5 +121,10 @@ test("keeps Governor queue failures distinct from an empty queue or learning app
   await decisions.getByRole("button", {name: "Refresh requests"}).click();
   await expect(decisions).toContainText("Pending requests: 1 · High risk: 1");
   await expect(decisions).toContainText("does not verify learning approval");
+  await decisions.getByText("Cognitive authority and supervision").click();
+  await expect(decisions).toContainText("Independent acceptance is unverified");
+  await expect(decisions).toContainText("Blocked here");
+  await expect(decisions).toContainText("Inactive here");
+  await expect(decisions.getByRole("link", {name:"Supervise projects"})).toHaveAttribute("href", "/portal/mission-control#projects");
   await expect(decisions.getByRole("button")).toHaveCount(0);
 });

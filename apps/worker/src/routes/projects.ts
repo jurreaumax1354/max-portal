@@ -149,8 +149,21 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       if (!discoveryPending && requirements.results.some((item) => item.capability === "research") && !env.RESEARCH_SOURCE) return json({ error: "Research source service is not configured" }, 503);
       if (requirements.results.some((item) => item.capability !== "research") && !env.PROJECT_ICV_EXECUTOR) return json({ error: "Project ICV executor is not configured" }, 503);
       try {
-        await env.DB.prepare("INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at) VALUES(?,?,?,?,?,?)")
-          .bind(crypto.randomUUID(),projectId,identity.id,identity.sessionId ?? null,key,new Date().toISOString()).run();
+        // Recheck the entire queued plan in the same statement that records start authority.
+        const start = await env.DB.prepare(`INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at)
+          SELECT ?,p.id,p.actor,?,?,? FROM orchestration_projects p
+          WHERE p.id=? AND p.actor=? AND p.status IN ('queued','paused')
+            AND EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id)
+            AND NOT EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND NOT EXISTS (
+              SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
+              WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active'))
+          RETURNING id`)
+          .bind(crypto.randomUUID(),identity.sessionId ?? null,key,new Date().toISOString(),projectId,identity.id).first();
+        if (!start) {
+          const replay = await env.DB.prepare("SELECT 1 FROM orchestration_starts WHERE actor=? AND request_key=? AND project_id=?")
+            .bind(identity.id,key,projectId).first();
+          return replay ? json({ ...(await detail(env,projectId))!, replayed:true }) : json({ error:"Project or ICV capabilities changed; review before starting" },409);
+        }
       } catch {
         const concurrent = await env.DB.prepare("SELECT project_id FROM orchestration_starts WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ project_id:string }>();
         if (concurrent?.project_id === projectId) return json({ ...(await detail(env,projectId))!, replayed:true });

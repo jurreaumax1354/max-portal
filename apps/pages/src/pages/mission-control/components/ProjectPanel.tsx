@@ -1,3 +1,5 @@
+import { InvestigationPreview } from "../../../components/InvestigationPreview";
+import { ambiguousObjective } from "../../../components/project-status";
 import { ProjectObjective } from "../../../components/ProjectObjective";
 import { ProjectStepEvidence } from "../../../components/ProjectStepEvidence";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit } from "../../../../../../icvs/max-layer";
@@ -67,7 +69,11 @@ export function ProjectPanel() {
     catch(cause) { setError(cause instanceof Error ? cause.message : "Project request failed"); }
     finally {setBusy(false);}
   }
+  const [preview, setPreview] = useState("");
+  const proposal = JSON.stringify([actorId, module, name.trim(), createKey]);
+  const needsClarification = investigation && ambiguousObjective(name);
   async function create(gamesPlan = false) {
+    if (busy || (investigation && (role !== "Governor" || preview !== proposal || needsClarification))) return;
     if (!name.trim() || (discoveryMode && !idea.trim())) return;
     setCreateKey(createKey);
     await perform(async()=>{ const created=discoveryMode ? await createMaxLayerProject(name.trim(),idea.trim(),format,createKey) : gamesPlan ? await createGamesProject(name.trim(),createKey) : await createProject(name.trim(),module,createKey,investigation);selectProject(created.id);setFactoryName(created.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setCreateKey(crypto.randomUUID());setName("");if(discoveryMode) setIdea(""); });
@@ -89,7 +95,15 @@ export function ProjectPanel() {
         {maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}
       </select></label>
     </div>}
-    <button disabled={role !== "Governor" || busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : investigation ? "Queue investigation" : "Create project"}</button>
+    {investigation ? <>
+      {needsClarification && <p>Specify what the investigation should establish.</p>}
+      {preview === proposal && role === "Governor" ? <>
+        <InvestigationPreview name={name.trim()} module={module} />
+        <button disabled={busy} onClick={()=>void create()}>Confirm and queue investigation</button>
+        <button disabled={busy} onClick={()=>setPreview("")}>Cancel proposal</button>
+      </> : <button disabled={role !== "Governor" || busy || !name.trim() || needsClarification}
+        onClick={()=>setPreview(proposal)}>Review investigation</button>}
+    </> : <button disabled={role !== "Governor" || busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>}
     {module === "max-games" && !investigation && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
     <AsyncState {...list} retry={list.reload} />
     {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects to display.</p>)}
