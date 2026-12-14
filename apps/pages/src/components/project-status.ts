@@ -298,10 +298,19 @@ export function projectObjective(
             : null;
     if (gap) gaps.push(`${step.stepKey} · ${step.capability}: ${gap}`);
   }
+  // The graph is validated above. Rank advisory work by the longest remaining
+  // chain of dependent reviews, preserving plan order for ties. Dispatch remains Worker-owned.
+  const depth = new Map<string, number>();
+  for (const step of [...ordered].reverse()) {
+    for (const parent of parents(step)) {
+      depth.set(parent, Math.max(depth.get(parent) ?? 0, 1 + (depth.get(step.stepKey) ?? 0)));
+    }
+  }
+  const candidates = ordered.filter((step) => step.status === "pending" && ready(step));
   const focus =
     ordered.find((s) => s.status === "review") ??
     ordered.find((s) => s.status === "running") ??
-    ordered.find((s) => s.status === "pending" && ready(s));
+    candidates.sort((a, b) => (depth.get(b.stepKey) ?? 0) - (depth.get(a.stepKey) ?? 0))[0];
   if (!focus) return stop("No eligible step. Ask the Governor to reconcile progress with the plan.");
   if (gaps.length)
     return stop("Capability gap. The Governor must confirm the required registrations before proceeding.");
@@ -318,6 +327,9 @@ export function projectObjective(
     ...progress,
     objective,
     focus,
+    priority: focus.status === "pending" && candidates.length > 1
+      ? `Suggested first among ${candidates.length} eligible steps: ${focus.name}. Longest dependent chain: ${depth.get(focus.stepKey) ?? 0} further steps. Dispatch order may differ.`
+      : null,
     inputs,
     reason: `${focus.stepKey} is ${focus.status}; ${inputs.length} prerequisite(s) supported. Registration is not live execution authority.`,
   };

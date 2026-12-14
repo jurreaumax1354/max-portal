@@ -182,3 +182,17 @@ it("withholds completion when final acceptance is missing or predates the step d
   state.createdAt = final.createdAt;
   expect(assess(p)?.blocked).toBe(true);
 });
+
+it("prioritizes the longest eligible handoff chain without dispatching or reordering the project", () => {
+  const p = fixture();
+  const step = (id: string) => ({ ...p.steps[0]!, id, name: id, stepKey: id, workflowId: `w-${id}`, assignmentId: `a-${id}` });
+  p.steps.unshift(step("independent"));
+  p.steps.push(step("audit"), step("compare"));
+  p.dependencies.push({stepKey: "audit", dependsOn: "interpret"}, {stepKey: "compare", dependsOn: "audit"});
+  const before = structuredClone(p);
+  expect(assess(p)).toMatchObject({focus: {stepKey: "interpret"}, priority: expect.stringContaining("2 further steps")});
+  expect(p).toEqual(before);
+  p.dependencies.push({stepKey: "interpret", dependsOn: "compare"});
+  expect(assess(p)).toMatchObject({blocked: true});
+  expect(assess(p)).not.toHaveProperty("priority");
+});

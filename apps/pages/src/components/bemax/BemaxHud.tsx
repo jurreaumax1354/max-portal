@@ -307,13 +307,15 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     try {
       const project = pendingProject.discoveryIdea
         ? await createMaxLayerProject(pendingProject.name,pendingProject.discoveryIdea,projectFormat,projectRequestId.current,conversationId)
-        : await createProject(pendingProject.name,pendingProject.module,projectRequestId.current);
+        : await createProject(pendingProject.name,pendingProject.module,projectRequestId.current,pendingProject.investigation);
       setPendingProject(null);
       if (pendingProject.discoveryIdea) setMediaProjectId(project.id);
       else setCreatedProjectId(project.id);
       const message = pendingProject.discoveryIdea
         ? `Queued “${project.name}”. Start discovery under MAX-MEDIA projects in this conversation. ICV research waits for Governor approval.`
-        : `Queued project “${project.name}” with research, analysis, writing and review steps. Execution has not started.`;
+        : pendingProject.investigation
+          ? `Queued investigation “${project.name}”. Execution has not started. Use Mission Control to start research and review its evidence before analysis.`
+          : `Queued project “${project.name}” with research, analysis, writing and review steps. Execution has not started.`;
       setResponse(message); setMessages((previous) => [...previous,{role:"assistant",content:message}]); setActiveTools("completed");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create project."); setActionError(true); setActiveTools("failed");
@@ -403,7 +405,9 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
             <label>Preferred format <select disabled={loading} value={projectFormat} onChange={(e)=>{
               if (isMaxLayerFormat(e.target.value)) { setProjectFormat(e.target.value); projectRequestId.current = crypto.randomUUID(); }
             }}>{maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}</select></label></>
-          : <p>Research, analysis, writing and review steps will be queued for supervision.</p>}
+          : pendingProject.investigation
+            ? <p>Queue research and analysis only. Start separately in Mission Control. Review the research before analysis and approve the outcome separately.</p>
+            : <p>Research, analysis, writing and review steps will be queued for supervision.</p>}
         <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
         <button type="button" disabled={loading} onClick={() => setPendingProject(null)}>Cancel</button></section>}
       {createdProjectId && <p><Link to={`/portal/mission-control?project=${encodeURIComponent(createdProjectId)}#projects`}>View projects in Mission Control</Link></p>}
