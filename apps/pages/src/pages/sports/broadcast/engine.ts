@@ -1,5 +1,5 @@
 import * as T from "three";
-import { athlete, equipment } from "./rig";
+import { athlete, equipment, dribbleHeight } from "./rig";
 import { raster } from "./raster";
 import { surface, venue, type Project } from "./venue";
 import type { Twin } from "../../../../../../services/sports-data/twins/model";
@@ -143,6 +143,7 @@ export function engine(
       }
       ctx.fill();
     };
+    const next = (path?.steps[i + 1]?.offense ?? offense) * t.arena.slots;
     for (const [n, actor] of roster.entries()) {
       const { x, z } = now[n],
         p = a.formation.slots[n],
@@ -157,7 +158,7 @@ export function engine(
         (!close ||
           n === focus ||
           cam.position.distanceTo(vector.set(x, scale, z)) > scale * 5.7);
-      if (!actor.root.visible) {
+      if (!actor.root.visible && n !== index && n !== next) {
         targets[n] = { x: Infinity, y: Infinity };
         continue;
       }
@@ -182,7 +183,12 @@ export function engine(
         n === index ? lift : 0,
         contact,
       );
-      const [u, vv] = project(x, scale, z);
+      // Keep transfer anchors animated even when a close camera culls their meshes.
+      if (!actor.root.visible) {
+        targets[n] = { x: Infinity, y: Infinity };
+        continue;
+      }
+      const [u, vv] = project(actor.root.position.x, scale + actor.root.position.y, z);
       targets[n] = { x: u, y: vv };
       if (tactics) {
         if (p.side === 1) ellipse(x, z, scale * 1.8, scale * 1.05, "#fa53352c");
@@ -217,28 +223,20 @@ export function engine(
           "#08142822",
         );
     }
-    const next = (path?.steps[i + 1]?.offense ?? offense) * t.arena.slots,
-      transfer = Math.max(0, (f - 0.72) / 0.28),
-      carrier = now[index],
-      recipient = now[next];
-    // Blend a dribble into a two-anchor pass. Endpoints follow the rig, not a fixed offset.
-    const handAt = (id: number, p: { x: number; z: number }) =>
-      roster[id].root.visible
-        ? roster[id].hand.getWorldPosition(new T.Vector3())
-        : new T.Vector3(p.x, scale, p.z);
-    const origin = handAt(index, carrier),
-      target = handAt(next, recipient);
+    // A retained possession never launches an artificial pass to the same hand.
+    const transfer = next === index ? 0 : Math.max(0, (f - 0.72) / 0.28);
+    const origin = roster[index].hand.getWorldPosition(new T.Vector3()),
+      target = roster[next].hand.getWorldPosition(new T.Vector3());
     if (!nfl) {
       const bounce = (point: T.Vector3, weight: number) => {
-        point.y +=
-          (ball.scale.y - point.y) * Math.abs(Math.sin(ms * 0.006)) * weight;
+        point.y = dribbleHeight(ms, point.y, ball.scale.y, weight);
       };
       bounce(origin, 1 - T.MathUtils.smoothstep(f, 0.42, 0.56));
       bounce(target, T.MathUtils.smoothstep(f, 0.9, 1));
     }
     ball.position.copy(origin).lerp(target, transfer);
     ball.position.y +=
-      scale * (0.06 + 4 * transfer * (1 - transfer) * (nfl ? 1.5 : 1.15));
+      scale * ((nfl ? 0.06 : 0) + 4 * transfer * (1 - transfer) * (nfl ? 1.5 : 1.15));
     ball.rotation.z = ms * 0.004;
     const layer = paint.render();
     if (angle !== "Overhead") {

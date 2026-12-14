@@ -14,9 +14,13 @@ if (process.argv[2] === "serve") {
         import GameCenter from './apps/pages/src/pages/sports/GameCenter';
         import SimulationStudio from './apps/pages/src/pages/sports/SimulationStudio';
         window.fetch=async(input,options)=>{
-          if(options?.method==='POST'){window.posts++;return Response.json({});}
+          if(options?.method==='POST'){window.posts++;window.last=JSON.parse(options.body);return Response.json({});}
           const path=new URL(input,location.origin).pathname;
           const game={id:'nfl one+two',leagueId:'league_nfl',homeTeamId:'h',awayTeamId:'a',gameDate:'2099-01-01T00:00:00.000Z',status:'scheduled',homeScore:null,awayScore:null};
+          if(path.endsWith('/players')){
+            const q=new URL(input,location.origin).searchParams;
+            return Response.json({players:[{id:'one',teamId:q.get('teamId'),leagueId:q.get('leagueId'),fullName:'Fixture '+q.get('teamId')},{id:'other',teamId:'other',leagueId:'league_nfl',fullName:'Wrong roster'}]});
+          }
           const payload=path.endsWith('/games')?{games:[game]}:path.endsWith('/teams')?{teams:[{id:'h',city:'Home',name:'Team'},{id:'a',city:'Away',name:'Team'}]}:{simulations:[]};
           return Response.json(payload);
         }; window.posts=0;
@@ -59,6 +63,9 @@ if (process.argv[2] === "serve") {
     "--fn",
     "document.body.innerText.includes('Away Team at Home Team')",
   );
+  run("find", "role", "button", "click", "--name", "Team rosters");
+  run("wait", "--fn", "document.body.innerText.includes('Fixture a') && document.body.innerText.includes('Fixture h')");
+  assert(!ev("document.body.innerText.includes('Wrong roster')"));
   run(
     "find",
     "role",
@@ -78,6 +85,9 @@ if (process.argv[2] === "serve") {
     ev("new URL(location.href).searchParams.get('game')"),
     "nfl one+two",
   );
+  run("fill", "#sports-simulation-seed", "0");
+  run("click", "button.primary");
+  assert.deepEqual(ev("window.last"), {gameId:"nfl one+two",runs:10000,seed:0});
   run(
     "open",
     "http://localhost:4182/portal/domains/max-sports/suite/simulations?game=unknown",

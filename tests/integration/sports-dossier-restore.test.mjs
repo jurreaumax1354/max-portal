@@ -17,12 +17,13 @@ test("synthetic NFL dossier: reopen frozen cutoffs, restore, render private Game
  import {seedGeometry} from './apps/worker/test/sports-geometry.fixture.ts';
  import {at} from './apps/worker/test/sports-matchup.fixture.ts';
  import {freezeMatchup} from './apps/worker/src/sports-matchup.ts';
+ import {analyzeGeometry} from './apps/worker/src/sports-geometry.ts';
  import {buildDossier} from './apps/worker/src/sports-dossier.ts';
  import {seedPanels} from './apps/worker/test/sports-sicm.fixture.ts';
  export default {async fetch(request,env){const db=env.DB;
  if(new URL(request.url).pathname==='/seed'){await setup(db);await seedGeometry(db);await seedPanels(db);for(const h of [10,16])await freezeMatchup(db,'research',at(h))}
  const ids=(await db.prepare('SELECT id FROM sports_matchup_snapshots ORDER BY cutoff').all()).results;
- const reports=[];for(const r of ids)reports.push(await buildDossier(db,r.id));return Response.json(reports)}}`,
+ const reports=[];for(const r of ids)reports.push({gameCenter:await buildDossier(db,r.id,{version:'nfl-panel-v1',seed:42,trials:1000}),plays:(await analyzeGeometry(db,r.id)).report.samples.length});return Response.json(reports)}}`,
     },
     bundle: true,
     write: false,
@@ -77,15 +78,15 @@ test("synthetic NFL dossier: reopen frozen cutoffs, restore, render private Game
     const copy = await restore(root, archive, migrations, inspect);
     assert.deepEqual(await inspect(copy), initial);
     assert.deepEqual(
-      initial.map((r) => r.gameCenter.plays),
+      initial.map((r) => r.plays),
       [30, 60],
     );
     for (const r of initial)
       console.log(
         "Synthetic dossier",
-        r.gameCenter.cutoff,
-        r.gameCenter.snapshotId,
-        r.gameCenter.digest,
+        r.gameCenter.geometry.cutoff,
+        r.gameCenter.geometry.snapshotId,
+        r.gameCenter.dossierId,
         JSON.stringify(
           r.gameCenter.comparisons.map((c) => [
             c.metric,
@@ -117,12 +118,15 @@ test("synthetic NFL dossier: reopen frozen cutoffs, restore, render private Game
     const render = (await import(file)).default.default;
     const html = render(initial[1].gameCenter);
     const early = render(initial[0].gameCenter);
-    assert.match(html, /Research panels complete/);
-    assert.match(html, /CI 23/);
-    assert.match(html, /Abstain · No forecast or grade/);
-    assert.match(early, /CI Unavailable/);
-    assert.match(early, /No trials run/);
-    assert.doesNotMatch(render(undefined), /Opportunity mix/);
+    assert.match(html, /COMPLETE_RESEARCH/);
+    assert.match(html, /Coherence index: 23/);
+    assert.match(html, /Research abstention: no prediction version to grade/);
+    assert.match(early, /Coherence index: Unavailable/);
+    assert.match(early, /Withheld: No supported measures/);
+    assert.ok(initial[0].gameCenter.runs.every((r) => r.executedTrials === 0));
+    assert.equal(initial[1].gameCenter.prediction.decision, "abstain");
+    assert.equal(initial[1].gameCenter.accuracy.gradeEligible, false);
+    assert.doesNotMatch(render(undefined), /Opportunity mix|Coherence index/);
     if (process.env.SPORTS_REVIEW_HTML)
       await writeFile(
         process.env.SPORTS_REVIEW_HTML,

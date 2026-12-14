@@ -1,3 +1,4 @@
+import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -6,6 +7,18 @@ import { join } from "node:path";
 
 const temp = mkdtempSync(join(tmpdir(), "sports-film-test-"));
 try {
+  const rig = join(temp, "rig.mjs");
+  await build({
+    entryPoints: ["apps/pages/src/pages/sports/broadcast/rig.ts"],
+    bundle: true, platform: "node", format: "esm", outfile: rig,
+  });
+  const { dribbleHeight } = await import(rig);
+  for (const start of [0, 4000, 8000, 12000]) {
+    assert.equal(dribbleHeight(start, 1, 0.12, 1), 1);
+    assert.equal(dribbleHeight(start + 250, 1, 0.12, 1), 0.12);
+    assert.equal(dribbleHeight(start + 500, 1, 0.12, 1), 1);
+    assert.equal(dribbleHeight(start + 250, 1, 0.12, 0), 1);
+  }
   const binary = join(temp, "render");
   execFileSync("g++", [
     "-O2",

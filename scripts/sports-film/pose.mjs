@@ -8,7 +8,7 @@ const bundle = await build({
   platform: "node",
   format: "esm",
 });
-const { athlete, equipment } = await import(
+const { athlete, equipment, dribbleHeight } = await import(
   "data:text/javascript;base64," +
     Buffer.from(bundle.outputFiles[0].contents).toString("base64")
 );
@@ -45,10 +45,7 @@ for (let frame = 0; frame < 72; frame++) {
   actors[0].hand.getWorldPosition(ball.position);
   ball.position.z += 0.108;
   if (!field) {
-    ball.position.y -=
-      Math.max(0, ball.position.y - 0.123) *
-      Math.pow(Math.abs(Math.sin(t * 6)), 4) *
-      (1 - jump);
+    ball.position.y = dribbleHeight(t * 1000, ball.position.y, 0.12, 1 - drive * jump);
   }
   ball.rotation.x = t * 4;
   scene.updateMatrixWorld(true);
