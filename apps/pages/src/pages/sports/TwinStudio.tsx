@@ -523,6 +523,7 @@ function Season({ s, launch }: { s: Source; launch: () => void }) {
 function App() {
   const [desk, set] = useState<Desk>(),
     [tab, open] = useState(0),
+    [start, cue] = useState<{offset:number; evidence:string}>(),
     [visited, visit] = useState(false),
     [league, pick] = useState(0),
     [message, show] = useState("");
@@ -565,7 +566,7 @@ function App() {
         <div className="tvbar">
           <h1>MAX Sports</h1>
           {["Digital twins", "Season explorer", "Research Desk", "Broadcast", "Intelligence"].map((x, i) => (
-            <button aria-pressed={tab === i} key={x} onClick={() => {if(i===4)visit(true);open(i)}}>
+            <button aria-pressed={tab === i} key={x} onClick={() => {cue(undefined);if(i===4)visit(true);open(i)}}>
               {x}
             </button>
           ))}
@@ -573,7 +574,7 @@ function App() {
             <select
               aria-label="League"
               value={league}
-              onChange={(e) => pick(+e.target.value)}
+              onChange={(e) => {cue(undefined);pick(+e.target.value)}}
             >
               {desk.sources.map((x, i) => (
                 <option key={i} value={i}>
@@ -583,8 +584,8 @@ function App() {
             </select>
           )}
         </div>
-        {visited && (tab === 4 || tab === 3) && <div hidden={tab !== 4}><Room key={league} game={s.game} launch={() => open(3)} /></div>}
-        {tab === 3 ? <Broadcast key={league} source={s} load={portalLayer}/> : tab === 0 ? (
+        {visited && (tab === 4 || tab === 3) && <div hidden={tab !== 4}><Room key={league} game={s.game} launch={(offset,evidence) => {cue({offset,evidence});open(3)}} /></div>}
+        {tab === 3 ? <Broadcast key={league} source={s} load={portalLayer} start={start}/> : tab === 0 ? (
           <Monitor key={league} s={s} />
         ) : tab === 1 ? (
           <Season key={league} s={s} launch={() => open(0)} />

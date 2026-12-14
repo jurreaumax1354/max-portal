@@ -84,7 +84,8 @@ V shade(V o,V d,bool field,int sample){
  if(field){h.color=V{.038,.21,.072}*(.7+.4*rand+.14*(fract(world/9.14)>.5));
  if(fract((world+1)/4.57)<.024||(fract(world/.914)<.075&&fabs(p.x-1.2)<.31))h.color=white*.8;}
  else {float plank=floorf(p.x*7);float seam=fract(world*.5+noise(plank,0));
- h.color=V{.64,.33,.13}*(.83+.18*noise(plank,2)+.075*rand);
+ float grain=sinf(490*p.x+2*sinf(world*3+plank)+noise(plank,4)*6);
+ h.color=V{.64,.33,.13}*(.83+.18*noise(plank,2)+.075*rand+.032*grain);
  if(fract(p.x*7)<.018||seam<.002)h.color=h.color*.4;
  if(abs(p.x-2.45)<.04||abs(hypotf(p.x,world+5)-6.75)<.04)h.color=white;}}
  V n=h.norm;V light=V{-.67f+sample*.021f,1,.56f}.unit();Hit blocker;
@@ -92,8 +93,15 @@ V shade(V o,V d,bool field,int sample){
  if(diffuse&&trace(p+n*.001,light,blocker,true))diffuse=0;
  float rim=powf(1+min(0.f,n.dot(d)),3);
  float shine=powf(max(0.f,n.dot((light-d).unit())),42)*diffuse;
- V c=h.color*(.31+.11*n.y+diffuse*1.08)+V{.63,.81,1}*(rim*.13+shine*.33);
- if(!actor&&!field){V r{d.x,-d.y,d.z};Hit refl;c=c*.79+(trace(p,r,refl)?refl.color:stands(r,false))*.21;}
+ // Sample a finite hemisphere around the normal to darken creases and foot contact.
+ V tangent=n.cross(fabs(n.x)<.8f?V{1,0,0}:V{0,1,0}).unit();
+ V across=n.cross(tangent);
+ V ambientRay=(n+tangent*(sample%2?.64f:-.64f)+across*(sample<2?.64f:-.64f)).unit();
+ Hit nearby;nearby.dist=actor?.16f:.52f;
+ float ambient=trace(p+n*.001,ambientRay,nearby,true)?.44f:1.f;
+ V c=h.color*((.31+.11*n.y)*ambient+diffuse*1.08)+V{.63,.81,1}*(rim*.13+shine*.33);
+ if(!actor&&!field){V r{d.x,-d.y,d.z};Hit refl;float reflectivity=.075f+.34f*rim;
+ c=c*(1-reflectivity)+(trace(p,r,refl)?refl.color:stands(r,false))*reflectivity;}
  return c;
 }
 int main(int argc,char**argv){

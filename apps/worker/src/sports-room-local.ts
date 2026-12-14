@@ -111,6 +111,8 @@ export async function room(
         return send("Stale research", 409);
       return playback(film, req.headers.get("range"));
     }
+    if (url.pathname === "/api/sports/reel" && url.searchParams.has("snapshot") &&
+        url.searchParams.get("snapshot") !== b.id) return send("Stale research", 409);
     if (url.pathname === "/api/sports/reel")
       return req.method === "GET" && available && clip
         ? playback(clip, req.headers.get("range"))

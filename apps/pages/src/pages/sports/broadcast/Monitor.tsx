@@ -22,6 +22,7 @@ import "./broadcast.css";
 type Layer = { t: Twin; expires: number; controls: string[] };
 type Props = {
   source: Source;
+  start?: {offset:number; evidence:string};
   load: (id: string, seed: number) => Promise<Layer>;
 };
 async function prepare(
@@ -83,13 +84,13 @@ async function prepare(
   };
 }
 type Ready = Awaited<ReturnType<typeof prepare>>;
-function Field({ layer }: { layer: Ready }) {
+function Field({ layer, offset }: { layer: Ready; offset: number }) {
   const [respond, switchPath] = useState(false);
   const { t } = layer,
     path = respond && layer.reply ? layer.reply : layer.path,
     ref = useRef<HTMLCanvasElement>(null),
     surface = useRef<ReturnType<typeof engine> | null>(null);
-  const [ms, seek] = useState(0),
+  const [ms, seek] = useState(offset),
     [playing, play] = useState(false),
     [speed, rate] = useState(1),
     [angle, cam] = useState(angles[0]),
@@ -364,7 +365,7 @@ async function dossier(s: Source) {
     ),
   };
 }
-export default function Broadcast({ source: s, load }: Props) {
+export default function Broadcast({ source: s, load, start }: Props) {
   const [seed, choose] = useState(42),
     [history, replay] = useState(false),
     [layer, set] = useState<Ready>(),
@@ -406,6 +407,11 @@ export default function Broadcast({ source: s, load }: Props) {
     prepare(s, seed, history, load)
       .then((v) => {
         if (alive) {
+          if (start && (v.t.evidence !== start.evidence ||
+              (!history && seed === 42 && !v.path?.steps.some(step => step.offset === start.offset)))) {
+            show("Investigation evidence or period no longer matches. Reopen Intelligence.");
+            return;
+          }
           set(v);
           show("");
           timer = window.setTimeout(
@@ -432,7 +438,7 @@ export default function Broadcast({ source: s, load }: Props) {
       clearInterval(poll);
       clearTimeout(timer);
     };
-  }, [s, seed, history, version, load]);
+  }, [s, seed, history, version, load, start]);
   return (
     <div className="cast19">
       <div className="tvbar">
@@ -458,7 +464,7 @@ export default function Broadcast({ source: s, load }: Props) {
         <span>Local Governor viewer · Live unavailable</span>
       </div>
       {msg && <p role="status">{msg}</p>}
-      {!desk && layer && <Field key={layer.t.digest} layer={layer} />}
+      {!desk && layer && <Field key={layer.t.digest} layer={layer} offset={!history && seed === 42 ? start?.offset ?? 0 : 0} />}
       {desk && data && (
         <article>
           <h2>

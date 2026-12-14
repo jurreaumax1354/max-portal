@@ -23,8 +23,21 @@ for (const [i, sport] of ["nfl", "nba"].entries()) {
   click("Watch full simulation");
   run("wait", "500");
   assert(ev("document.querySelector('video').readyState>=2"));
+  assert(ev(`(async()=>{const u=new URL(document.querySelector('video').currentSrc);if(!u.searchParams.get('snapshot'))return false;u.searchParams.set('snapshot','stale');return (await fetch(u)).status===409})()`));
   click("Watch film study");
-  select("Research focus", "1");
+  const brief = ev(`fetch('/api/sports/room?game=${sport}_desk22').then(r=>r.json()).then(r=>r.brief)`);
+  assert.equal(brief.audit.gate, "ABSTAIN");
+  assert.equal(brief.simulation.config.seed, 42);
+  const period = brief.simulation.paired[2];
+  for (const focus of ["0", "1"]) {
+    select("Research focus", focus);
+    assert.deepEqual(ev(`Array.from(document.querySelectorAll('.dim b'), n=>Number(n.textContent))`),
+      brief.teams.find(t=>t.team === brief.players[Number(focus)].teamId).facts.map(f=>f.score));
+    assert.equal(ev(`document.querySelectorAll('.dim').length`), 6);
+    const details = ev(`Array.from(document.querySelectorAll('article details'), n=>n.textContent).join(' ')`);
+    for (const fact of ["change from prior packet", "shared rival", "support", "ABSTAIN", "Brier", brief.source, brief.simulation.digest])
+      assert.ok(details.includes(fact), fact);
+  }
   const name = `${sport} ${Date.now()}`;
   run("fill", '[aria-label="Name investigation"]', name);
   click("Save view");
@@ -60,13 +73,22 @@ for (const [i, sport] of ["nfl", "nba"].entries()) {
   run("set", "viewport", "1360", "1040");
   click("Open Digital Twin ↗");
   run("wait", ".arena canvas");
+  assert.equal(ev(`document.querySelector('[aria-label="Broadcast timeline"]').valueAsNumber`),8000);
+  const checkStep = (scores, ref) => {
+    const score = ev(`document.querySelector('.score19').textContent`).replace(/\s/g, "");
+    assert.ok(score.includes(scores.join(":")) && score.endsWith("P3"), score);
+    const provenance = ev(`document.querySelector('.cast19 details').textContent`);
+    assert.ok(provenance.includes(ref) && provenance.includes(brief.source));
+  };
+  checkStep(period.base, period.refs[0]);
   click("Run trailing-side response");
+  checkStep(period.reply, period.refs[1]);
   click("Play");
   run("wait", "900");
   click("Pause");
   assert(
     ev(
-      `document.querySelector('[aria-label="Broadcast timeline"]').valueAsNumber>300`,
+      `document.querySelector('[aria-label="Broadcast timeline"]').valueAsNumber>8300`,
     ),
   );
   if (process.env.CAPTURE)

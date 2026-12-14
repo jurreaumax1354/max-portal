@@ -328,6 +328,13 @@ export function athlete(
     },
   };
 }
+// Synthetic 500 ms hand-to-hand cycle: accelerate into floor contact, then rebound.
+// The shared simulation clock also puts each four-second period boundary at the hand.
+export function dribbleHeight(ms: number, hand: number, radius: number, weight: number) {
+  const phase = (ms % 500) / 500;
+  const descent = 2 * Math.min(phase, 1 - phase);
+  return Math.max(radius, hand - (hand - radius) * descent ** 2 * weight);
+}
 export function equipment(scene: T.Group, nfl: boolean) {
   const ball = part(
     scene,

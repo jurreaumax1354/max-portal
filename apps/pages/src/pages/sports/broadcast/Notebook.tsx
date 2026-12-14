@@ -22,15 +22,18 @@ export default function Notebook({
   b,
   index,
   choose,
+  period,
+  seek,
 }: {
   b: Brief;
   index: number;
   choose: (i: number) => void;
+  period: number;
+  seek: (i: number) => void;
 }) {
   const [name, label] = useState(""),
     [saved, list] = useState<Bookmark[]>([]),
     [message, status] = useState(""),
-    [period, seek] = useState(0),
     [windowIndex, inspect] = useState(0);
   useEffect(() => {
     fetch(endpoint)
@@ -71,6 +74,7 @@ export default function Notebook({
                 i = b.players.findIndex((x) => x.id === item?.player);
               if (
                 !item ||
+                item.game !== b.game ||
                 i < 0 ||
                 item.digest !== b.source ||
                 item.seed !== 42
@@ -196,6 +200,10 @@ export default function Notebook({
                 </h3>
                 Paired → trailing-side response · {step.offset / 1000}s ·{" "}
                 {step.cluster} · {step.unit}
+                <details><summary>Scenario evidence</summary>
+                  <p>Paired packet: {step.refs[0]}<br/>Response packet: {step.refs[1]}</p>
+                  <p>Seed {b.simulation.config.seed} · {b.simulation.config.version} · {b.simulation.digest}</p>
+                </details>
                 <p>
                   {b.simulation.config.assumption}. No calibrated probabilities.
                 </p>

@@ -32,10 +32,11 @@ export default function Room({
   launch,
 }: {
   game: Game;
-  launch: () => void;
+  launch: (offset: number, evidence: string) => void;
 }) {
   const url = `/api/sports/room?game=${encodeURIComponent(game.id)}`;
   const [data, set] = useState<RoomData>(),
+    [period, seek] = useState(0),
     [index, choose] = useState(0),
     [query, edit] = useState(""),
     [busy, wait] = useState(false),
@@ -110,13 +111,13 @@ export default function Room({
           className="launch"
           onClick={(e) => {
             e.currentTarget.closest(".room20")?.querySelector("video")?.pause();
-            launch();
+            launch(b.simulation.paired[period]?.offset ?? 0, b.source);
           }}
         >
           Open Digital Twin ↗
         </button>
       </header>
-      <Notebook b={b} index={index} choose={choose} />
+      <Notebook b={b} index={index} choose={choose} period={period} seek={seek} />
       <div className="columns">
         <div>
           <section className="video20">
@@ -126,7 +127,7 @@ export default function Room({
                 playsInline
                 preload="auto"
                 aria-label="Synthetic simulation highlights"
-                src={`/api/sports/reel?game=${game.id}${useFilm ? `&edition=film&snapshot=${b.id}` : ""}`}
+                src={`/api/sports/reel?game=${encodeURIComponent(game.id)}&snapshot=${b.id}${useFilm ? "&edition=film" : ""}`}
                 onError={() => missing(true)}
               />
             ) : (
