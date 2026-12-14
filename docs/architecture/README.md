@@ -57,3 +57,18 @@ The owner's clarified target roles and migration boundary for BEMAX, ICV/ICVS, a
 - `max-institute-command-plane.md` — owner-clarified BEMAX/ICVS institutional roles, current runtime boundary, and the first governed command-plane milestone.
 
 Implementation must preserve provider independence, identity continuity, lineage, deterministic replay, governance approval, measurable confidence, monitoring, recovery, and audit exports. A checklist is not proof of runtime enforcement; use the [release-readiness checklist](release-readiness-checklist.md) and require deployment evidence before production claims.
+
+## MAX Foundation WP00
+
+The WP00 decisions preserve the repository and authority freeze in
+[MAX-FOUNDATION-006](MAX-FOUNDATION-006.md) and its
+[data and environment register](MAX-FOUNDATION-006-DATA.md).
+
+- [MAX governance authority ADR](MAX-GOVERNANCE-AUTHORITY-ADR.md)
+- [MAX repository ownership ADR](MAX-REPOSITORY-OWNERSHIP-ADR.md)
+- [MAX shared foundation ADR](MAX-SHARED-FOUNDATION-ADR.md)
+- [MAX data ownership ADR](MAX-DATA-OWNERSHIP-ADR.md)
+- [MAX node identity ADR](MAX-NODE-IDENTITY-ADR.md)
+- [Ecosystem architecture baseline](MAX-FOUNDATION-WP00-ARCHITECTURE-BASELINE.md)
+- [Unresolved decision register](MAX-FOUNDATION-WP00-UNRESOLVED-DECISIONS.md)
+- [WP-01 implementation readiness report](MAX-FOUNDATION-WP01-IMPLEMENTATION-READINESS.md)
