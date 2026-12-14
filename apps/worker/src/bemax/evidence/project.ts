@@ -1,4 +1,4 @@
-import { approvedEvidence, readyDependencies } from "../../project-evidence.js";
+import { storedEvidence, readyDependencies } from "../../project-evidence.js";
 import { maximumAgeDays } from "../../research-source.js";
 import { researchAttribution } from "../../icvs/continuity.js";
 import { timestamp, type Finding, type Evidence } from "./qualification.js";
@@ -11,6 +11,9 @@ export async function projectFindings(
   now: number,
   query: string,
 ): Promise<Finding[]> {
+  // The approval join below deliberately retains an impossible review date:
+  // it must qualify as unavailable, not silently disappear from the window.
+  // Ancestors still require a valid, chronological approval.
   const steps = await db
     .prepare(
       `SELECT dep.id,dep.name,dep.step_key,dep.capability,dep.icv_id,dep.assignment_id,dep.workflow_id,
@@ -20,7 +23,8 @@ export async function projectFindings(
      WHERE d.step_id=dep.id AND parent.step_key='discovery') AS question
     FROM orchestration_steps dep JOIN orchestration_projects p ON p.id=dep.project_id
     JOIN orchestration_results r ON r.step_id=dep.id JOIN orchestration_reviews v ON v.step_id=dep.id AND v.project_id=p.id AND v.actor=p.actor AND v.decision='approved' AND length(trim(v.reason))>0
-    WHERE p.id=? AND p.actor=? AND p.status IN ('running','review','completed') AND ${approvedEvidence}
+    WHERE p.id=? AND p.actor=? AND p.status IN ('running','review','completed')
+      AND dep.status='completed' AND ${storedEvidence}
       AND EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.id=dep.id AND ${readyDependencies})
     ORDER BY dep.step_key LIMIT 9`,
     )

@@ -1,3 +1,6 @@
+import { projectObjective } from "../../apps/pages/src/components/project-status";
+import type { Project } from "../../apps/pages/src/api/projects";
+import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
 import { report } from "./individual-report";
 import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -95,6 +98,10 @@ describe("project orchestration", () => {
     expect((await call(`/api/projects/${project.id}/review`,{reason:"Synthetic project reviewed"})).status).toBe(200);
     current=await view(project.id);
     expect(current.status).toBe("completed");
+    const assessed = projectObjective(await (await call(`/api/projects/${project.id}`)).json<Project>(), project.id, "governor");
+    expect(assessed).toMatchObject({blocked:false, done:2, lineage:[
+      {step:"research",result:research.resultId,review:approval!.id}, {step:"analysis",result:analysisStep.resultId},
+    ]});
     expect(current.events.map((e)=>e.eventType)).toEqual(expect.arrayContaining(["project_created","step_started","result_stored","review_recorded","project_completed"]));
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
     expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
@@ -104,10 +111,53 @@ describe("project orchestration", () => {
     await call(`/api/projects/${project.id}/start`,{});
     const parent=(await view(project.id)).steps.find(s=>s.stepKey==="research")!;
     await bindings.DB.prepare(`UPDATE orchestration_events SET details='{"resultId":"other"}' WHERE step_id=? AND event_type='result_stored'`).bind(parent.id).run();
+    const snapshot = await (await call(`/api/projects/${project.id}`)).json<Project>();
+    expect(projectObjective(snapshot, project.id, "governor")).toMatchObject({blocked:true, done:0, reason:expect.stringMatching(/receipt/)});
     for (const decision of ["approved","rejected"]) {
       expect((await call(`/api/projects/${project.id}/steps/${parent.id}/review`,{reason:"Inspect",decision})).status).toBe(409);
     }
     expect((await view(project.id)).steps.find(s=>s.stepKey==="analysis")?.status).toBe("pending");
+  });
+  it("withholds a third ICV's approval when an earlier ancestor loses its proof", async () => {
+    const project = await (await call("/api/projects", { ...plan, steps: [...plan.steps,
+      { key:"draft", name:"Draft reviewed analysis", capability:"writing", dependsOn:["analysis"] },
+    ] })).json() as View;
+    const local = { ...runtime, PROJECT_ICV_EXECUTOR: { fetch: async (_: string, init: RequestInit) => {
+      const { projectId, stepId, assignmentId, icvId } = JSON.parse(init.body as string);
+      return Response.json({ projectId, stepId, assignmentId, icvId, summary:"Scoped draft", payload:{ text:"Draft" } });
+    } } as unknown as Fetcher };
+    const step = (key: string) => project.steps.find(s => s.stepKey === key)!;
+    const approve = (key: string) => call(`/api/projects/${project.id}/steps/${step(key).id}/review`,
+      { reason:"Checked lineage" }, crypto.randomUUID(), local);
+    expect((await call(`/api/projects/${project.id}/start`, {}, crypto.randomUUID(), local)).status).toBe(202);
+    expect((await approve("research")).status).toBe(200);
+    expect((await approve("analysis")).status).toBe(200);
+    expect((await view(project.id)).steps.find(s => s.stepKey === "draft")?.status).toBe("review");
+    const conversations = new ConversationRepository(bindings.DB);
+    const conversation = await conversations.create({ ownerId: "governor" });
+    const evidence = async (message: string) => (await call("/api/bemax/chat", {
+      conversationId: conversation.id, projectId: project.id, message,
+    })).json();
+    expect(await evidence("Synthetic research")).toMatchObject({
+      evidence: [expect.objectContaining({ status: "verified", assignmentId: step("research").assignmentId,
+        workflowId: step("research").workflowId, projectId: project.id })],
+    });
+    expect(await evidence("analysis")).toMatchObject({ status: "candidate", abstained: true });
+    const reviewTime = await bindings.DB.prepare("SELECT reviewed_at FROM orchestration_reviews WHERE step_id=?")
+      .bind(step("research").id).first<string>("reviewed_at");
+    const setReviewTime = (at: string) => bindings.DB.prepare("UPDATE orchestration_reviews SET reviewed_at=? WHERE step_id=?")
+      .bind(at, step("research").id).run();
+    await setReviewTime("2999-01-01T00:00:00Z");
+    expect(await evidence("Synthetic research")).toMatchObject({ status: "unavailable", attribution: [] });
+    expect((await approve("draft")).status).toBe(409);
+    await setReviewTime(reviewTime!);
+    expect(await evidence("analysis")).toMatchObject({ status: "candidate" });
+    await bindings.DB.prepare("UPDATE orchestration_events SET details='{}' WHERE step_id=? AND event_type='result_stored'")
+      .bind(step("research").id).run();
+    expect(await evidence("analysis")).toMatchObject({ evidence: [], attribution: [], abstained: true });
+    expect(await conversations.messages(conversation.id, "governor")).toEqual([]);
+    expect((await approve("draft")).status).toBe(409);
+    expect(await bindings.DB.prepare("SELECT id FROM orchestration_reviews WHERE step_id=?").bind(step("draft").id).first()).toBeNull();
   });
   it("detects a completed dependency without a stored result or approval",async()=>{
     const project=await createProject();
@@ -483,6 +533,14 @@ it('compares repeated tasks across assignment windows without scoring rejection 
   expect(await compare()).toEqual(trace);
   expect(trace?.baselines).toMatchObject([{previous:{approval:{value:1}},current:{rejected:1,failures:0,attribution:{value:1},correctness:null,calibration:null}}]);
   expect(trace?.baselines?.[0].changes).toContainEqual({metric:'approval',delta:-1,regression:true});
+  expect(trace?.projectBaselines).toHaveLength(2);
+  const project = trace!.projectBaselines!.find(group => group.projectId === latest.projectId)!;
+  expect(project.baselines).toMatchObject([{ previous:{assignments:0}, current:{assignments:1,rejected:1} }]);
+  expect(project.baselines[0]!.changes.every(change => change.delta === null)).toBe(true);
+  await bindings.DB.prepare("UPDATE orchestration_reviews SET actor='unrelated' WHERE step_id=?").bind(latest.stepId).run();
+  const reread = await compare();
+  expect(reread?.observations[0]).toMatchObject({review:null, reviewer:null, reviewedAt:null});
+  expect(reread?.baselines?.[0].current).toMatchObject({unreviewed:1, approval:{value:null}});
 });
 
 it('replays fixed records with incomplete, disputed and failed outcomes independently',async()=>{

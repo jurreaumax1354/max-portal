@@ -28,10 +28,19 @@ export const storedEvidence = `EXISTS (
 export const approvedEvidence = `(dep.status='completed' AND ${storedEvidence} AND EXISTS (
   SELECT 1 FROM orchestration_reviews v JOIN orchestration_projects owner ON owner.id=v.project_id
   WHERE v.project_id=dep.project_id AND v.step_id=dep.id AND v.actor=owner.actor AND v.decision='approved'
-    AND length(trim(v.reason))>0))`;
-export const readyDependencies = `NOT EXISTS (SELECT 1 FROM orchestration_dependencies d
-  LEFT JOIN orchestration_steps dep ON dep.id=d.depends_on AND dep.project_id=s.project_id
-  WHERE d.step_id=s.id AND (dep.id IS NULL OR NOT ${approvedEvidence}))`;
+    AND length(trim(v.reason))>0
+    AND julianday(v.reviewed_at) BETWEEN (SELECT julianday(created_at) FROM orchestration_results WHERE step_id=dep.id) AND julianday('now')))`;
+// Recheck the entire project-local lineage at each authority boundary. UNION
+// deduplicates shared ancestors and terminates even for a malformed cycle.
+const ancestry = `WITH RECURSIVE parents(id) AS (
+  SELECT depends_on FROM orchestration_dependencies WHERE step_id=s.id AND project_id=s.project_id
+  UNION
+  SELECT d.depends_on FROM orchestration_dependencies d JOIN parents ON parents.id=d.step_id
+    WHERE d.project_id=s.project_id
+) SELECT 1 FROM parents LEFT JOIN orchestration_steps dep ON dep.id=parents.id AND dep.project_id=s.project_id`;
+export const readyDependencies = `NOT EXISTS (${ancestry} WHERE dep.id IS NULL OR dep.id=s.id OR NOT ${approvedEvidence})`;
+export const brokenDependency = `EXISTS (${ancestry} WHERE dep.id IS NULL OR dep.id=s.id
+  OR (dep.status='completed' AND NOT ${approvedEvidence}))`;
 
 // Attempts reset on manual retry. Count original claims, including pre-upgrade ones.
 export const claimCount = `(SELECT count(*) FROM orchestration_events e WHERE e.project_id=s.project_id

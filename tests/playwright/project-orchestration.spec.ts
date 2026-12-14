@@ -24,6 +24,11 @@ test("BEEMAX queues a project and Mission Control reports missing execution serv
   await page.getByRole("link",{name:"View projects in Mission Control"}).click();
   await page.getByRole("button",{name,exact:true}).click();
   await expect(page.getByRole("heading",{name:`${name} · queued`})).toBeVisible();
+  const proposal = page.locator("details").filter({ hasText: "BE-MAX proposal" });
+  await proposal.locator("summary").click();
+  await expect(proposal).toContainText("0/4 steps complete");
+  await expect(proposal).toContainText("research-icv");
+  await expect(proposal).toContainText("before deciding whether to start");
   await page.getByRole("button",{name:"Start project"}).click();
   await expect(page.getByRole("alert").filter({hasText:"Research source service is not configured"})).toBeVisible();
   await expect(page.getByRole("heading",{name:`${name} · queued`})).toBeVisible();
@@ -31,6 +36,7 @@ test("BEEMAX queues a project and Mission Control reports missing execution serv
   await page.getByRole("button",{name:"Cancel project"}).click();
   await expect(page.getByRole("heading",{name:`${name} · queued`})).toHaveCount(0);
   await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
+  await expect(proposal).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button",{name,exact:true})).toHaveCount(0);
 });

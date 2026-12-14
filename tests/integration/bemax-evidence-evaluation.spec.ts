@@ -153,6 +153,8 @@ it("compares the frozen literal reader and scoped evidence answers at three on i
         correctAbstain: m.required,
         attributed: m.claims,
       });
+      expect(m.hits).toBeGreaterThanOrEqual(26);
+      expect(m.unnecessary).toBe(0);
       expect(m.hits / m.relevant).toBeGreaterThan(0.8);
     }
   }

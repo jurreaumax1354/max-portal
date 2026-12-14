@@ -13,6 +13,7 @@ export function makeApiError(status: number, body: unknown): ApiError {
   const error = new Error(errorMessage(body, `API Error ${status}`)) as ApiError;
   error.status = status;
   if (body && typeof body === "object" && "code" in body && typeof body.code === "string") error.code = body.code;
+  if (status === 503 && !error.code && body && typeof body === "object" && "status" in body && body.status === "UNCONFIGURED") error.code = "UNCONFIGURED";
   return error;
 }
 

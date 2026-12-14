@@ -6,7 +6,29 @@ December 13, 2026 · jurreaumax1354/max-portal · `bc8571ba9a157b0f22030acd22501
 
 [Preparation index](MAX-COGNITIVE-006-PREPARATION.md) · Proposed specification only. No approval, implementation or activation.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e393788532f722c51e5cd69005c63dfcbad5aaed0273fdcbe4df8061b2bbe245 -->
+
+## MASTER-BUILD-001 · Rebase before any experiment · December 13, 2026
+
+**Preparation only.** The spending question below is now a known P4 regression case fixed by a hand-written rule (`ef974dd`). Retire that example as a future treatment. Neither the 42 records nor their paraphrases are a sealed holdout. Preserve the old control and old measurements; a future study needs a newly accepted revision, a separately justified hypothesis and an uncontaminated evaluation. [P5-01](MAX-COGNITIVE-006-P5-01.md) remains unchanged control only. `research-icv` is unassigned. Signed P4 acceptance, effective [D1–D10](MAX-COGNITIVE-006-DECISIONS.md), project owner and Governor signatures and a separate implementation mandate are absent.
+
+### Integration boundaries for the [ordered packages](MAX-COGNITIVE-006-ROADMAP.md)
+
+1. **Capture and qualify (01–02).** Within an approved offline inventory bind grant, project, actor, individual registration, executor version, purpose, source and expiry to each authorized synthetic experience. Reopen original D1 turn and mapping, or assignment, workflow, result, approval and all ancestors. Use `individualReport.projectBaselines` only for the specified project. Reject truncation, missing lineage, duplicates, disputed or replaced facts, revoked grants and later review times. A verified quote is evidence of recording, not consent. Simulation is candidate evidence only. Keep exclusion counts and receipts with the custodian.
+2. **Generate and evaluate (03–04).** After separate treatment authority, derive one offline candidate diff from approved training examples; bind its hash, rationale and parent. Independent evaluator freezes split and thresholds before seeing outputs, pairs unchanged and candidate runs with the same authorized inputs, scores missing outcomes and each unit separately and checks unseen families and a later sealed cohort. Apply the [regression and benchmark gates](MAX-COGNITIVE-006-EVALUATION.md). Missing independent labels mean inconclusive. Any isolation or unsupported-claim regression rejects the change.
+3. **Recover and decide (05–06).** Seed reconstruction is diagnostic. Reopen durable references in a clean process without reseeding, verify MAX-CORE provenance and replay, then independently measure persistence, generalization, regressions and [reversal](MAX-COGNITIVE-006-REVERSAL.md). Fence retries by run, phase, parent and grant epoch. Quarantine partial output. A signed study verdict does not release a version. Only a later explicit application mandate may select a reviewed immutable version against the exact predecessor after a fresh rights check. Reject stale parents, self-approval and digest drift. On expiry, withdrawal or regression stop use and descendants, invalidate copies under the signed retention schedule, restore only a still-authorized predecessor, and witness restored outputs plus non-resurrection on restart. Otherwise stay disabled.
+
+### P7 · Proposed collaboration after P3 and P5
+
+Start with one reviewed contribution and one named recipient under separate participating-owner and Governor grants. ICVS coordinates through the existing dependency graph, `inputs_bound` event and reviewed result references. BE-MAX presents provenance; each ICV retains its own assignment, opinion, owner and baseline. MAX-CORE verifies replay, not transfer rights. No implied permission across project IDs: an approved export and recipient-specific import must each bind source version, purpose, readers, expiry, withdrawal and digest. No such transfer is enabled here.
+
+Keep conflicting claims attributed side by side. Abstain on disputed premises, route to independent review, and record a reasoned accept, reject or unresolved decision. Compare recipient-only and shared conditions against isolated controls for both units, with held-out tasks and no source regression. On withdrawal invalidate the recipient effect and derived versions, replay the authorized isolated control, and independently verify no reappearance or change to the source identity. Missing separation, reversal or authority stops propagation.
+
 ## What would count as improvement?
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Can BE-MAX improve future decisions from authorized experience, repeatedly, with independent evidence and a demonstrated way back? Test one owner/project and one registered ICV first. Proposed change: a versioned offline query interpretation rule derived from approved corrections. Compare two otherwise identical runs with the same facts and chronology. No user content enters model weights. No live reads or routing changes. A missed free-form spending query motivates the hypothesis; that known case cannot score generalization.
 

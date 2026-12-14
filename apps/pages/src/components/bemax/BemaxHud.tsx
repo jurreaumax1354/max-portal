@@ -146,7 +146,14 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       try {
         const result = await askEvidence(conversationId, match[3], scope === "project" ? { projectId: id } : scope ? { gameId: id } : {});
         const trace = [result.evidence, result.excluded].flatMap((rows, i) => rows.map(row =>
-          `${i ? "Excluded" : "Matched"} ${row.id} (${row.status}): ${row.reason}${row.messageId ? ` · message ${row.messageId}` : ""}${row.reviewId ? ` · review ${row.reviewId}` : ""}`));
+          [
+            `${i ? "Excluded" : "Matched"} ${row.id} (${row.status}): ${row.reason}`,
+            row.messageId && `message ${row.messageId}`, row.icvId && `ICV ${row.icvId}`,
+            row.assignmentId && `assignment ${row.assignmentId}`, row.workflowId && `workflow ${row.workflowId}`,
+            row.stepId && `step ${row.stepId}`, row.reviewId && `review ${row.reviewId}`,
+            row.observedAt && `observed ${row.observedAt}`, row.expiresAt && `expires ${row.expiresAt}`,
+            row.reportedConfidence === "low" && "Source confidence: low",
+          ].filter(Boolean).join(" · ")));
         const content = [scope ? `${scope}: ${id}` : "Personal memory", result.response, ...trace].join("\n");
         setResponse(content); setMessages(previous => [...previous, { role: "user", content: prompt }, { role: "assistant", content }]);
         setActiveTools("completed");

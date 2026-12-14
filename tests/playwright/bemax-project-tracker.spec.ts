@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { capabilityTargets } from "../../icvs/project-plan";
 import { discoverySections, maxLayerSteps } from "../../icvs/max-layer";
 
 test("works through a MAX-MEDIA discovery in the conversation with explicit Governor approvals", async ({ page, baseURL }) => {
@@ -15,10 +16,12 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   let canResearch = false;
   let executorWaiting = false;
   const view = () => ({
-    id: projectId, correlationId: "trace-media", name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, events: [], factoryHandoff: null,
+    id: projectId, correlationId: "trace-media", name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, actor: "dev-bypass", factoryHandoff: null,
+    events: [{ id: "event-1", stepId: null, actor: "dev-bypass", correlationId: "trace-media",
+      eventType: stage < 0 ? "project_created" : "project_running", createdAt: "2026-01-01T00:00:00Z" }],
     status: stage < 0 ? "queued" : stage < maxLayerSteps.length ? "running" : stage === maxLayerSteps.length ? "review" : "completed",
     steps: maxLayerSteps.map((s, i) => ({
-      id: s.key, stepKey: s.key, name: s.name, icvId: i === 0 ? "analysis-icv" : "synthetic-icv",
+      id: s.key, stepKey: s.key, capability: s.capability, workflowId: `workflow-${s.key}`, name: s.name, icvId: capabilityTargets[s.capability],
       status: i === 0 && executorWaiting ? "pending" : i < stage ? "completed" : i === stage ? "review" : "pending",
       assignmentId: `assignment-${s.key}`, resultId: i <= stage && !executorWaiting ? `result-${s.key}` : null,
       attempts: i === 0 && executorWaiting ? 1 : 0,
@@ -28,6 +31,12 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
     dependencies: maxLayerSteps.flatMap(step => step.dependsOn.map(dependsOn => ({ stepKey: step.key, dependsOn }))),
   });
 
+  await page.route("**/api/registry/icvs/*", route => {
+    expect(route.request().method()).toBe("GET");
+    const id = new URL(route.request().url()).pathname.split("/").pop();
+    const role = Object.keys(capabilityTargets).find(key => capabilityTargets[key as keyof typeof capabilityTargets] === id);
+    return route.fulfill({ json: {id,role,status:"active"} });
+  });
   await page.route("**/api/projects**", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -74,9 +83,16 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   const tracker = hud.getByRole("region", { name: "MAX-MEDIA projects in this conversation" });
   const start = tracker.getByRole("button", { name: "Start discovery" });
   await expect(start).toBeVisible();
+  await tracker.getByText(/BE-MAX proposal/).click();
+  await expect(tracker.getByText(/Check the first assignment/)).toBeVisible();
+  const proposal = tracker.locator("details").filter({hasText: "BE-MAX proposal"});
+  await expect(proposal.locator("button, a, form, input, textarea, select, [role=button]")).toHaveCount(0);
+  await proposal.locator("summary").press("Enter");
   expect(writes).toHaveLength(1);
   await start.click();
   await expect(tracker.getByText("Waiting for recovery").first()).toBeVisible();
+  await tracker.getByText(/BE-MAX proposal/).click();
+  await expect(tracker.getByText(/Reconcile the project evidence/)).toBeVisible();
   await expect(tracker.getByText(/cause is not yet known/)).toBeVisible();
   await tracker.getByText("Step evidence").click();
   await expect(tracker.getByText("Project correlation: trace-media")).toBeVisible();

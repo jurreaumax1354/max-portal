@@ -1,3 +1,4 @@
+import { runtimeList, provenanceList } from "../../pages/src/api/runtime-readiness";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -184,6 +185,8 @@ describe("host-bound kernel services", () => {
     expect((await call("/api/knowledge/sources")).status).toBe(503);
     expect((await call("/api/icvs/markets/start", { method: "POST" })).status).toBe(405);
     await kernel.runtime.start("markets");
+    expect(runtimeList(await (await call("/api/icvs")).json())).toMatchObject([{ id: "markets", state: "RUNNING" }]);
+    expect(provenanceList(await (await call("/api/provenance")).json())).toMatchObject([{ id: "record-1", entityId: "game-1" }]);
     expect(await (await call("/api/icvs/markets/status")).json()).toMatchObject({ id: "markets", state: "RUNNING" });
     expect((await call("/api/icvs/missing", {})).status).toBe(404);
     expect(await (await call("/api/provenance")).json()).toMatchObject([{ id: "record-1", entityId: "game-1" }]);

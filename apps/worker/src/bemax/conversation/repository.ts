@@ -68,7 +68,7 @@ export class ConversationRepository {
     if (!await this.get(conversationId, ownerId)) throw new Error("Conversation not found");
     const boundedLimit = Math.max(1, Math.min(Math.floor(limit), 500));
     const result = await this.db.prepare(
-      "SELECT m.id, m.conversation_id, m.role, m.content, m.created_at, m.metadata FROM bemax_messages m INNER JOIN bemax_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.owner_id = ? ORDER BY m.created_at DESC LIMIT ?",
+      "SELECT m.id, m.conversation_id, m.role, m.content, m.created_at, m.metadata FROM bemax_messages m INNER JOIN bemax_conversations c ON c.id = m.conversation_id WHERE m.conversation_id = ? AND c.owner_id = ? ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?",
     ).bind(conversationId, ownerId, boundedLimit).all<MessageRow>();
     return (result.results ?? []).reverse().map((row) => ({
       id: row.id,
