@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { runtimeList, provenanceList } from "../../api/runtime-readiness";
+import { runtimeList, provenanceList, runtimeSummary } from "../../api/runtime-readiness";
 import { api, type ApiError } from "../../api/client";
 import type { Graph } from "../../api/universe";
 import type { SystemHealth } from "../../types";
@@ -70,7 +70,7 @@ export function BemaxOperations() {
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>ICV runtime</h2></div>
-      {!icvs.error && Array.isArray(icvs.data) && <p>Host status read succeeded. Execution readiness is unverified.</p>}
+      {!icvs.error && Array.isArray(icvs.data) && icvs.data.length > 0 && <p>{runtimeSummary(icvs.data)}</p>}
       {icvs.loading && <p role="status">Loading ICVs…</p>}
       {icvs.error && <div role="alert"><p>UNAVAILABLE {icvs.error}</p><button type="button" onClick={icvs.reload}>Retry</button></div>}
       {!icvs.error && typeof icvs.data === "string" && <><p>Live ICV runtime status is unavailable.</p><p>{icvs.data === "unconfigured" ? "Host kernel adapter is not configured." : "Service returned 503. Configuration is unknown."}</p><button type="button" onClick={icvs.reload}>Refresh ICV runtime</button>

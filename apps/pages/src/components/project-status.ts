@@ -147,6 +147,9 @@ export function projectObjective(
     .at(-1);
   if (state?.eventType !== (project.status === "queued" ? "project_created" : `project_${project.status}`))
     return stop("Project status and recorded state disagree. Refresh and escalate to the project owner.");
+  // Tied timestamps are valid. Journal order and wall-clock chronology must both agree.
+  const precedes = (earlier: Event, later: Event) =>
+    events.indexOf(earlier) < events.indexOf(later) && timestamp(earlier.createdAt) <= timestamp(later.createdAt);
   const ordered = orderProjectSteps(steps, dependencies);
   const ready = (s: ProjectStep) => parents(s).every((k) => byKey.get(k)?.status === "completed");
   for (const step of ordered) {
@@ -179,8 +182,7 @@ export function projectObjective(
     if (
       !claim ||
       !binding ||
-      rows.indexOf(binding) < rows.indexOf(claim) ||
-      timestamp(binding.createdAt) < timestamp(claim.createdAt) ||
+      !precedes(claim, binding) ||
       claim.details?.attempt !== step.attempts ||
       !Number.isInteger(step.attempts) ||
       step.attempts < 1 ||
@@ -203,9 +205,9 @@ export function projectObjective(
       !parents(step).every((key) => {
         const parent = byKey.get(key)!;
         const proof = lineage.find((l) => l.step === key);
+        const approval = events.find((e) => e.id === proof?.event);
         return (
-          proof &&
-          events.findIndex((e) => e.id === proof.event) < events.indexOf(binding) &&
+          proof && approval && precedes(approval, claim) &&
           inputs.some(
             (i) =>
               i?.stepId === parent.id &&
@@ -232,16 +234,15 @@ export function projectObjective(
       !step.resultId ||
       results.length !== 1 ||
       results[0]!.details?.resultId !== step.resultId ||
-      rows.indexOf(results[0]!) <= rows.indexOf(binding) ||
-      timestamp(results[0]!.createdAt) < timestamp(binding.createdAt)
+      !precedes(binding, results[0]!) ||
+      timestamp(results[0]!.createdAt) - timestamp(claim.createdAt) >= projectLeaseMs
     )
       return issue("Missing or inconsistent result receipt.");
     if (step.status === "review" && !reviews.length) continue;
     if (
       step.status !== "completed" ||
       !approved(reviews) ||
-      rows.indexOf(reviews[0]!) <= rows.indexOf(results[0]!) ||
-      timestamp(reviews[0]!.createdAt) < timestamp(results[0]!.createdAt)
+      !precedes(results[0]!, reviews[0]!)
     )
       return issue("Missing, conflicting or premature approval.");
     if (lineage.some((item) => item.review === reviews[0]!.details!.reviewId))
@@ -259,7 +260,7 @@ export function projectObjective(
   if (
     (project.status === "completed"
       ? !approved(finalReviews) ||
-        events.indexOf(finalReviews[0]!) < events.indexOf(state!) ||
+        !precedes(state!, finalReviews[0]!) ||
         lineage.some((item) => item.review === finalReviews[0]!.details?.reviewId)
       : finalReviews.length > 0) ||
     (project.status === "queued" && steps.some((s) => s.status !== "pending"))
@@ -269,7 +270,7 @@ export function projectObjective(
   if (project.status === "completed" || project.status === "review") {
     if (
       project.status === "completed" &&
-      lineage.some((item) => events.findIndex((e) => e.id === item.event) >= events.indexOf(state!))
+      lineage.some((item) => !precedes(events.find((e) => e.id === item.event)!, state!))
     )
       return stop("Governor: final decision precedes step approval.");
     if (lineage.length !== steps.length) return stop("Governor: incomplete prerequisites for final review.");

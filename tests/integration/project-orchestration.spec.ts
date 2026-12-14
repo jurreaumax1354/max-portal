@@ -541,6 +541,11 @@ it('compares repeated tasks across assignment windows without scoring rejection 
   const reread = await compare();
   expect(reread?.observations[0]).toMatchObject({review:null, reviewer:null, reviewedAt:null});
   expect(reread?.baselines?.[0].current).toMatchObject({unreviewed:1, approval:{value:null}});
+  const byProject = reread!.projectBaselines!;
+  expect(byProject.find(row => row.projectId === latest.projectId)?.baselines[0]?.current)
+    .toMatchObject({unreviewed:1, approval:{value:null}});
+  expect(byProject.find(row => row.projectId !== latest.projectId))
+    .toEqual(trace!.projectBaselines!.find(row => row.projectId !== latest.projectId));
 });
 
 it('replays fixed records with incomplete, disputed and failed outcomes independently',async()=>{

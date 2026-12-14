@@ -153,6 +153,54 @@ describe("BEEMAX gateway boundary", () => {
 });
 
 describe("host-bound kernel services", () => {
+  it("reports a restored kernel as stopped and refuses a mismatched identity without starting work", async () => {
+    const { Kernel } = await import("../../../max-core/runtime/index");
+    const { captureRuntimeSnapshot, restoreRuntimeSnapshot } = await import("../../../max-core/runtime/recovery/RecoveryPolicy");
+    const { kernelServices } = await import("../../../services/api-gateway/src/index");
+    const kernel = new Kernel();
+    const factory = () => ({ id: "unit", name: "Unit", async initialize() { throw new Error("unexpected start"); },
+      async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
+    kernel.icvs.register(factory());
+    const snapshot = captureRuntimeSnapshot(kernel);
+    const restore = (name: string) => restoreRuntimeSnapshot(snapshot, {
+      icvs: new Map([["unit", () => ({ ...factory(), name })]]), objects: new Map(),
+    });
+    await expect(restore("Other")).rejects.toThrow(/mismatch/);
+    const restored = await restore("Unit");
+    const adapter = kernelServices(restored).icvs;
+    expect(runtimeList(await adapter.list())).toEqual([await adapter.get("unit")]);
+    expect(await adapter.get("unit")).toMatchObject({ id: "unit", state: "STOPPED" });
+    expect(restored.running).toBe(false);
+    expect(kernel.runtime.status("unit").state).toBe("CREATED");
+  });
+
+  it("distinguishes linked history from verified replay and from durable storage", async () => {
+    const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+    const { provenanceEventServices } = await import("../../../services/api-gateway/src/index");
+    const source = new ProvenanceRecorder();
+    const first = { id: "one", entityId: "fixture", timestamp: 1, type: "count", source: "unit", version: "1",
+      dependencies: [], payload: 1 };
+    source.record(first);
+    source.record({ ...first, id: "two", dependencies: ["one"], timestamp: 2, payload: 2 });
+    const exported = await provenanceEventServices(source).provenanceEvents.list();
+    const restored = new ProvenanceRecorder();
+    expect(await provenanceEventServices(restored).provenanceEvents.list()).toEqual([]);
+    const replay = (recorder: typeof source) => recorder.verify<number>("fixture", (state = 0, event) => {
+      if (event.payload !== state + 1) throw new Error("output divergence");
+      return state + 1;
+    });
+    for (const event of exported) restored.record(event);
+    expect(replay(restored)).toMatchObject({ valid: true, divergence: 0 });
+    const altered = new ProvenanceRecorder();
+    altered.record(first);
+    altered.record({ ...exported[1]!, payload: 99 });
+    expect(provenanceList(altered.list())).toEqual(provenanceList(restored.list()));
+    expect(replay(altered)).toMatchObject({ valid: false, reason: "output divergence" });
+    const partial = new ProvenanceRecorder();
+    partial.record(exported[1]!);
+    expect(() => provenanceList(partial.list())).toThrow(/dependency/);
+    expect(replay(partial).valid).toBe(false);
+  });
   it("starts an ICV and routes events and messages through the actual kernel", async () => {
     const { Kernel } = await import("../../../max-core/runtime/index");
     const { gateway, kernelServices, provenanceEventServices } = await import("../../../services/api-gateway/src/index");

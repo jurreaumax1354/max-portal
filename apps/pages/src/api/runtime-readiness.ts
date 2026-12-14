@@ -46,3 +46,11 @@ export function provenanceList(value: unknown) {
     return { id, type, entityId };
   });
 }
+
+/** A stopped snapshot and a running host both answer GET. Neither proves a task ran. */
+export function runtimeSummary(units: ReturnType<typeof runtimeList>) {
+  const running = units.filter((unit) => unit.state === "RUNNING").length;
+  const attention = units.filter((unit) => unit.state === "FAILED" || unit.state === "STOPPED").length;
+  return `${running} of ${units.length} running. Execution readiness is unverified.` +
+    (attention ? ` ${attention} stopped or failed. Ask the host owner to reconcile before resuming.` : "");
+}

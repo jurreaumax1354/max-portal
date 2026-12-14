@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { provenanceList, runtimeList } from "../runtime-readiness";
+import { provenanceList, runtimeList, runtimeSummary } from "../runtime-readiness";
 
 const unit = { id: "unit", name: "Unit", state: "RUNNING", updatedAt: 12 };
 const event = {
@@ -36,4 +36,10 @@ it("requires ordered unique dependencies and predecessor links without displayin
   ])
     expect(() => provenanceList(data)).toThrow();
   expect(provenanceList([event, next])).toEqual(["ref", "next"].map((id) => ({ id, type: "view", entityId: "one" })));
+});
+
+it("distinguishes created, stopped and failed units from live execution", () => {
+  const units = runtimeList(["CREATED", "STOPPED", "FAILED", "RUNNING"].map(state => ({ ...unit, id: state, state })));
+  expect(runtimeSummary(units)).toMatch(/1 of 4 running.*unverified.*2 stopped or failed/);
+  expect(runtimeSummary(runtimeList([unit]))).not.toContain("resuming");
 });
