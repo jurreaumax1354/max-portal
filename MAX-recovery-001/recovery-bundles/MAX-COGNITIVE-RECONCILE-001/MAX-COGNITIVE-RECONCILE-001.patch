@@ -1,0 +1,800 @@
+diff --git a/apps/pages/src/components/bemax/BemaxProjectTracker.tsx b/apps/pages/src/components/bemax/BemaxProjectTracker.tsx
+index dd254f9e..dc13b1a3 100644
+--- a/apps/pages/src/components/bemax/BemaxProjectTracker.tsx
++++ b/apps/pages/src/components/bemax/BemaxProjectTracker.tsx
+@@ -50,6 +50,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
+ 
+   const project = detail.data;
+   if (!project) return <AsyncState {...detail} retry={detail.reload} />;
++  if (project.actor !== actorId || project.id !== id) return <p role="alert">Project unavailable.</p>;
+   const disabled = busy || detail.refreshing || Boolean(detail.error);
+   const reviewDisabled = disabled || !note.trim();
+   const cancelable = ["queued", "running", "paused", "review"].includes(project.status);
+@@ -100,12 +101,12 @@ export function BemaxProjectTracker({ conversationId, actorId, newProjectId }: {
+   const [cursors, setCursors] = useState<(string | null)[]>([null]);
+   const [selected, setSelected] = useState(newProjectId);
+   const cursor = cursors.at(-1) ?? null;
+-  const load = useCallback((signal: AbortSignal) => listProjects(cursor, signal, conversationId), [cursor, conversationId, newProjectId]);
++  const load = useCallback((signal: AbortSignal) => listProjects(cursor, signal, conversationId), [cursor, conversationId, newProjectId, actorId]);
+   const list = useApi(load);
+   useEffect(() => {
+     if (newProjectId) { setSelected(newProjectId); setCursors([null]); }
+   }, [newProjectId]);
+-  const items = list.data?.items ?? [];
++  const items = list.data?.items.filter(project => project.actor === actorId) ?? [];
+   const id = selected || items[0]?.id;
+   return <section className="bemax-projects" aria-label="MAX-MEDIA projects in this conversation">
+     <h3>MAX-MEDIA projects</h3>
+diff --git a/apps/pages/src/layouts/MainLayout.tsx b/apps/pages/src/layouts/MainLayout.tsx
+index b5b929e8..493977eb 100644
+--- a/apps/pages/src/layouts/MainLayout.tsx
++++ b/apps/pages/src/layouts/MainLayout.tsx
+@@ -58,9 +58,17 @@ export function MainLayout() {
+     if (from?.pathname !== pathname && navigationType !== "POP") window.scrollTo(0, 0);
+   }, [pathname, hash, navigationType]);
+ 
++  const focusOnReveal = useRef(false);
++  useLayoutEffect(() => {
++    if (visible && focusOnReveal.current) {
++      focusOnReveal.current = false;
++      panel.current?.focus();
++    }
++  }, [visible]);
++
+   function openCompanion() {
++    focusOnReveal.current = true;
+     setPanelPreference(true);
+-    requestAnimationFrame(() => panel.current?.focus());
+   }
+ 
+   function closeCompanion() {
+diff --git a/apps/pages/src/pages/mission-control/components/ProjectPanel.tsx b/apps/pages/src/pages/mission-control/components/ProjectPanel.tsx
+index 4bdb3ed3..5fb74b5d 100644
+--- a/apps/pages/src/pages/mission-control/components/ProjectPanel.tsx
++++ b/apps/pages/src/pages/mission-control/components/ProjectPanel.tsx
+@@ -21,8 +21,9 @@ export function ProjectPanel() {
+   const linkedId = params.get("project");
+   const scope = `staff:${actorId}`;
+   const [cursors,setCursors] = useState<(string|null)[]>([null]);
+-  const loadList = useCallback((signal:AbortSignal) => listProjects(cursors[cursors.length-1]!,signal,undefined,true),[cursors]);
++  const loadList = useCallback((signal:AbortSignal) => listProjects(cursors[cursors.length-1]!,signal,undefined,true),[cursors,actorId]);
+   const list = useApi(loadList,10000);
++  const owned = list.data?.items.filter(project => project.actor === actorId) ?? [];
+   const [storedSelected,setSelected,selectedFailed] = useTabDraft(scope, "project-selected", "", isString);
+   const selected = linkedId && /^[A-Za-z0-9_-]{1,120}$/.test(linkedId) ? linkedId : storedSelected;
+   function selectProject(id: string) {
+@@ -35,7 +36,7 @@ export function ProjectPanel() {
+   useEffect(() => {
+     if (!selected) return;
+     const project = detail.data;
+-    if (detail.error || (project && project.id !== selected)) {
++    if (detail.error || (project && (project.id !== selected || project.actor !== actorId))) {
+       publishProject({ id: selected, state: "unavailable" });
+     } else if (project?.name && detail.updatedAt) {
+       publishProject({ id: selected, name: project.name, module: project.module, observedAt: detail.updatedAt });
+@@ -44,7 +45,7 @@ export function ProjectPanel() {
+       return () => { window.clearTimeout(timer); publishProject(null); };
+     }
+     return () => publishProject(null);
+-  }, [publishProject, selected, detail.data, detail.error, detail.updatedAt]);
++  }, [actorId, publishProject, selected, detail.data, detail.error, detail.updatedAt]);
+   const [name,setName,nameFailed] = useTabDraft(scope, "project-name", "", isString);
+   const [draftModule,setModule,moduleFailed] = useTabDraft(scope, "project-module", "max-sport", isString);
+   const [type,setType,typeFailed] = useTabDraft(scope, "project-type", "standard", isString);
+@@ -106,10 +107,10 @@ export function ProjectPanel() {
+     </> : <button disabled={role !== "Governor" || busy || !name.trim() || (discoveryMode && !idea.trim())} onClick={()=>void create()}>{discoveryMode ? "Queue MAX-LAYER Discovery" : "Create project"}</button>}
+     {module === "max-games" && !investigation && <><button disabled={busy || !name.trim()} onClick={()=>void create(true)}>Create game planning project</button><p>Draft intake, market evidence assessment, requirements, design, architecture, build and test plans, then review. Uses existing analysis, writing and review ICVs; it does not build a game.</p></>}
+     <AsyncState {...list} retry={list.reload} />
+-    {list.data && (list.data.items.length ? <ul>{list.data.items.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects to display.</p>)}
++    {list.data && (owned.length ? <ul>{owned.map((project)=><li key={project.id}><button onClick={()=>{selectProject(project.id);setReason("");setFactoryName(project.name.slice(0,120));setFactoryBrief("");setHandoffKey(crypto.randomUUID());setActionKey(crypto.randomUUID());}}>{project.name}</button> · {project.status}</li>)}</ul> : <p>No projects to display.</p>)}
+     <button disabled={cursors.length===1} onClick={()=>setCursors((items)=>items.slice(0,-1))}>Previous projects</button>{" "}
+     <button disabled={!list.data?.nextCursor} onClick={()=>{if(list.data?.nextCursor) setCursors((items)=>[...items,list.data!.nextCursor]);}}>Next projects</button>
+-    {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.status !== "cancelled" && <div>
++    {selected && <><AsyncState {...detail} retry={detail.reload} />{detail.data && detail.data.id === selected && detail.data.actor === actorId && detail.data.status !== "cancelled" && <div>
+       <h3>{detail.data.name} · {projectStatus(detail.data)}</h3>
+       {!busy && !detail.error && !error && <ProjectObjective project={detail.data} selected={selected} actor={actorId} observedAt={detail.updatedAt} />}
+       {detail.data.discovery && <><p>MAX-LAYER Discovery · {detail.data.discovery.format === "auto" ? "Format to be recommended" : detail.data.discovery.format}</p><p><strong>Raw idea:</strong> {detail.data.discovery.idea}</p></>}
+diff --git a/apps/worker/src/bemax/conversation/turn.ts b/apps/worker/src/bemax/conversation/turn.ts
+index 772d2718..20137b0f 100644
+--- a/apps/worker/src/bemax/conversation/turn.ts
++++ b/apps/worker/src/bemax/conversation/turn.ts
+@@ -1,3 +1,4 @@
++import { publicWebUrl } from "../../../../../services/security/public-web-url.js";
+ import { liveWriter, SessionEnded } from "../../session-write.js";
+ import { MemoryGraph } from "../memory-graph/graph.js";
+ import { MemoryConsolidator } from "../memory-consolidation/consolidator.js";
+@@ -20,14 +21,41 @@ function aliasCounts(mapping: Record<string, string>) {
+   return counts;
+ }
+ 
++function nonempty(value: unknown): value is string {
++  return typeof value === "string" && !!value.trim();
++}
++
+ // Multiple extracted candidates can consolidate to one node, but the set of
+ // durable targets must agree in both directions before a reply can be reused.
+-function consistentReceipt(receipt: Receipt): boolean {
++function consistentReceipt(receipt: Receipt, webSearch: boolean): boolean {
++  if (!Array.isArray(receipt.memoriesUsed) || !receipt.memoriesUsed.every(nonempty) ||
++      !Number.isFinite(receipt.confidence) || receipt.confidence < 0 || receipt.confidence > 1) return false;
++  if (receipt.webSources !== undefined && (!webSearch || !Array.isArray(receipt.webSources) ||
++      !receipt.webSources.every(source => source && nonempty(source.id) && nonempty(source.title) &&
++        typeof source.snippet === "string" && publicWebUrl(source.url)))) return false;
+   const { memoriesCreated, memoryIdMap } = receipt;
+   if (!Array.isArray(memoriesCreated) || !memoryIdMap || typeof memoryIdMap !== "object" || Array.isArray(memoryIdMap)) return false;
++  if (!Object.keys(memoryIdMap).every(nonempty)) return false;
+   const targets = new Set(Object.values(memoryIdMap));
+   return new Set(memoriesCreated).size === memoriesCreated.length && targets.size === memoriesCreated.length &&
+-    memoriesCreated.every(id => typeof id === "string" && id.length > 0 && targets.has(id));
++    memoriesCreated.every(id => nonempty(id) && targets.has(id));
++}
++
++// Both replay and evidence reads must account for every retained statement, including duplicates.
++export function validateTurnReceipt(receipt: Receipt, owner: string, conversationId: string, id: string,
++  content: string, timestamp: string, webSearch: boolean) {
++  if (!consistentReceipt(receipt, webSearch)) throw new TurnConflict("Saved turn receipt is incomplete");
++  const expected = new MemoryConsolidator(owner).consolidate([{ id, conversationId, role: "user", content, timestamp }]);
++  // Candidate IDs are ephemeral. Compare alias counts per retained statement,
++  // so removing a target and its aliases together cannot hide a partial receipt.
++  const retained = aliasCounts(expected.candidateToRetained);
++  const targets = aliasCounts(receipt.memoryIdMap);
++  const { memoriesCreated } = receipt;
++  if (expected.memories.length !== memoriesCreated.length || expected.memories.some((memory, i) =>
++    retained.get(memory.id) !== targets.get(memoriesCreated[i]!))) {
++    throw new TurnConflict("Saved turn receipt is incomplete");
++  }
++  return expected;
+ }
+ 
+ /** A user message is the turn anchor; its assistant message records the committed receipt. */
+@@ -69,19 +97,10 @@ export class ChatTurn {
+     } catch {
+       throw new TurnConflict("Saved turn receipt is incomplete");
+     }
+-    if (!receipt || row.content === null || !row.completedAt || !consistentReceipt(receipt)) {
+-      throw new TurnConflict("Saved turn receipt is incomplete");
+-    }
+-    // Candidate IDs are ephemeral. Compare alias counts per retained statement,
+-    // so removing a target and its aliases together cannot hide a partial receipt.
+-    const expected = this.consolidate(row.completedAt);
+-    const retained = aliasCounts(expected.candidateToRetained);
+-    const targets = aliasCounts(receipt.memoryIdMap);
+-    const { memoriesCreated } = receipt;
+-    if (expected.memories.length !== memoriesCreated.length || expected.memories.some((memory, i) =>
+-      retained.get(memory.id) !== targets.get(memoriesCreated[i]!))) {
++    if (!receipt || row.content === null || !row.completedAt) {
+       throw new TurnConflict("Saved turn receipt is incomplete");
+     }
++    const expected = validateTurnReceipt(receipt, this.owner, this.conversation, this.id, this.message, row.completedAt, this.webSearch);
+     const graph = new MemoryGraph(this.db);
+     if (!await graph.hasTurnNodes(receipt.memoriesCreated, this.owner, this.conversation, this.id, expected.memories)) {
+       throw new TurnConflict("Saved turn references missing memory");
+@@ -124,6 +143,7 @@ export class ChatTurn {
+       ...(result.webSources ? { webSources: result.webSources } : {}),
+     };
+ 
++    if (!consistentReceipt(receipt, this.webSearch)) throw new TurnConflict("Invalid turn attribution");
+     const graph = new MemoryGraph(this.db);
+     try {
+       const [write] = await this.db.batch([
+diff --git a/apps/worker/src/bemax/evidence/project.ts b/apps/worker/src/bemax/evidence/project.ts
+index da7e034c..06752b3c 100644
+--- a/apps/worker/src/bemax/evidence/project.ts
++++ b/apps/worker/src/bemax/evidence/project.ts
+@@ -1,4 +1,4 @@
+-import { reviewJournal, storedEvidence, readyDependencies } from "../../project-evidence.js";
++import { registeredDependency, reviewJournal, storedEvidence, readyDependencies } from "../../project-evidence.js";
+ import { maximumAgeDays } from "../../research-source.js";
+ import { researchAttribution } from "../../icvs/continuity.js";
+ import { timestamp, type Finding, type Evidence } from "./qualification.js";
+@@ -24,7 +24,7 @@ export async function projectFindings(
+     FROM orchestration_steps dep JOIN orchestration_projects p ON p.id=dep.project_id
+     JOIN orchestration_results r ON r.step_id=dep.id JOIN orchestration_reviews v ON v.step_id=dep.id AND v.project_id=p.id AND v.actor=p.actor AND v.decision='approved' AND length(trim(v.reason))>0
+     WHERE p.id=? AND p.actor=? AND p.status IN ('running','review','completed')
+-      AND dep.status='completed' AND ${storedEvidence}
++      AND dep.status='completed' AND ${registeredDependency} AND ${storedEvidence}
+       AND EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.id=dep.id AND ${readyDependencies})
+     ORDER BY dep.step_key LIMIT 9`,
+     )
+diff --git a/apps/worker/src/bemax/retrieval/d1-repository.ts b/apps/worker/src/bemax/retrieval/d1-repository.ts
+index bf4c0dc3..ff91d937 100644
+--- a/apps/worker/src/bemax/retrieval/d1-repository.ts
++++ b/apps/worker/src/bemax/retrieval/d1-repository.ts
+@@ -1,3 +1,4 @@
++import { validateTurnReceipt } from "../conversation/turn.js";
+ import { statements } from "../memory-consolidation/extractor.js";
+ import { memoryFinding } from "../evidence/qualification.js";
+ import type { MemoryNode, MemoryNodeType } from "../memory-graph/types.js";
+@@ -13,6 +14,30 @@ interface MemoryRow {
+   metadata: string | null;
+ }
+ 
++// Read the receipt and its durable siblings in the same snapshot as the scoped node.
++// Only the selected node may be returned; sibling data is used for integrity checks only.
++function canonicalSource(node: MemoryNode, source: string | null): boolean {
++  if (!source) return false;
++  try {
++    const { text, request, reply, siblings } = JSON.parse(source);
++    const receipt = JSON.parse(reply);
++    if (!statements(text).includes(node.content) || !Array.isArray(receipt?.memoriesCreated) ||
++        !receipt.memoriesCreated.includes(node.id)) return false;
++    // Historical singleton quotations predate both request metadata and alias maps.
++    if (request === null) return Object.keys(receipt).length === 1 && receipt.memoriesCreated.length === 1;
++    const { webSearch } = JSON.parse(request);
++    if (typeof webSearch !== "boolean") return false;
++    const expected = validateTurnReceipt(receipt, node.ownerId, String(node.metadata?.conversationId),
++      (node.metadata?.sourceMessageIds as string[])[0]!, text, node.createdAt, webSearch);
++    return expected.memories.every((memory, i) => {
++      const stored = siblings[receipt.memoriesCreated[i]];
++      return stored?.type === memory.type && stored.content === memory.summary;
++    });
++  } catch {
++    return false;
++  }
++}
++
+ /** Owner-scoped D1 implementation of the memory retrieval contract. */
+ export class D1MemoryRepository implements MemoryRepository {
+   constructor(private readonly db: D1Database) {}
+@@ -35,13 +60,20 @@ export class D1MemoryRepository implements MemoryRepository {
+     ), hidden AS (
+       SELECT meta FROM scoped WHERE id NOT IN (SELECT id FROM eligible)
+     ) SELECT n.id,n.owner_id,n.type,n.label,n.content,n.created_at,n.metadata,
+-      (SELECT u.content FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
++      (SELECT json_object('text',u.content,'request',u.metadata,'reply',a.metadata,'siblings',(
++        SELECT json_group_object(m.id,json_object('type',m.type,'content',m.content))
++        FROM json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata END,'$.memoriesCreated') ids
++        JOIN bemax_memory_nodes m ON m.id=ids.value AND m.owner_id=n.owner_id AND m.created_at=a.created_at
++        WHERE json_valid(m.metadata) AND json_extract(m.metadata,'$.conversationId')=u.conversation_id
++          AND json_extract(m.metadata,'$.source')='conversation-consolidation'
++          AND json_array_length(m.metadata,'$.sourceMessageIds')=1
++          AND json_extract(m.metadata,'$.sourceMessageIds[0]')=u.id))
++        FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
+         WHERE u.conversation_id=json_extract(n.meta,'$.conversationId') AND u.id=json_extract(n.meta,'$.sourceMessageIds[0]')
+         AND json_extract(n.meta,'$.source')='conversation-consolidation' AND u.role='user' AND a.role='assistant'
+         AND u.created_at<=n.created_at AND a.created_at=n.created_at
+         AND json_array_length(n.meta,'$.sourceMessageIds')=1
+-        AND json_type(a.metadata,'$.memoriesCreated')='array'
+-        AND EXISTS (SELECT 1 FROM json_each(a.metadata,'$.memoriesCreated') WHERE value=n.id)) AS source_text,
++      ) AS turn_source,
+       EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.target_id=n.id
+         AND e.relation IN ('corrects','supersedes') AND NOT EXISTS (SELECT 1 FROM eligible x WHERE x.id=e.source_id))
+       OR EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.source_id=n.id
+@@ -53,7 +85,7 @@ export class D1MemoryRepository implements MemoryRepository {
+       FROM eligible n ORDER BY n.created_at DESC,n.id LIMIT 201`,
+       )
+       .bind(owner, project)
+-      .all<MemoryRow & { source_text: string | null; hidden_correction: number; corrections: string }>();
++      .all<MemoryRow & { turn_source: string | null; hidden_correction: number; corrections: string }>();
+     if (rows.results.length > 200) throw new Error("Evidence scope exceeds the safe evaluation window");
+     const nodes = rows.results.map((row) => this.toNode(row));
+     const ids = new Set(nodes.map((n) => n.id));
+@@ -69,7 +101,7 @@ export class D1MemoryRepository implements MemoryRepository {
+       const successor = node.metadata?.supersededBy;
+       if (typeof successor === "string" && ids.has(successor)) replacements.add(successor);
+       const row = rows.results[i]!;
+-      const canonical = row.source_text !== null && statements(row.source_text).includes(node.content);
++      const canonical = canonicalSource(node, row.turn_source);
+       const finding = memoryFinding(node, canonical, [...replacements].sort(), now);
+       const links = [node.metadata?.supersedes, node.metadata?.corrects, successor];
+       if (
+diff --git a/apps/worker/src/bemax/retrieval/service.ts b/apps/worker/src/bemax/retrieval/service.ts
+index 14611862..02d6c950 100644
+--- a/apps/worker/src/bemax/retrieval/service.ts
++++ b/apps/worker/src/bemax/retrieval/service.ts
+@@ -17,7 +17,8 @@ export class MemoryRetrievalService {
+       if (!records) return [];
+       const { selected } = selectFindings(query, records, Math.max(1, Math.min(limit ?? 50, 100)));
+       return selected.flatMap((r) =>
+-        r.node && r.evidence.status !== "conflicting" && r.evidence.status !== "candidate" ? [r.node] : [],
++        r.node && !(r.node.type === "evidence" && r.evidence.status !== "verified") &&
++          r.evidence.status !== "conflicting" && r.evidence.status !== "candidate" ? [r.node] : [],
+       );
+     }
+     return this.retrieve(query, ownerId, limit);
+diff --git a/apps/worker/src/gateway.ts b/apps/worker/src/gateway.ts
+index 27424c92..e4277457 100644
+--- a/apps/worker/src/gateway.ts
++++ b/apps/worker/src/gateway.ts
+@@ -1,3 +1,4 @@
++import { recoverHostCheckpoint } from "../../../services/api-gateway/src/services/host-checkpoint.js";
+ import { scopedKernelReads } from "../../../services/api-gateway/src/services/kernel.js";
+ import { scopedProvenanceReads } from "../../../services/api-gateway/src/services/provenance.js";
+ import { GatewayError } from "../../../services/api-gateway/src/routes/shared.js";
+@@ -29,9 +30,9 @@ type ProjectHost = {
+   recorder: ProvenanceRecorder;
+ };
+ 
+-function hostReads(request: Request, env: Env, host: ProjectHost) {
+-  const { ownerId, sessionId, projectId, icvId, kernel, recorder } = host;
+-  const authorize = async () => {
++type HostIdentity = Omit<ProjectHost, "kernel" | "recorder">;
++function hostAuthority(request: Request, env: Env, { ownerId, sessionId, projectId, icvId }: HostIdentity) {
++  return async () => {
+     const identity = await staffIdentity(request, env);
+     if (!sessionId || identity?.role !== "Governor" || identity.id !== ownerId || identity.sessionId !== sessionId)
+       throw new GatewayError(404, "Resource not found");
+@@ -39,14 +40,32 @@ function hostReads(request: Request, env: Env, host: ProjectHost) {
+     const allowed = await env.DB.prepare(`SELECT 1 FROM orchestration_projects p
+       JOIN staff_sessions u ON u.id=p.session_id AND u.user_id=p.actor
+       JOIN orchestration_steps s ON s.project_id=p.id
++      JOIN workflows w ON w.workflow_id=s.workflow_id AND w.created_by=p.actor AND w.correlation_id=p.correlation_id
++      LEFT JOIN icv_assignments a ON a.id=s.assignment_id
+       JOIN icv_registry i ON i.id=s.icv_id AND i.role=s.capability
+       JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
+       WHERE p.id=? AND p.actor=? AND p.session_id=? AND p.status!='cancelled'
+         AND u.role='Governor' AND u.revoked_at IS NULL AND u.expires_at>?
+-        AND i.id=? AND i.status='active' LIMIT 1`)
++        AND i.id=? AND i.status='active'
++        AND ((s.status='pending' AND s.attempts=0 AND a.id IS NULL) OR
++          (a.icv_id=s.icv_id AND a.workflow_id=w.workflow_id AND a.assigned_by=p.actor)) LIMIT 1`)
+       .bind(projectId, ownerId, sessionId, Date.now(), icvId).first();
+     if (!allowed) throw new GatewayError(404, "Resource not found");
+   };
++}
++
++// Internal host composition only. Never take scope or the witnessed receipt from route parameters.
++export async function recoveredGatewayServices<T>(request: Request, env: Env, identity: HostIdentity,
++  storage: Parameters<typeof recoverHostCheckpoint>[0], receipt: string,
++  factories: Parameters<typeof recoverHostCheckpoint>[3], replay: Parameters<typeof recoverHostCheckpoint<T>>[4]) {
++  const scope = { ...identity };
++  const restored = await recoverHostCheckpoint(storage, scope, receipt, factories, replay, hostAuthority(request, env, scope));
++  return gatewayServices(request, env, { ...scope, ...restored });
++}
++
++function hostReads(request: Request, env: Env, host: ProjectHost) {
++  const { kernel, recorder, projectId, icvId } = host;
++  const authorize = hostAuthority(request, env, host);
+   return {
+     ...scopedKernelReads(kernel, icvId, authorize),
+     ...scopedProvenanceReads(recorder, projectId, icvId, authorize),
+diff --git a/apps/worker/src/icvs/continuity.ts b/apps/worker/src/icvs/continuity.ts
+index 20ed5a09..bb8af7f5 100644
+--- a/apps/worker/src/icvs/continuity.ts
++++ b/apps/worker/src/icvs/continuity.ts
+@@ -47,7 +47,12 @@ LEFT JOIN orchestration_reviews v ON v.step_id=s.id AND v.project_id=p.id AND v.
+ LEFT JOIN research_resolutions res ON res.workflow_id=w.workflow_id AND res.icv_id=a.icv_id AND s.id IS NULL
+ LEFT JOIN research_executions e ON e.assignment_id=a.id AND e.workflow_id=w.workflow_id AND s.id IS NULL
+ LEFT JOIN workflow_results r ON r.execution_id=e.id AND r.assignment_id=a.id AND r.workflow_id=w.workflow_id AND r.icv_id=a.icv_id
+-LEFT JOIN research_reviews rr ON rr.workflow_id=r.workflow_id
++LEFT JOIN research_reviews rr ON rr.workflow_id=r.workflow_id AND rr.actor=w.updated_by
++  AND w.status='completed' AND length(trim(rr.reason))>0
++  AND julianday(rr.reviewed_at) BETWEEN julianday(r.created_at) AND julianday('now')
++  AND (SELECT count(*)=1 AND (j.actor,j.assignment_id,j.icv_id,j.correlation_id,j.created_at,json_extract(j.details,'$.review'))
++    IS (rr.actor,a.id,a.icv_id,w.correlation_id,rr.reviewed_at,rr.reason)
++    FROM research_runtime_events j WHERE j.workflow_id=w.workflow_id AND j.event_type='workflow_completed')
+ WHERE a.icv_id=? AND a.assigned_by=? AND (s.id IS NULL OR (p.id IS NOT NULL AND s.icv_id=a.icv_id AND s.assignment_id=a.id))
+   AND a.assigned_at>=? AND a.assigned_at<? AND ${liveWriter}
+ ORDER BY a.assigned_at DESC,a.id DESC LIMIT 51`;
+diff --git a/apps/worker/src/project-evidence.ts b/apps/worker/src/project-evidence.ts
+index 444a9fbf..24d13277 100644
+--- a/apps/worker/src/project-evidence.ts
++++ b/apps/worker/src/project-evidence.ts
+@@ -9,6 +9,11 @@ export function operationHash(env: Env, body: unknown, template: string | null)
+   return sha256(JSON.stringify({ body, providerId, model, ...(template ? { template } : {}) }));
+ }
+ 
++// Retain historical observations, but never reuse a withdrawn capability as current authority.
++export const registeredDependency = `EXISTS (SELECT 1 FROM capability_registry c
++  JOIN icv_registry i ON i.id=c.default_icv_id AND i.role=c.capability_name
++  WHERE c.capability_name=dep.capability AND i.id=dep.icv_id AND i.status='active')`;
++
+ // dep is the step under examination. No inner join may silently drop a dependency.
+ export const storedEvidence = `EXISTS (
+   SELECT 1 FROM orchestration_results r JOIN orchestration_projects owner ON owner.id=dep.project_id
+@@ -42,7 +47,7 @@ export const reviewJournal = `EXISTS (
+     AND (SELECT count(*) FROM orchestration_events x WHERE x.step_id=v.step_id AND x.project_id=v.project_id
+       AND x.event_type IN ('result_stored','review_recorded'))=2
+ )`;
+-export const approvedEvidence = `(dep.status='completed' AND ${storedEvidence} AND EXISTS (
++export const approvedEvidence = `(dep.status='completed' AND ${registeredDependency} AND ${storedEvidence} AND EXISTS (
+   SELECT 1 FROM orchestration_reviews v JOIN orchestration_projects owner ON owner.id=v.project_id
+   WHERE v.project_id=dep.project_id AND v.step_id=dep.id AND v.actor=owner.actor AND v.decision='approved'
+     AND ${reviewJournal} AND length(trim(v.reason))>0
+diff --git a/apps/worker/src/project-icv-gateway.ts b/apps/worker/src/project-icv-gateway.ts
+index 005436fe..442fcf8e 100644
+--- a/apps/worker/src/project-icv-gateway.ts
++++ b/apps/worker/src/project-icv-gateway.ts
+@@ -32,6 +32,7 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
+   const stepId=body.stepId as string, now=new Date().toISOString(), production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
+   const step=await env.DB.prepare(`SELECT s.id,s.lease_owner,p.session_id,s.project_id,s.workflow_id,s.assignment_id,s.icv_id,s.capability,s.name,p.actor,s.step_key,m.template,m.raw_idea,m.preferred_format
+     FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
++    JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
+     JOIN icv_assignments a ON a.id=s.assignment_id LEFT JOIN orchestration_max_layer m ON m.project_id=p.id WHERE s.id=? AND s.project_id=? AND s.workflow_id=? AND s.assignment_id=?
+     AND s.icv_id=? AND s.capability=? AND s.name=? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
+     AND ${readyDependencies} AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id AND a.assigned_by=p.actor
+@@ -69,6 +70,7 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
+   const inserted=await env.DB.prepare(`INSERT OR IGNORE INTO project_icv_operations(step_id,project_id,request_hash,model,status,lease_until,created_at,updated_at)
+     SELECT ?,?,?,?,'running',?,?,? WHERE EXISTS (
+       SELECT 1 FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
++    JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
+       JOIN icv_assignments a ON a.id=s.assignment_id WHERE s.id=? AND ${claimCount}=1 AND s.attempts=1 AND s.lease_owner=? AND p.session_id IS ? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
+       AND (a.workflow_id,a.icv_id,a.assigned_by,i.status,i.role,a.status)
+         = (s.workflow_id,s.icv_id,p.actor,'active',s.capability,'running')
+diff --git a/apps/worker/src/routes/projects.ts b/apps/worker/src/routes/projects.ts
+index 7bd7b7b4..9053b278 100644
+--- a/apps/worker/src/routes/projects.ts
++++ b/apps/worker/src/routes/projects.ts
+@@ -1,4 +1,4 @@
+-import { approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
++import { registeredDependency, approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
+ import { factoryGrant } from "../factory-authority.js";
+ import { sha256, staffIdentity } from "../access.js";
+ import { readObject } from "../customer-auth.js";
+@@ -198,7 +198,20 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
+         await env.DB.batch([
+           factoryGrant(env.DB, productId, identity.id, identity.sessionId),
+           env.DB.prepare("INSERT INTO products(id,name,description,division_id,stage) VALUES (?,?,?,'max-games','Idea')").bind(productId,name,description),
+-          env.DB.prepare("INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at) VALUES(?,?,?,?,?,?)").bind(projectId,productId,identity.id,key,hash,now),
++          // A lost approval must roll back the product and grant in this same batch.
++          env.DB.prepare(`INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at)
++            VALUES((SELECT p.id FROM orchestration_projects p
++              JOIN orchestration_reviews v ON v.project_id=p.id AND v.step_id IS NULL AND v.actor=p.actor
++              WHERE p.id=? AND v.decision='approved' AND length(trim(v.reason))>0
++                AND (SELECT count(*) FROM orchestration_reviews x WHERE x.project_id=p.id AND x.step_id IS NULL)=1
++                AND (SELECT count(*)=1 AND (j.actor,j.correlation_id,j.created_at,json_extract(j.details,'$.reviewId'),
++                  json_extract(j.details,'$.decision'),json_extract(j.details,'$.reason'))
++                  IS (p.actor,p.correlation_id,v.reviewed_at,v.id,v.decision,v.reason)
++                  FROM orchestration_events j WHERE j.project_id=p.id AND j.step_id IS NULL AND j.event_type='review_recorded')
++                AND julianday(v.reviewed_at) BETWEEN (SELECT max(julianday(reviewed_at)) FROM orchestration_reviews
++                  WHERE project_id=p.id AND step_id IS NOT NULL) AND julianday('now')
++                AND NOT EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})
++            ),?,?,?,?,?)`).bind(projectId,productId,identity.id,key,hash,now),
+           env.DB.prepare("INSERT INTO activity(id,product_id,title,department) VALUES(?,?,?,'STRAT')").bind(crypto.randomUUID(),productId,`${name} entered the intake queue from a reviewed project`),
+           env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
+             SELECT ?,id,NULL,'factory_handoff',?,correlation_id,json_object('productId',?),? FROM orchestration_projects WHERE id=?`)
+@@ -279,7 +292,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
+         SELECT s.id FROM orchestration_steps s WHERE s.id=? AND ${readyDependencies}),` : "";
+       const evidence = stepId
+         ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence}
+-            ${checkParents ? "AND dep.id IN (SELECT id FROM eligible)" : ""})`
++            ${checkParents ? `AND ${registeredDependency} AND dep.id IN (SELECT id FROM eligible)` : ""})`
+         : `EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id) AND NOT EXISTS (
+             SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})`;
+       const statements = [env.DB.prepare(`WITH ${guard} authorized AS MATERIALIZED (
+diff --git a/apps/worker/test/bemax-turn-integrity.test.ts b/apps/worker/test/bemax-turn-integrity.test.ts
+index 432bfe75..acaf8cb4 100644
+--- a/apps/worker/test/bemax-turn-integrity.test.ts
++++ b/apps/worker/test/bemax-turn-integrity.test.ts
+@@ -72,3 +72,48 @@ it("replays a genuinely empty receipt", async () => {
+   expect(saved).toMatchObject({ memoriesCreated: [], memoryIdMap: {} });
+   expect(await turn.replay()).toEqual(saved);
+ });
++
++it("requires the same complete source and receipt for replay, evidence and chat retrieval", async () => {
++  const { D1MemoryRepository } = await import("../src/bemax/retrieval/d1-repository");
++  const { MemoryRetrievalService } = await import("../src/bemax/retrieval/service");
++  const reader = new D1MemoryRepository(db);
++  const { id } = await repo.create({ ownerId: owner });
++  const key = crypto.randomUUID();
++  const turn = new ChatTurn(db, owner, id, key, null, "The lunar delivery budget is $900. Archive the entire signed receipt.", false);
++  await turn.begin();
++  const saved = await turn.complete(answer("Recorded"));
++  const [first, second] = saved.memoriesCreated!;
++  const status = async () => (await reader.evidence(owner, null, Date.now())).find(r => r.evidence.id === first)?.evidence.status;
++  const update = (value: unknown) => db.prepare("UPDATE bemax_messages SET metadata=? WHERE id=?")
++    .bind(value === null ? null : JSON.stringify(value), `reply-${key}`).run();
++  expect(await status()).toBe("verified");
++  const { response: _, ...receipt } = saved;
++  for (const broken of [null, { memoriesCreated: [first] }, { ...receipt, memoryIdMap: {} },
++    { ...receipt, memoryIdMap: undefined }, { ...receipt, memoriesUsed: [" "] },
++    { ...receipt, memoriesCreated: [second, first] }, { ...receipt, webSources: [] }]) {
++    await update(broken);
++    await expect(turn.replay()).rejects.toBeInstanceOf(TurnConflict);
++    expect(await status()).not.toBe("verified");
++    expect(await new MemoryRetrievalService(reader).retrieveForChat("lunar", owner)).toEqual([]);
++  }
++  await update(receipt);
++  expect(await turn.replay()).toEqual(saved);
++  expect(await status()).toBe("verified");
++  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata,'$.sourceMessageIds[0]','other') WHERE id=?").bind(second).run();
++  await expect(turn.replay()).rejects.toBeInstanceOf(TurnConflict);
++  expect(await status()).not.toBe("verified");
++});
++
++it("rejects malformed citations before writing and replays valid requested web sources", async () => {
++  const { id } = await repo.create({ ownerId: owner });
++  const turn = new ChatTurn(db, owner, id, crypto.randomUUID(), null, "Check the archive for this record.", true);
++  const source = { id: "web-1", title: "Archive", snippet: "Summary", url: "https://example.org/archive" };
++  await turn.begin();
++  for (const change of [{ id: "" }, { title: " " }, { url: "http://example.org" }, { snippet: null }]) {
++    await expect(turn.complete({ ...answer("Bad"), webSources: [{ ...source, ...change } as typeof source] }))
++      .rejects.toBeInstanceOf(TurnConflict);
++    expect(await turn.replay()).toBeNull();
++  }
++  const saved = await turn.complete({ ...answer("Good"), webSources: [source] });
++  expect(await turn.replay()).toEqual(saved);
++});
+diff --git a/apps/worker/test/gateway.test.ts b/apps/worker/test/gateway.test.ts
+index 4f22fef6..4d6acc9e 100644
+--- a/apps/worker/test/gateway.test.ts
++++ b/apps/worker/test/gateway.test.ts
+@@ -214,7 +214,33 @@ describe("host-bound kernel services", () => {
+     expect((await read("/api/provenance/one")).status).toBe(404);
+     await local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId).run();
+     expect((await read(`/api/icvs/${icvId}`)).status).toBe(200);
+-    await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
++    const { recoveredGatewayServices } = await import("../src/gateway");
++    const { saveHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
++    const { D1SyncStore, DurableObjectSync, MemoryStorage, SyncStorage } = await import("../../../max-core/index");
++    await local.DB.prepare((env as unknown as { MAX_CORE_SCHEMA: string }).MAX_CORE_SCHEMA).run();
++    const store = () => new SyncStorage(new MemoryStorage(), new DurableObjectSync(new D1SyncStore(local.DB, "host")), crypto.randomUUID());
++    const scope = { ownerId, sessionId, projectId, icvId };
++    const isolated = new Kernel();
++    isolated.icvs.register(factory(icvId)());
++    const journal = new ProvenanceRecorder();
++    journal.record(event);
++    journal.record({ ...event, id: "two", dependencies: ["one"], payload: 2 });
++    const digest = await saveHostCheckpoint(store(), scope, isolated, journal);
++    let constructions = 0;
++    const factories = { icvs: new Map([[icvId, () => { constructions++; return factory(icvId)(); }]]), objects: new Map() };
++    const restored = await recoveredGatewayServices<number>(req, local, scope, store(), digest, factories, async (state = 0, item) => {
++      if (state + 1 !== item.payload) throw new Error("divergence");
++      return state + 1;
++    });
++    expect(await (await read("/api/runtime/icvs", restored)).json()).toEqual([expect.objectContaining({ state: "STOPPED" })]);
++    const seen: string[] = [];
++    await expect(recoveredGatewayServices(req, local, scope, store(), digest, factories, async (_, item) => {
++      seen.push(item.id);
++      await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
++    })).rejects.toMatchObject({ status: 404 });
++    expect(seen).toEqual(["one"]);
++    expect(constructions).toBe(1);
++    expect((await read("/api/provenance", restored)).status).toBe(404);
+     expect((await read(`/api/icvs/${icvId}`)).status).toBe(404);
+     expect((await read("/api/provenance")).status).toBe(404);
+   });
+diff --git a/apps/worker/test/max-core-storage.test.ts b/apps/worker/test/max-core-storage.test.ts
+index 13de521f..0fba692e 100644
+--- a/apps/worker/test/max-core-storage.test.ts
++++ b/apps/worker/test/max-core-storage.test.ts
+@@ -65,6 +65,24 @@ it("recovers a witnessed ICV checkpoint from local D1 without dispatching work",
+       if (next !== result) throw new Error("unexpected output");
+       return next;
+     });
++  const visited: string[] = [];
++  await expect(recoverHostCheckpoint<number>(storage(), scope, receipt, factories, async (_, entry) => {
++    visited.push(entry.id);
++    await Promise.resolve();
++    throw new Error("delayed mismatch");
++  })).rejects.toThrow("replay failed");
++  expect(visited).toEqual(["first"]);
++  const awaited = await recoverHostCheckpoint<number>(storage(), scope, receipt, factories, async (sum = 0, entry) => {
++    const { add, result } = entry.payload as { add: number; result: number };
++    await Promise.resolve();
++    if (sum + add !== result) throw new Error("divergence");
++    return sum + add;
++  });
++  expect(awaited.kernel.running).toBe(false);
++  expect(awaited.recorder.list()).toEqual(journal.list());
++  const incomplete = new ProvenanceRecorder();
++  incomplete.record({ ...event, dependencies: ["absent"] });
++  await expect(saveHostCheckpoint(storage(), scope, kernel, incomplete)).rejects.toThrow("Incomplete");
+   const restored = await recover(scope.projectId, receipt);
+   expect(restored.kernel.runtime.status(scope.icvId).state).toBe("STOPPED");
+   expect(restored.recorder.list()).toEqual(journal.list());
+diff --git a/max-core/provenance/ProvenanceRecorder.ts b/max-core/provenance/ProvenanceRecorder.ts
+index 472f3693..38b30d57 100644
+--- a/max-core/provenance/ProvenanceRecorder.ts
++++ b/max-core/provenance/ProvenanceRecorder.ts
+@@ -53,7 +53,14 @@ export class ProvenanceRecorder implements ProvenanceRepository {
+           throw new Error(`Missing previous event dependency in ${event.id}`);
+         last.set(event.entityId, event.id);
+       }
+-      for (const event of relevant) state = replay(state, copyJson(event));
++      for (const event of relevant) {
++        state = replay(state, copyJson(event));
++        if (typeof (state as { then?: unknown } | null)?.then === "function") {
++          // A rejected callback must not become an unhandled rejection after this sync call returns.
++          void Promise.resolve(state).catch(() => undefined);
++          throw new Error("Asynchronous replay requires an awaited verifier");
++        }
++      }
+       return { valid: true, divergence: 0 };
+     } catch (error) {
+       return { valid: false, divergence: 1, reason: error instanceof Error ? error.message : "Replay failed" };
+diff --git a/max-core/test/provenance.test.ts b/max-core/test/provenance.test.ts
+index 23b8b010..da2b8906 100644
+--- a/max-core/test/provenance.test.ts
++++ b/max-core/test/provenance.test.ts
+@@ -56,3 +56,22 @@ it("invalidates dependent replay after source loss without replaying another ent
+   expect(check([{ ...event("prior"), entityId: "first" }, ...entries])).toEqual({ valid: false, seen: [] });
+   expect(check(entries)).toEqual({ valid: true, seen: ["outcome"] });
+ });
++
++it("does not certify pending comparisons or advance past a delayed mismatch", async () => {
++  const recorder = new ProvenanceRecorder();
++  recorder.record(event("first"));
++  recorder.record(event("second", ["first"]));
++  const visited: string[] = [];
++  let release!: () => void;
++  const pending = new Promise<void>(resolve => { release = resolve; });
++  const result = recorder.verify("entity", async (_, entry) => {
++    visited.push(entry.id);
++    await pending;
++    throw new Error("delayed mismatch");
++  });
++  expect(result).toMatchObject({ valid: false, reason: expect.stringContaining("Asynchronous") });
++  release();
++  await pending;
++  expect(visited).toEqual(["first"]);
++  expect(recorder.verify<number>("entity", (sum = 0) => sum + 1).valid).toBe(true);
++});
+diff --git a/services/api-gateway/src/services/host-checkpoint.ts b/services/api-gateway/src/services/host-checkpoint.ts
+index 18487793..fb91940d 100644
+--- a/services/api-gateway/src/services/host-checkpoint.ts
++++ b/services/api-gateway/src/services/host-checkpoint.ts
+@@ -1,6 +1,6 @@
+ import type { SyncStorage } from "../../../../max-core/storage/index.js";
+ import { ProvenanceRecorder } from "../../../../max-core/provenance/ProvenanceRecorder.js";
+-import type { ProvenanceReplay } from "../../../../max-core/provenance/ProvenanceTypes.js";
++import type { ProvenanceEvent } from "../../../../max-core/provenance/ProvenanceEvent.js";
+ import type { Kernel } from "../../../../max-core/runtime/index.js";
+ import { captureRuntimeSnapshot, restoreRuntimeSnapshot, type RecoveryFactories } from "../../../../max-core/runtime/recovery/RecoveryPolicy.js";
+ 
+@@ -33,7 +33,9 @@ export async function saveHostCheckpoint(storage: SyncStorage, scope: Scope, ker
+ }
+ 
+ export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scope, receipt: string,
+-  factories: RecoveryFactories, replay: ProvenanceReplay<T>) {
++  factories: RecoveryFactories, replay: (state: T | undefined, event: ProvenanceEvent) => T | Promise<T>,
++  authorize?: () => Promise<void>) {
++  await authorize?.();
+   const key = scopeKey(scope);
+   await storage.recover();
+   const text = await storage.get(`kernel:${key}:${receipt}`);
+@@ -46,7 +48,19 @@ export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scop
+     if (event.entityId !== scope.projectId || event.source !== scope.icvId) throw new Error("Checkpoint scope mismatch");
+     recorder.record(event);
+   }
+-  if (!recorder.verify(scope.projectId, replay).valid) throw new Error("Checkpoint replay failed");
++  // Establish complete lineage before exposing even the first event to the comparator.
++  if (!recorder.verify(scope.projectId, () => undefined).valid) throw new Error("Checkpoint replay failed");
++  let state: T | undefined;
++  for (const event of recorder.list()) {
++    await authorize?.();
++    try {
++      state = await replay(state, event);
++    } catch (cause) {
++      throw new Error("Checkpoint replay failed", { cause });
++    }
++  }
++  await authorize?.();
+   const kernel = await restoreRuntimeSnapshot(saved.snapshot, factories);
++  await authorize?.();
+   return { kernel, recorder };
+ }
+diff --git a/tests/integration/project-factory-handoff.spec.ts b/tests/integration/project-factory-handoff.spec.ts
+index e7b65e55..94d9dd54 100644
+--- a/tests/integration/project-factory-handoff.spec.ts
++++ b/tests/integration/project-factory-handoff.spec.ts
+@@ -47,6 +47,17 @@ describe("reviewed project factory handoff", () => {
+     expect((await call(`/api/projects/${project.id}/factory-handoff`, brief, crypto.randomUUID(), otherRuntime, "second-governor-token")).status).toBe(409);
+     expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM project_factory_handoffs WHERE project_id=?").bind(project.id).first()).toEqual({ n: 0 });
+   });
++  it.each(["final", "step"])("rolls back intake after disputed %s review", async (level) => {
++    const project = await createProject();
++    await completeProject(project);
++    const count = () => bindings.DB.prepare("SELECT count(*) AS n FROM products").first();
++    const before = await count();
++    await bindings.DB.prepare(`UPDATE orchestration_events SET actor='unrelated'
++      WHERE project_id=? AND event_type='review_recorded' AND (step_id IS NULL)=?`)
++      .bind(project.id, Number(level === "final")).run();
++    expect((await call(`/api/projects/${project.id}/factory-handoff`, brief)).status).toBe(409);
++    expect(await count()).toEqual(before);
++  });
+   it("atomically links one factory intake and replays concurrent requests", async () => {
+     const project = await createProject(); await completeProject(project);
+     const path = `/api/projects/${project.id}/factory-handoff`, key = crypto.randomUUID();
+diff --git a/tests/integration/project-icv-gateway.spec.ts b/tests/integration/project-icv-gateway.spec.ts
+index 6a92bf45..2b592229 100644
+--- a/tests/integration/project-icv-gateway.spec.ts
++++ b/tests/integration/project-icv-gateway.spec.ts
+@@ -103,6 +103,18 @@ describe("project ICV executor",()=>{
+     expect(replay.status).toBe(200);expect(calls).toBe(1);
+     expect(await bindings.DB.prepare("SELECT status FROM project_icv_operations WHERE step_id=?").bind(step.id).first()).toEqual({status:"completed"});
+   });
++  it("does not invoke the executor when its capability was withdrawn after claim", async () => {
++    const { body } = await claim();
++    const infer = vi.fn(successful);
++    const registration = await bindings.DB.prepare("DELETE FROM capability_registry WHERE capability_name='analysis' RETURNING capability_id,created_at").first<{ capability_id: string; created_at: string }>();
++    try {
++      expect((await handleProjectICV(request(body), runtime, createExecutionContext(), infer)).status).toBe(409);
++      expect(infer).not.toHaveBeenCalled();
++    } finally {
++      await bindings.DB.prepare("INSERT INTO capability_registry VALUES(?,'analysis','analysis-icv',?)")
++        .bind(registration!.capability_id, registration!.created_at).run();
++    }
++  });
+   it("rejects fabricated inputs and leaves unknown provider outcomes fenced",async()=>{
+     const {step,body}=await claim();let calls=0;
+     expect((await handleProjectICV(request({...body,reviewedInputs:[{summary:"fabricated"}]}),runtime,createExecutionContext(),successful)).status).toBe(409);
+diff --git a/tests/integration/project-orchestration.spec.ts b/tests/integration/project-orchestration.spec.ts
+index 604701e7..ef52e306 100644
+--- a/tests/integration/project-orchestration.spec.ts
++++ b/tests/integration/project-orchestration.spec.ts
+@@ -125,6 +125,24 @@ describe("project orchestration", () => {
+     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
+     expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
+   });
++  it("withholds downstream approval and evidence after capability withdrawal", async () => {
++    const project = await createProject();
++    const parent = project.steps.find(s => s.stepKey === "research")!;
++    const child = project.steps.find(s => s.stepKey === "analysis")!;
++    const approve = (id: string) => call(`/api/projects/${project.id}/steps/${id}/review`, { reason: "Checked" });
++    await call(`/api/projects/${project.id}/start`, {});
++    try {
++      await bindings.DB.prepare("UPDATE icv_registry SET role='review' WHERE id='research-icv'").run();
++      expect((await approve(parent.id)).status).toBe(409);
++      await bindings.DB.prepare("UPDATE icv_registry SET role='research' WHERE id='research-icv'").run();
++      expect((await approve(parent.id)).status).toBe(200);
++      await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='research-icv'").run();
++      expect((await approve(child.id)).status).toBe(409);
++      expect(await projectFindings(bindings.DB, "governor", project.id, Date.now(), "research")).toEqual([]);
++    } finally {
++      await bindings.DB.prepare("UPDATE icv_registry SET role='research',status='active' WHERE id='research-icv'").run();
++    }
++  });
+   it("blocks review when the result journal conflicts with storage",async()=>{
+     const project=await createProject();
+     await call(`/api/projects/${project.id}/start`,{});
+diff --git a/tests/integration/research-runtime.spec.ts b/tests/integration/research-runtime.spec.ts
+index b4b4933c..2a76f555 100644
+--- a/tests/integration/research-runtime.spec.ts
++++ b/tests/integration/research-runtime.spec.ts
+@@ -273,6 +273,10 @@ describe("supervised research demonstration", () => {
+     const completion = await call(`/api/workflows/${workflowId}/complete`, "POST", { reason: "Reviewed submitted output" }, "synthetic-test-token", "manual-review-key");
+     expect(completion.status).toBe(200);
+     expect((await call(`/api/workflows/${workflowId}/complete`, "POST", { reason: "Reviewed submitted output" }, "synthetic-test-token", "manual-review-key")).status).toBe(200);
++    const reviewed = async () => (await report(bindings))?.observations.find(row => row.assignmentId === assignmentId);
++    expect(await reviewed()).toMatchObject({ review: "approved", reviewer: "governor" });
++    await bindings.DB.prepare("UPDATE research_reviews SET actor='unrelated' WHERE workflow_id=?").bind(workflowId).run();
++    expect(await reviewed()).toMatchObject({ review: null, reviewer: null, reviewedAt: null });
+   });
+ 
+   it("recovers a persisted execution abandoned before a result through the scheduled handler", async () => {
+diff --git a/tests/playwright/bemax-project-tracker.spec.ts b/tests/playwright/bemax-project-tracker.spec.ts
+index d68052ee..10b800a9 100644
+--- a/tests/playwright/bemax-project-tracker.spec.ts
++++ b/tests/playwright/bemax-project-tracker.spec.ts
+@@ -166,7 +166,9 @@ test("BE-MAX and Mission Control agree on the same proposal without granting exe
+     if (path === "/api/registry/icvs/research-icv") return route.fulfill({ json: {
+       id: "research-icv", role: "research", status: active ? "active" : "suspended",
+     } });
+-    if (path === "/api/projects") return route.fulfill({ json: { items: [project], nextCursor: null, hasMore: false } });
++    if (path === "/api/projects") return route.fulfill({ json: { items: [
++      { ...project, id: "foreign", actor: "other", name: "Foreign project" }, project,
++    ], nextCursor: null, hasMore: false } });
+     if (path === `/api/projects/${project.id}`) return route.fulfill({ json: project });
+     return route.continue();
+   });
+@@ -177,6 +179,7 @@ test("BE-MAX and Mission Control agree on the same proposal without granting exe
+     await expect(proposal).toContainText(active ? "Assignment assigned" : "not active");
+     await expect(proposal).toContainText("project_created · observed");
+     await expect(proposal.locator("button, a, input, form, [role=button]")).toHaveCount(0);
++    await expect(page.getByText("Foreign project", { exact: false })).toHaveCount(0);
+     return proposal.innerText();
+   };
+   for (active of [true, false]) {
+diff --git a/tests/playwright/portal-shell.spec.ts b/tests/playwright/portal-shell.spec.ts
+index 6cb63cce..01c1e800 100644
+--- a/tests/playwright/portal-shell.spec.ts
++++ b/tests/playwright/portal-shell.spec.ts
+@@ -79,7 +79,7 @@ test("opens and collapses the mobile companion by keyboard without covering the
+ 
+ test("keeps the selected project and specialized workspace state across intelligence mode", async ({ page, baseURL }) => {
+   const id = "wpux04-test-project";
+-  const project = { id, name: "Synthetic scoped project", module: "max-media", status: "queued", actor: "governor",
++  const project = { id, name: "Synthetic scoped project", module: "max-media", status: "queued", actor: "dev-bypass",
+     factoryHandoff: null, steps: [], dependencies: [], events: [] };
+   await page.route("**/api/projects?**", (route) => route.fulfill({ json: { items: [project], nextCursor: null } }));
+   await page.route(`**/api/projects/${id}`, (route) => route.fulfill({ json: project }));
+@@ -130,7 +130,7 @@ test("revokes workspace consent while a project read is unavailable and keeps it
+   let available = false;
+   const messages: string[] = [];
+   await page.route(`**/api/projects/${id}`, (route) => available
+-    ? route.fulfill({ json: { id, name: "Synthetic media context", module: "max-media", status: "queued",
++    ? route.fulfill({ json: { id, actor: "dev-bypass", name: "Synthetic media context", module: "max-media", status: "queued",
+       factoryHandoff: null, steps: [], dependencies: [], events: [] } })
+     : route.fulfill({ status: 404, json: { error: "Project not found" } }));
+   await page.route("**/api/bemax/chat", (route) => {
