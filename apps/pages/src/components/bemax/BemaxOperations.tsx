@@ -1,3 +1,4 @@
+import { useEffect, useReducer } from "react";
 import { getApprovals } from "../../api/approvals";
 import { Link } from "react-router-dom";
 import { runtimeList, scopedHistory, hostFailure, hostPreflight, type RunEvidence, provenanceSummary, runtimeSummary } from "../../api/runtime-readiness";
@@ -63,6 +64,24 @@ function GovernorDecisions() {
 
 export function BemaxOperations({ run }: { run?: RunEvidence }) {
   const { role, actorId } = useGovernor();
+  const [, refreshVerdict] = useReducer((revision: number) => revision + 1, 0);
+  const expiresAt = role === "Governor" ? run?.expiresAt : undefined;
+  useEffect(() => {
+    if (expiresAt === undefined || !Number.isFinite(expiresAt)) return;
+    // A grant can expire between polls. Re-evaluate on return from a throttled tab too.
+    let timer: number;
+    const checkExpiry = () => {
+      const remaining = expiresAt - Date.now();
+      if (remaining <= 0) refreshVerdict();
+      else timer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+    };
+    checkExpiry();
+    document.addEventListener("visibilitychange", refreshVerdict);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refreshVerdict);
+    };
+  }, [expiresAt]);
   const providerHealth = useApi(getProviders, 30000);
   const topology = useApi(getTopology, 15000);
   const health = useApi(getRuntimeHealth, 15000);

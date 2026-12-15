@@ -225,6 +225,8 @@ describe("host-bound kernel services", () => {
       local.DB.prepare("SELECT * FROM orchestration_steps WHERE project_id=? ORDER BY id"),
       local.DB.prepare("SELECT * FROM orchestration_events WHERE project_id=? ORDER BY id"),
       local.DB.prepare("SELECT * FROM max_core_records WHERE scope=? ORDER BY key"),
+      local.DB.prepare(`SELECT r.* FROM orchestration_results r
+        JOIN orchestration_steps s ON s.id=r.step_id WHERE s.project_id=? ORDER BY r.id`),
     ].map(async query => (await query.bind(scope.projectId).all()).results));
     const revoke = () => local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?")
       .bind(Date.now(), scope.sessionId).run();
@@ -323,12 +325,13 @@ describe("host-bound kernel services", () => {
     const { recoveredGatewayServices } = await import("../src/gateway");
     const infer = vi.fn(async () => ({ providerId: "workers-ai", output: { text: "Local draft" } }));
     const dispatch = await startProject(f, infer);
-    const [operations, steps] = await f.ledger();
+    const [operations, steps, , , results] = await f.ledger();
     expect(operations).toMatchObject([{ status: "completed" }]);
     expect(steps).toMatchObject([{ status: "review" }]);
     const draft = JSON.parse(String(operations![0]!.response));
     expect(draft).toMatchObject({ projectId: f.scope.projectId, icvId: f.scope.icvId,
       payload: { text: "Local draft", requiresReview: true } });
+    expect(results).toMatchObject([{ step_id: draft.stepId }]);
     const source = new Kernel();
     source.icvs.register(f.create({ pending: draft.stepId, total: draft.payload.text.length }));
     const journal = new ProvenanceRecorder();
@@ -362,6 +365,7 @@ describe("host-bound kernel services", () => {
     const dispatch = await startProject(f, infer);
     const before = await f.ledger();
     expect(before[0]).toMatchObject([{ status: "uncertain" }]);
+    expect(before[4]).toEqual([]);
     for (let i = 0; i < 2; i++) {
       const reads = await f.recover();
       expect(await reads.icvs!.list()).toMatchObject([{ state: "STOPPED" }]);
