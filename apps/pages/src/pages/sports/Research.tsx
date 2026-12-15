@@ -460,7 +460,7 @@ function Desk({
           {d.geometry.map((c) => (
             <p key={c.metric}>
               {c.metric} · {c.change} · {c.beneficiary ?? "withheld"} ·{" "}
-              {c.support} contexts{" "}
+              {c.support} matched opportunities{" "}
               {citations(
                 d.facts
                   .filter((f) => f.field.toLowerCase().includes("play"))
@@ -568,6 +568,7 @@ function Desk({
           </p>
           <details>
             <summary>Snapshot / policy / dossier hash</summary>
+            {d.dossierId && <p>{d.matchingPolicy} · NFL dossier {d.dossierId}</p>}
             {d.id} · {d.policy} · {d.digest}
           </details>
         </section>

@@ -195,3 +195,15 @@ describe("guarded D1 rollbacks", () => {
   });
 
 });
+
+it("reapplies empty investigation storage and refuses to discard audit history", async () => {
+  const down = bindings.TEST_ROLLBACKS["0057_sports_investigations"]!;
+  await bindings.DB.exec(down);
+  expect(await exists("sports_review_grants")).toBe(false);
+  await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
+  for (const name of ["sports_review_grants", "sports_review_audit", "sports_investigations"])
+    expect(await exists(name)).toBe(true);
+  await bindings.DB.prepare("INSERT INTO sports_review_audit(actor,action,status) VALUES ('fixture','catalog',200)").run();
+  await expect(bindings.DB.exec(down)).rejects.toThrow(/CHECK/);
+  expect(await bindings.DB.prepare("SELECT actor FROM sports_review_audit").first("actor")).toBe("fixture");
+});

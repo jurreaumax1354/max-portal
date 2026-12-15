@@ -6,7 +6,7 @@ export async function sportsReview(
   request: Request,
   db: D1Database,
   actor: { id: string; role: string } | null,
-  library?: Fetcher,
+  library?: Pick<Fetcher, "fetch">,
 ) {
   const url = new URL(request.url),
     action = url.pathname.split("/").pop()!,
@@ -124,14 +124,32 @@ export async function sportsReview(
         .first())
     )
       return reply({ error: "Grant expired or revoked" }, 403);
-    await reply({ sequence: identity });
-    return new Response(bytes, {
-      headers: {
-        "Cache-Control": "private, no-store",
-        "Content-Type": "video/webm",
-        "X-Sequence": identity,
-      },
+    // Validate the full edition and recheck the grant before serving any slice.
+    const headers = new Headers({
+      "Cache-Control": "private, no-store",
+      "Content-Type": "video/webm",
+      "Accept-Ranges": "bytes",
+      "X-Sequence": identity,
     });
+    const range = request.headers.get("Range");
+    let start = 0,
+      end = length - 1;
+    if (range !== null) {
+      const parts = /^bytes=(\d*)-(\d*)$/i.exec(range);
+      const first = parts?.[1],
+        last = parts?.[2];
+      start = first ? Number(first) : Math.max(0, length - Number(last));
+      if (first && last) end = Math.min(end, Number(last));
+      if ((!first && !last) || start > end) {
+        const error = await reply({ error: "Unsatisfiable film range" }, 416);
+        error.headers.set("Content-Range", `bytes */${length}`);
+        return error;
+      }
+      headers.set("Content-Range", `bytes ${start}-${end}/${length}`);
+    }
+    const status = range === null ? 200 : 206;
+    await reply({ sequence: identity }, status);
+    return new Response(bytes.slice(start, end + 1), { status, headers });
   }
   if (action === "review" && request.method === "GET") {
     const saved = (

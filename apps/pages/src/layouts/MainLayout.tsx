@@ -58,9 +58,13 @@ export function MainLayout() {
     if (from?.pathname !== pathname && navigationType !== "POP") window.scrollTo(0, 0);
   }, [pathname, hash, navigationType]);
 
+  // Focus on the opening commit, before keyboard users can move to a child.
+  useLayoutEffect(() => {
+    if (panelPreference) panel.current?.focus();
+  }, [panelPreference]);
+
   function openCompanion() {
     setPanelPreference(true);
-    requestAnimationFrame(() => panel.current?.focus());
   }
 
   function closeCompanion() {
