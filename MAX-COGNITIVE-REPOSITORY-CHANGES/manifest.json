@@ -1,0 +1,324 @@
+{
+  "repository": "jurreaumax1354/max-portal",
+  "base": "c4ffbc8a111ca63c91fb7ddd0010a11ccd5bd3bb",
+  "head": "592b31139693ba12e0ba0fee1ef76b257e23ea38",
+  "head_tree": "dc52df3c0db395fec88fcf876dc0e46df67357d7",
+  "changed_files": [
+    {
+      "status": "A",
+      "path": "MAX-recovery-001/recovery-bundles/MAX-COGNITIVE-RECONCILE-001/MAX-COGNITIVE-RECONCILE-001.bundle",
+      "git_blob": "604593e7741dfdf130c1fe766fc5298e8f54b92f",
+      "sha256": "a6ccd8a229c0973a4b260a6d7d272145e420f8d0e07534cbb51d76b0aefdbd59",
+      "size": 25684
+    },
+    {
+      "status": "A",
+      "path": "MAX-recovery-001/recovery-bundles/MAX-COGNITIVE-RECONCILE-001/MAX-COGNITIVE-RECONCILE-001.patch",
+      "git_blob": "cf3b906737668ec02a37504dad80e7431df253e6",
+      "sha256": "eb084994c7bada223e4704a149245dfce314c43507f519f3b8d27a81ff48bd00",
+      "size": 54830
+    },
+    {
+      "status": "M",
+      "path": "apps/pages/src/components/bemax/BemaxProjectTracker.tsx",
+      "git_blob": "dc13b1a33b1bac2c96fec5815fd756b87a56ac47",
+      "sha256": "51c0b5079c09424b03966118877f3406f736398be2434cf7f62d20f795c58925",
+      "size": 8520
+    },
+    {
+      "status": "M",
+      "path": "apps/pages/src/layouts/MainLayout.tsx",
+      "git_blob": "10f1b2b433b7ff2b1a2b341c4b375f6d931bc8d4",
+      "sha256": "7c3747d70771534b522eff287457647983acc6caf0cde7c5a65694239c97ae57",
+      "size": 5769
+    },
+    {
+      "status": "M",
+      "path": "apps/pages/src/pages/mission-control/components/ProjectPanel.tsx",
+      "git_blob": "5fb74b5d3c7ec93c387699f654cc52e4b5ee04e4",
+      "sha256": "995526a55866a8e2afc65bfbbda8874d658b38186102ba0d4b2c62852224e42c",
+      "size": 15626
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/bemax/conversation/turn.ts",
+      "git_blob": "20137b0fa6e71259f39ea9fa218e0169a292bf46",
+      "sha256": "cd85fbc5c77520164bf0b55de1f1583460f75c5f07f081cf8d16b9bf9cd42c18",
+      "size": 9606
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/bemax/evidence/project.ts",
+      "git_blob": "06752b3ca465f79176197a22b8c36852c75a4a51",
+      "sha256": "e259ccd7aba986c440a9bfa0eacbdefb2aca5c7ad0e373ac278e42618501dc4b",
+      "size": 4804
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/bemax/retrieval/d1-repository.ts",
+      "git_blob": "ff91d93783e4221c077a06db87748a63cc7e4f80",
+      "sha256": "cef9c2eb861b6a7fe354f284e91060dbd5380310e339b8d6d412f99df65d8013",
+      "size": 9043
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/bemax/retrieval/service.ts",
+      "git_blob": "02d6c950eb45f90c7b4f7f6b0f69bfe825473798",
+      "sha256": "6284dc8e3b440638fd5a9431b1de04a9437ecc66f3769148e824ac68873db9ae",
+      "size": 1899
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/gateway.ts",
+      "git_blob": "e427745769a7abf137980ee100a4b98de1a67982",
+      "sha256": "94dd55d2df18ede860ce7bc2ce817c61552c18e6833cf072ff294c7689bfea2a",
+      "size": 6161
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/icvs/continuity.ts",
+      "git_blob": "bb8af7f53914f933d3496721777f626630ce75b6",
+      "sha256": "6a041989192189f6fc875c128e36a3d69f460a1f5683ef8c6e7ce255fca57239",
+      "size": 10798
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/project-evidence.ts",
+      "git_blob": "24d132778d66a86a4b82da7ea28ed8b9b2034fc7",
+      "sha256": "57cb3a9ce2c87e2c2917b82c631aa6add875fa81356e0348b1734b26f70168b2",
+      "size": 5383
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/project-icv-gateway.ts",
+      "git_blob": "442fcf8e957f998f7f9ed0c2a75ffb73e9e90c5f",
+      "sha256": "9bf2bb4e4bb60c077a665f76607e79101715767a18bf0212e2f6b4b8412169fa",
+      "size": 13398
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/src/routes/projects.ts",
+      "git_blob": "9053b278c8ad4a2efd55aa1e4b8bdfa65179b605",
+      "sha256": "77f345eae623aa5a04d3e8875a322a75cd874a17b988ed3cbc232ed8039e056a",
+      "size": 34001
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/test/bemax-turn-integrity.test.ts",
+      "git_blob": "acaf8cb430f729c5434a4b4bbb821213ea2d8852",
+      "sha256": "e0ef377b88aa760d375c1981bd1d3fb4e63c36f24a0a86b14152d1a0a46633c2",
+      "size": 6865
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/test/gateway.test.ts",
+      "git_blob": "b4635b98c4278e835ca3aa43467b3c96fa9d0c52",
+      "sha256": "454fbfebb7c37da352afd732618efeb5b6a98856b86baf4e51901077153300d9",
+      "size": 35343
+    },
+    {
+      "status": "M",
+      "path": "apps/worker/test/max-core-storage.test.ts",
+      "git_blob": "0fba692ec320d22a10e7a0f9637642ad1c940760",
+      "sha256": "c87105b89f6001fa4b4784e14a439dceae178f628aa02213ac9ad8cf0b54af9c",
+      "size": 4966
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-001-P4-REVIEW-DOSSIER.md",
+      "git_blob": "41e5f031f9e0de349000e4853659ca69a5d617ee",
+      "sha256": "fe6453776af4fa1834a67ecd00e6b0192c1a2ad56b7441a72a5663f45e23a570",
+      "size": 11233
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-001-RECOVERY-REGISTER.md",
+      "git_blob": "7d20455a4b298a8a17dd358de10c9b4c1d95a962",
+      "sha256": "e51a1f3c434f12a955d5232ad3a228a590517b9e77fa6ac09b1b088fbc771433",
+      "size": 6348
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-001.md",
+      "git_blob": "2a4da73cbed13c847ec63c2c46944302a0d7f6dd",
+      "sha256": "9d75fa82a0404f980221c5510ca04a0be76d3b6bf5bdd182db40f2bf1f591adf",
+      "size": 9491
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-002-ARTIFACT-CUSTODY.md",
+      "git_blob": "1fa71e9a7e5b4e0b897c92c31b98292bb1382a8e",
+      "sha256": "d82103a5f1cc5c69fa2d081f0c831190f5b76f3eb4c544b2a4de8913e12706d9",
+      "size": 4747
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-002-HISTORICAL-RECOVERY.md",
+      "git_blob": "a2220607c81cec2d5033fc148f3ff0f033e374ff",
+      "sha256": "005e15afd5e8f13d76a340773eaaa7cc998845a4ac0084b1737a4ab4ef8f6f80",
+      "size": 4320
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RECONCILE-002.md",
+      "git_blob": "dd7c4d35dcf38c034fcc4f6944c8ad73aa5a19a0",
+      "sha256": "067351d4ddae1127709a3738cf917262ed1526508069707254fa731b5be93ddd",
+      "size": 5718
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-REPO-CHECK-001-GAP-REGISTER.md",
+      "git_blob": "85415f7a1974bb0e85a766d07dd4722162bad1bf",
+      "sha256": "f16eb90ae8c1fcedd39c95a2768c47c1066b0057eaaf1a39945aeb943a9a2891",
+      "size": 11922
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-REPO-CHECK-001.md",
+      "git_blob": "48eb914a32c30ea4cb5b586a3fe77f25467e0cd2",
+      "sha256": "8c75e83e6ca6a046a8f78b7c97d75a225b9a7844717b38cbd1a612408da325cb",
+      "size": 27499
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-001-TEST-PLAN.md",
+      "git_blob": "b139808b138ac11aa09ad95220882bbc462196d7",
+      "sha256": "d4fa2937270ccf0f80091cbf74f5e18990d76954aeb096c9165bc73c5d762eed",
+      "size": 5598
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-001.md",
+      "git_blob": "2cf5491b6f85b2db7f49d2a8b16b2f10dcbcc6b2",
+      "sha256": "1e182a952a318217d93fcdbf2ab1440e56867e1157eaff0be45dbe576b335338",
+      "size": 7698
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-002-HOST-AUTHORIZATION-PACKET.md",
+      "git_blob": "574121dcbfbfcf99507778219eb592afe879704a",
+      "sha256": "1c2c61874a61e536a9ed118a282f1e2755c8283fb317dae26b9b89ecca65a7c1",
+      "size": 6387
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-002-INDEPENDENT-RECOVERY-PROTOCOL.md",
+      "git_blob": "ca4d1806551ec01c60332dd0e17c43b712bbe4ed",
+      "sha256": "2340846c07b577d7ca576373bc771f20b56133c94599ba2eaef04104738c8759",
+      "size": 6093
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-002-OWNERSHIP-REGISTER.md",
+      "git_blob": "1a3645f88b42bd89f28423419ecdc2ab80010483",
+      "sha256": "3a3cf26028cca32b5a8943a1a3693f9984104c9fe30af2d2186145bf07a7d4ad",
+      "size": 3840
+    },
+    {
+      "status": "A",
+      "path": "docs/architecture/audits/MAX-COGNITIVE-RUNTIME-INTEGRATION-002.md",
+      "git_blob": "1d4c5bcb6509d29c9e672becbaf7488f9e640548",
+      "sha256": "5e44e55eaa2aeb41ad4935e9fcde8fe641948829b67fe826d136dd64827e9cf3",
+      "size": 10345
+    },
+    {
+      "status": "M",
+      "path": "max-core/provenance/ProvenanceRecorder.ts",
+      "git_blob": "38b30d573449f1ffeb6ce4fd47e6ec69b4600ada",
+      "sha256": "07ffcf63ec5fc179f02a22f54931955878e22760af48102d77672b513248174b",
+      "size": 3615
+    },
+    {
+      "status": "M",
+      "path": "max-core/simulation/engine.ts",
+      "git_blob": "25778040efbae80ad225926e93e537320a920c1f",
+      "sha256": "25881350d7f6c627866dbe07de88eb75bc853c2a53112918517965f789f5b452",
+      "size": 6961
+    },
+    {
+      "status": "M",
+      "path": "max-core/state/value.ts",
+      "git_blob": "6b859a7ce93a6e35a5617100e3f11666fc76b00a",
+      "sha256": "58a2e175d112714f76f1e407c3ffff8726bf84b56403d3b540985d01aeef3f34",
+      "size": 2102
+    },
+    {
+      "status": "M",
+      "path": "max-core/test/provenance.test.ts",
+      "git_blob": "da2b8906b4d3648553da138717054d55bbb0f75a",
+      "sha256": "7425dcb4b2d99ecf6c9072fb7fa51f2cdd8181ac3288b545f1a181843e25994e",
+      "size": 3741
+    },
+    {
+      "status": "M",
+      "path": "services/api-gateway/src/services/host-checkpoint.ts",
+      "git_blob": "ad6c9ea28950832b9c99d1c1ab615d451270350e",
+      "sha256": "eed4b8e3c87df14c5e4507ab9ba68a289896715c5b27d0840e84326299ef0dfe",
+      "size": 4470
+    },
+    {
+      "status": "M",
+      "path": "tests/integration/project-factory-handoff.spec.ts",
+      "git_blob": "94d9dd5433ea536430d2718f3a56305db4c09c58",
+      "sha256": "f12038c1b4e0e98e40e48a20d1f99f14cf3404a6643faf6d056e5022712aa1a4",
+      "size": 6979
+    },
+    {
+      "status": "M",
+      "path": "tests/integration/project-icv-gateway.spec.ts",
+      "git_blob": "2b592229d2b31a73d6ce231a058018d04f85eda0",
+      "sha256": "46c21a98a401fdb5c11af52dc14db76f8136e6ea007847f390d98428f9b1bbde",
+      "size": 18331
+    },
+    {
+      "status": "M",
+      "path": "tests/integration/project-orchestration.spec.ts",
+      "git_blob": "ef52e3066290d025847e424387c27cdd0fe6f513",
+      "sha256": "d09e2b4f3b7abaf78452efe5697521ad972c4bf43ca8f1777026223b5179142b",
+      "size": 49775
+    },
+    {
+      "status": "M",
+      "path": "tests/integration/research-runtime.spec.ts",
+      "git_blob": "2a76f5559892b64dc5d7ec400f977bf16f27aefc",
+      "sha256": "8f079af7df34b79c6122a098a209e0cfa629b1365c74ee2d1761788b567e1811",
+      "size": 54745
+    },
+    {
+      "status": "M",
+      "path": "tests/playwright/bemax-project-tracker.spec.ts",
+      "git_blob": "10b800a981ad61574ebae84db35cae6a0fc019db",
+      "sha256": "22b5d0befc631a821446595a4d645d4633ffb19d34348a80acd51a69c89e58a3",
+      "size": 11740
+    },
+    {
+      "status": "M",
+      "path": "tests/playwright/portal-shell.spec.ts",
+      "git_blob": "01c1e800c0724d6463bba101653d0884e74cb973",
+      "sha256": "17056609efda1309c188aad86380a2219758149b39e86bf4ae420a17918893c7",
+      "size": 10562
+    }
+  ],
+  "artifacts": {
+    "patches/cumulative-branch-changes.patch": {
+      "sha256": "a526e1ced1ed0c4387a47747d86430baf83fe581a8c3c12d8b87e0b59862f426",
+      "size": 288168
+    },
+    "patches/runtime-only-against-52b6cc0f.patch": {
+      "sha256": "3a29c6a68fbdbd9b0a953f78c583ea652424a6fd0439aac0f5da42e02a48d16b",
+      "size": 16501
+    },
+    "history/MAX-COGNITIVE-task.bundle": {
+      "sha256": "bc22a8510bb236db2493dcc81c6274d3c091f16935172e960b1b929ab94f4db9",
+      "size": 116284
+    },
+    "history/MAX-COGNITIVE-RUNTIME-INTEGRATION-002.bundle": {
+      "sha256": "ed05f31a92ad04069b7f1c0f54896c03b37d718d37a201e93c0d2d95882c79a6",
+      "size": 18462
+    },
+    "README.txt": {
+      "sha256": "cb58ab092108370ec8857773e7099b81a88ee9c1a825703bd4239861d29e933d",
+      "size": 1143
+    }
+  }
+}
