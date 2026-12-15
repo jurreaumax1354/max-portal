@@ -1,3 +1,4 @@
+import { validateTurnReceipt } from "../conversation/turn.js";
 import { statements } from "../memory-consolidation/extractor.js";
 import { memoryFinding } from "../evidence/qualification.js";
 import type { MemoryNode, MemoryNodeType } from "../memory-graph/types.js";
@@ -11,6 +12,30 @@ interface MemoryRow {
   content: string;
   created_at: string;
   metadata: string | null;
+}
+
+// Read the receipt and its durable siblings in the same snapshot as the scoped node.
+// Only the selected node may be returned; sibling data is used for integrity checks only.
+function canonicalSource(node: MemoryNode, source: string | null): boolean {
+  if (!source) return false;
+  try {
+    const { text, request, reply, siblings } = JSON.parse(source);
+    const receipt = JSON.parse(reply);
+    if (!statements(text).includes(node.content) || !Array.isArray(receipt?.memoriesCreated) ||
+        !receipt.memoriesCreated.includes(node.id)) return false;
+    // Historical singleton quotations predate both request metadata and alias maps.
+    if (request === null) return Object.keys(receipt).length === 1 && receipt.memoriesCreated.length === 1;
+    const { webSearch } = JSON.parse(request);
+    if (typeof webSearch !== "boolean") return false;
+    const expected = validateTurnReceipt(receipt, node.ownerId, String(node.metadata?.conversationId),
+      (node.metadata?.sourceMessageIds as string[])[0]!, text, node.createdAt, webSearch);
+    return expected.memories.every((memory, i) => {
+      const stored = siblings[receipt.memoriesCreated[i]];
+      return stored?.type === memory.type && stored.content === memory.summary;
+    });
+  } catch {
+    return false;
+  }
 }
 
 /** Owner-scoped D1 implementation of the memory retrieval contract. */
@@ -35,13 +60,20 @@ export class D1MemoryRepository implements MemoryRepository {
     ), hidden AS (
       SELECT meta FROM scoped WHERE id NOT IN (SELECT id FROM eligible)
     ) SELECT n.id,n.owner_id,n.type,n.label,n.content,n.created_at,n.metadata,
-      (SELECT u.content FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
+      (SELECT json_object('text',u.content,'request',u.metadata,'reply',a.metadata,'siblings',(
+        SELECT json_group_object(m.id,json_object('type',m.type,'content',m.content))
+        FROM json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata END,'$.memoriesCreated') ids
+        JOIN bemax_memory_nodes m ON m.id=ids.value AND m.owner_id=n.owner_id AND m.created_at=a.created_at
+        WHERE json_valid(m.metadata) AND json_extract(m.metadata,'$.conversationId')=u.conversation_id
+          AND json_extract(m.metadata,'$.source')='conversation-consolidation'
+          AND json_array_length(m.metadata,'$.sourceMessageIds')=1
+          AND json_extract(m.metadata,'$.sourceMessageIds[0]')=u.id))
+        FROM bemax_messages u JOIN bemax_messages a ON a.conversation_id=u.conversation_id AND a.id='reply-'||u.id
         WHERE u.conversation_id=json_extract(n.meta,'$.conversationId') AND u.id=json_extract(n.meta,'$.sourceMessageIds[0]')
         AND json_extract(n.meta,'$.source')='conversation-consolidation' AND u.role='user' AND a.role='assistant'
         AND u.created_at<=n.created_at AND a.created_at=n.created_at
         AND json_array_length(n.meta,'$.sourceMessageIds')=1
-        AND json_type(a.metadata,'$.memoriesCreated')='array'
-        AND EXISTS (SELECT 1 FROM json_each(a.metadata,'$.memoriesCreated') WHERE value=n.id)) AS source_text,
+      ) AS turn_source,
       EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.target_id=n.id
         AND e.relation IN ('corrects','supersedes') AND NOT EXISTS (SELECT 1 FROM eligible x WHERE x.id=e.source_id))
       OR EXISTS (SELECT 1 FROM bemax_memory_edges e WHERE e.owner_id=?1 AND e.source_id=n.id
@@ -53,7 +85,7 @@ export class D1MemoryRepository implements MemoryRepository {
       FROM eligible n ORDER BY n.created_at DESC,n.id LIMIT 201`,
       )
       .bind(owner, project)
-      .all<MemoryRow & { source_text: string | null; hidden_correction: number; corrections: string }>();
+      .all<MemoryRow & { turn_source: string | null; hidden_correction: number; corrections: string }>();
     if (rows.results.length > 200) throw new Error("Evidence scope exceeds the safe evaluation window");
     const nodes = rows.results.map((row) => this.toNode(row));
     const ids = new Set(nodes.map((n) => n.id));
@@ -69,7 +101,7 @@ export class D1MemoryRepository implements MemoryRepository {
       const successor = node.metadata?.supersededBy;
       if (typeof successor === "string" && ids.has(successor)) replacements.add(successor);
       const row = rows.results[i]!;
-      const canonical = row.source_text !== null && statements(row.source_text).includes(node.content);
+      const canonical = canonicalSource(node, row.turn_source);
       const finding = memoryFinding(node, canonical, [...replacements].sort(), now);
       const links = [node.metadata?.supersedes, node.metadata?.corrects, successor];
       if (

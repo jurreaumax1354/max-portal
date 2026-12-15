@@ -1,6 +1,6 @@
 import type { SyncStorage } from "../../../../max-core/storage/index.js";
 import { ProvenanceRecorder } from "../../../../max-core/provenance/ProvenanceRecorder.js";
-import type { ProvenanceReplay } from "../../../../max-core/provenance/ProvenanceTypes.js";
+import type { ProvenanceEvent } from "../../../../max-core/provenance/ProvenanceEvent.js";
 import type { Kernel } from "../../../../max-core/runtime/index.js";
 import { captureRuntimeSnapshot, restoreRuntimeSnapshot, type RecoveryFactories } from "../../../../max-core/runtime/recovery/RecoveryPolicy.js";
 
@@ -33,7 +33,9 @@ export async function saveHostCheckpoint(storage: SyncStorage, scope: Scope, ker
 }
 
 export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scope, receipt: string,
-  factories: RecoveryFactories, replay: ProvenanceReplay<T>) {
+  factories: RecoveryFactories, replay: (state: T | undefined, event: ProvenanceEvent) => T | Promise<T>,
+  authorize?: () => Promise<void>) {
+  await authorize?.();
   const key = scopeKey(scope);
   await storage.recover();
   const text = await storage.get(`kernel:${key}:${receipt}`);
@@ -46,7 +48,19 @@ export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scop
     if (event.entityId !== scope.projectId || event.source !== scope.icvId) throw new Error("Checkpoint scope mismatch");
     recorder.record(event);
   }
-  if (!recorder.verify(scope.projectId, replay).valid) throw new Error("Checkpoint replay failed");
+  // Establish complete lineage before exposing even the first event to the comparator.
+  if (!recorder.verify(scope.projectId, () => undefined).valid) throw new Error("Checkpoint replay failed");
+  let state: T | undefined;
+  for (const event of recorder.list()) {
+    await authorize?.();
+    try {
+      state = await replay(state, event);
+    } catch (cause) {
+      throw new Error("Checkpoint replay failed", { cause });
+    }
+  }
+  await authorize?.();
   const kernel = await restoreRuntimeSnapshot(saved.snapshot, factories);
+  await authorize?.();
   return { kernel, recorder };
 }

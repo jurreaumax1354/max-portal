@@ -65,6 +65,24 @@ it("recovers a witnessed ICV checkpoint from local D1 without dispatching work",
       if (next !== result) throw new Error("unexpected output");
       return next;
     });
+  const visited: string[] = [];
+  await expect(recoverHostCheckpoint<number>(storage(), scope, receipt, factories, async (_, entry) => {
+    visited.push(entry.id);
+    await Promise.resolve();
+    throw new Error("delayed mismatch");
+  })).rejects.toThrow("replay failed");
+  expect(visited).toEqual(["first"]);
+  const awaited = await recoverHostCheckpoint<number>(storage(), scope, receipt, factories, async (sum = 0, entry) => {
+    const { add, result } = entry.payload as { add: number; result: number };
+    await Promise.resolve();
+    if (sum + add !== result) throw new Error("divergence");
+    return sum + add;
+  });
+  expect(awaited.kernel.running).toBe(false);
+  expect(awaited.recorder.list()).toEqual(journal.list());
+  const incomplete = new ProvenanceRecorder();
+  incomplete.record({ ...event, dependencies: ["absent"] });
+  await expect(saveHostCheckpoint(storage(), scope, kernel, incomplete)).rejects.toThrow("Incomplete");
   const restored = await recover(scope.projectId, receipt);
   expect(restored.kernel.runtime.status(scope.icvId).state).toBe("STOPPED");
   expect(restored.recorder.list()).toEqual(journal.list());

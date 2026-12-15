@@ -53,7 +53,14 @@ export class ProvenanceRecorder implements ProvenanceRepository {
           throw new Error(`Missing previous event dependency in ${event.id}`);
         last.set(event.entityId, event.id);
       }
-      for (const event of relevant) state = replay(state, copyJson(event));
+      for (const event of relevant) {
+        state = replay(state, copyJson(event));
+        if (typeof (state as { then?: unknown } | null)?.then === "function") {
+          // A rejected callback must not become an unhandled rejection after this sync call returns.
+          void Promise.resolve(state).catch(() => undefined);
+          throw new Error("Asynchronous replay requires an awaited verifier");
+        }
+      }
       return { valid: true, divergence: 0 };
     } catch (error) {
       return { valid: false, divergence: 1, reason: error instanceof Error ? error.message : "Replay failed" };

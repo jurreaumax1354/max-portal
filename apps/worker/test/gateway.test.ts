@@ -214,7 +214,33 @@ describe("host-bound kernel services", () => {
     expect((await read("/api/provenance/one")).status).toBe(404);
     await local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId).run();
     expect((await read(`/api/icvs/${icvId}`)).status).toBe(200);
-    await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
+    const { recoveredGatewayServices } = await import("../src/gateway");
+    const { saveHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
+    const { D1SyncStore, DurableObjectSync, MemoryStorage, SyncStorage } = await import("../../../max-core/index");
+    await local.DB.prepare((env as unknown as { MAX_CORE_SCHEMA: string }).MAX_CORE_SCHEMA).run();
+    const store = () => new SyncStorage(new MemoryStorage(), new DurableObjectSync(new D1SyncStore(local.DB, "host")), crypto.randomUUID());
+    const scope = { ownerId, sessionId, projectId, icvId };
+    const isolated = new Kernel();
+    isolated.icvs.register(factory(icvId)());
+    const journal = new ProvenanceRecorder();
+    journal.record(event);
+    journal.record({ ...event, id: "two", dependencies: ["one"], payload: 2 });
+    const digest = await saveHostCheckpoint(store(), scope, isolated, journal);
+    let constructions = 0;
+    const factories = { icvs: new Map([[icvId, () => { constructions++; return factory(icvId)(); }]]), objects: new Map() };
+    const restored = await recoveredGatewayServices<number>(req, local, scope, store(), digest, factories, async (state = 0, item) => {
+      if (state + 1 !== item.payload) throw new Error("divergence");
+      return state + 1;
+    });
+    expect(await (await read("/api/runtime/icvs", restored)).json()).toEqual([expect.objectContaining({ state: "STOPPED" })]);
+    const seen: string[] = [];
+    await expect(recoveredGatewayServices(req, local, scope, store(), digest, factories, async (_, item) => {
+      seen.push(item.id);
+      await local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
+    })).rejects.toMatchObject({ status: 404 });
+    expect(seen).toEqual(["one"]);
+    expect(constructions).toBe(1);
+    expect((await read("/api/provenance", restored)).status).toBe(404);
     expect((await read(`/api/icvs/${icvId}`)).status).toBe(404);
     expect((await read("/api/provenance")).status).toBe(404);
   });

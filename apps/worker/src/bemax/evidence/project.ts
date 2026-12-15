@@ -1,4 +1,4 @@
-import { reviewJournal, storedEvidence, readyDependencies } from "../../project-evidence.js";
+import { registeredDependency, reviewJournal, storedEvidence, readyDependencies } from "../../project-evidence.js";
 import { maximumAgeDays } from "../../research-source.js";
 import { researchAttribution } from "../../icvs/continuity.js";
 import { timestamp, type Finding, type Evidence } from "./qualification.js";
@@ -24,7 +24,7 @@ export async function projectFindings(
     FROM orchestration_steps dep JOIN orchestration_projects p ON p.id=dep.project_id
     JOIN orchestration_results r ON r.step_id=dep.id JOIN orchestration_reviews v ON v.step_id=dep.id AND v.project_id=p.id AND v.actor=p.actor AND v.decision='approved' AND length(trim(v.reason))>0
     WHERE p.id=? AND p.actor=? AND p.status IN ('running','review','completed')
-      AND dep.status='completed' AND ${storedEvidence}
+      AND dep.status='completed' AND ${registeredDependency} AND ${storedEvidence}
       AND EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.id=dep.id AND ${readyDependencies})
     ORDER BY dep.step_key LIMIT 9`,
     )

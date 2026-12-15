@@ -125,6 +125,24 @@ describe("project orchestration", () => {
     expect(await bindings.DB.prepare("SELECT status FROM icv_assignments WHERE id=?").bind(analysisStep.assignmentId).first()).toEqual({status:"completed"});
     expect((await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflow_history WHERE workflow_id=?").bind(analysisStep.workflowId).first<{n:number}>())?.n).toBeGreaterThan(2);
   });
+  it("withholds downstream approval and evidence after capability withdrawal", async () => {
+    const project = await createProject();
+    const parent = project.steps.find(s => s.stepKey === "research")!;
+    const child = project.steps.find(s => s.stepKey === "analysis")!;
+    const approve = (id: string) => call(`/api/projects/${project.id}/steps/${id}/review`, { reason: "Checked" });
+    await call(`/api/projects/${project.id}/start`, {});
+    try {
+      await bindings.DB.prepare("UPDATE icv_registry SET role='review' WHERE id='research-icv'").run();
+      expect((await approve(parent.id)).status).toBe(409);
+      await bindings.DB.prepare("UPDATE icv_registry SET role='research' WHERE id='research-icv'").run();
+      expect((await approve(parent.id)).status).toBe(200);
+      await bindings.DB.prepare("UPDATE icv_registry SET status='suspended' WHERE id='research-icv'").run();
+      expect((await approve(child.id)).status).toBe(409);
+      expect(await projectFindings(bindings.DB, "governor", project.id, Date.now(), "research")).toEqual([]);
+    } finally {
+      await bindings.DB.prepare("UPDATE icv_registry SET role='research',status='active' WHERE id='research-icv'").run();
+    }
+  });
   it("blocks review when the result journal conflicts with storage",async()=>{
     const project=await createProject();
     await call(`/api/projects/${project.id}/start`,{});

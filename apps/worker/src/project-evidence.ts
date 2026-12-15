@@ -9,6 +9,11 @@ export function operationHash(env: Env, body: unknown, template: string | null) 
   return sha256(JSON.stringify({ body, providerId, model, ...(template ? { template } : {}) }));
 }
 
+// Retain historical observations, but never reuse a withdrawn capability as current authority.
+export const registeredDependency = `EXISTS (SELECT 1 FROM capability_registry c
+  JOIN icv_registry i ON i.id=c.default_icv_id AND i.role=c.capability_name
+  WHERE c.capability_name=dep.capability AND i.id=dep.icv_id AND i.status='active')`;
+
 // dep is the step under examination. No inner join may silently drop a dependency.
 export const storedEvidence = `EXISTS (
   SELECT 1 FROM orchestration_results r JOIN orchestration_projects owner ON owner.id=dep.project_id
@@ -42,7 +47,7 @@ export const reviewJournal = `EXISTS (
     AND (SELECT count(*) FROM orchestration_events x WHERE x.step_id=v.step_id AND x.project_id=v.project_id
       AND x.event_type IN ('result_stored','review_recorded'))=2
 )`;
-export const approvedEvidence = `(dep.status='completed' AND ${storedEvidence} AND EXISTS (
+export const approvedEvidence = `(dep.status='completed' AND ${registeredDependency} AND ${storedEvidence} AND EXISTS (
   SELECT 1 FROM orchestration_reviews v JOIN orchestration_projects owner ON owner.id=v.project_id
   WHERE v.project_id=dep.project_id AND v.step_id=dep.id AND v.actor=owner.actor AND v.decision='approved'
     AND ${reviewJournal} AND length(trim(v.reason))>0

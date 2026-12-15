@@ -47,6 +47,17 @@ describe("reviewed project factory handoff", () => {
     expect((await call(`/api/projects/${project.id}/factory-handoff`, brief, crypto.randomUUID(), otherRuntime, "second-governor-token")).status).toBe(409);
     expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM project_factory_handoffs WHERE project_id=?").bind(project.id).first()).toEqual({ n: 0 });
   });
+  it.each(["final", "step"])("rolls back intake after disputed %s review", async (level) => {
+    const project = await createProject();
+    await completeProject(project);
+    const count = () => bindings.DB.prepare("SELECT count(*) AS n FROM products").first();
+    const before = await count();
+    await bindings.DB.prepare(`UPDATE orchestration_events SET actor='unrelated'
+      WHERE project_id=? AND event_type='review_recorded' AND (step_id IS NULL)=?`)
+      .bind(project.id, Number(level === "final")).run();
+    expect((await call(`/api/projects/${project.id}/factory-handoff`, brief)).status).toBe(409);
+    expect(await count()).toEqual(before);
+  });
   it("atomically links one factory intake and replays concurrent requests", async () => {
     const project = await createProject(); await completeProject(project);
     const path = `/api/projects/${project.id}/factory-handoff`, key = crypto.randomUUID();

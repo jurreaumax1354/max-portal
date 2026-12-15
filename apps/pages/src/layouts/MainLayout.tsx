@@ -58,9 +58,17 @@ export function MainLayout() {
     if (from?.pathname !== pathname && navigationType !== "POP") window.scrollTo(0, 0);
   }, [pathname, hash, navigationType]);
 
+  const focusOnReveal = useRef(false);
+  useLayoutEffect(() => {
+    if (visible && focusOnReveal.current) {
+      focusOnReveal.current = false;
+      panel.current?.focus();
+    }
+  }, [visible]);
+
   function openCompanion() {
+    focusOnReveal.current = true;
     setPanelPreference(true);
-    requestAnimationFrame(() => panel.current?.focus());
   }
 
   function closeCompanion() {

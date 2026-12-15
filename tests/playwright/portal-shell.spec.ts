@@ -79,7 +79,7 @@ test("opens and collapses the mobile companion by keyboard without covering the 
 
 test("keeps the selected project and specialized workspace state across intelligence mode", async ({ page, baseURL }) => {
   const id = "wpux04-test-project";
-  const project = { id, name: "Synthetic scoped project", module: "max-media", status: "queued", actor: "governor",
+  const project = { id, name: "Synthetic scoped project", module: "max-media", status: "queued", actor: "dev-bypass",
     factoryHandoff: null, steps: [], dependencies: [], events: [] };
   await page.route("**/api/projects?**", (route) => route.fulfill({ json: { items: [project], nextCursor: null } }));
   await page.route(`**/api/projects/${id}`, (route) => route.fulfill({ json: project }));
@@ -130,7 +130,7 @@ test("revokes workspace consent while a project read is unavailable and keeps it
   let available = false;
   const messages: string[] = [];
   await page.route(`**/api/projects/${id}`, (route) => available
-    ? route.fulfill({ json: { id, name: "Synthetic media context", module: "max-media", status: "queued",
+    ? route.fulfill({ json: { id, actor: "dev-bypass", name: "Synthetic media context", module: "max-media", status: "queued",
       factoryHandoff: null, steps: [], dependencies: [], events: [] } })
     : route.fulfill({ status: 404, json: { error: "Project not found" } }));
   await page.route("**/api/bemax/chat", (route) => {

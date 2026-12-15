@@ -47,7 +47,12 @@ LEFT JOIN orchestration_reviews v ON v.step_id=s.id AND v.project_id=p.id AND v.
 LEFT JOIN research_resolutions res ON res.workflow_id=w.workflow_id AND res.icv_id=a.icv_id AND s.id IS NULL
 LEFT JOIN research_executions e ON e.assignment_id=a.id AND e.workflow_id=w.workflow_id AND s.id IS NULL
 LEFT JOIN workflow_results r ON r.execution_id=e.id AND r.assignment_id=a.id AND r.workflow_id=w.workflow_id AND r.icv_id=a.icv_id
-LEFT JOIN research_reviews rr ON rr.workflow_id=r.workflow_id
+LEFT JOIN research_reviews rr ON rr.workflow_id=r.workflow_id AND rr.actor=w.updated_by
+  AND w.status='completed' AND length(trim(rr.reason))>0
+  AND julianday(rr.reviewed_at) BETWEEN julianday(r.created_at) AND julianday('now')
+  AND (SELECT count(*)=1 AND (j.actor,j.assignment_id,j.icv_id,j.correlation_id,j.created_at,json_extract(j.details,'$.review'))
+    IS (rr.actor,a.id,a.icv_id,w.correlation_id,rr.reviewed_at,rr.reason)
+    FROM research_runtime_events j WHERE j.workflow_id=w.workflow_id AND j.event_type='workflow_completed')
 WHERE a.icv_id=? AND a.assigned_by=? AND (s.id IS NULL OR (p.id IS NOT NULL AND s.icv_id=a.icv_id AND s.assignment_id=a.id))
   AND a.assigned_at>=? AND a.assigned_at<? AND ${liveWriter}
 ORDER BY a.assigned_at DESC,a.id DESC LIMIT 51`;
