@@ -81,3 +81,5 @@ export interface AdapterContract extends PlatformAdapter {
   readonly notifications: NotificationAdapter;
   readonly purchases: PurchaseAdapter;
 }
+
+export * from "./ecosystem.js";

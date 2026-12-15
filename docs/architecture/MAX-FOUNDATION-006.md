@@ -126,7 +126,15 @@ Merge authorization: designated reviewer, scope, exact SHA, decision, time, evid
 Release authorization and actual deployment receipt (separate, if applicable):
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:a56cbc159b9fecac69835400019f1bfc96d51e1de4d31f007ac7ee01d04d463b -->
+
 ### WP-F02 handoff · MAX Portable Ecosystem Contracts (prepared only)
+
+Current package record: [WP-F02 candidate decisions and change register](MAX-FOUNDATION-WP-F02-DECISIONS.md). The handoff below remains the historical WP-F01 snapshot.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 - **Target:** max-portal, `main` at the snapshot above subject to re-verification. Proposed work branch `foundation/wp-f02-portable-contracts` (not created). Requires accepted F01 and D02 before committing to canonical ownership. Record any PR #29 impact. Planetary is an optional independent consumer, not a write target.
 - **Scope:** compare `max-core/contracts/index.ts` and existing gateway/routing/workflow contracts first. Propose a single neutral v1 schema under `contracts/ecosystem/v1/`, typed binding in `max-core/contracts/ecosystem.ts`, additive exports and `max-core/test/ecosystem.test.ts`. Cover stable node and component identity, capability descriptors, contract versions, evidence, correlation, errors and scope references. Preserve existing aliases and error shapes. No runtime policy, enrollment, storage, live integration or publication.
