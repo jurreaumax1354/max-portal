@@ -1,0 +1,51 @@
+.development :is(.lens-question, .practice-turn, .trend-window) {
+  background: #14281f;
+  border-left: 3px solid #86dfbb;
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  overflow-wrap: anywhere;
+}
+.development .lens-question {
+  border-left-color: #edcb85;
+}
+.development .lens-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.development .lens-options button {
+  display: grid;
+  gap: 0.25rem;
+  text-align: left;
+  color: #efe8d9;
+  background: #1c3027;
+  border: 1px solid #536a59;
+  border-radius: 0.75rem;
+  font-size: 0.85rem;
+  padding: 0.8rem;
+  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.development .lens-options strong {
+  font-size: 1rem;
+  color: #f8e7c1;
+}
+.development .lens-options button:is(:hover, [aria-pressed="true"]) {
+  border-color: #edcb85;
+  background: #343725;
+}
+.development .lens-options button:focus-visible {
+  outline: 2px solid #edcb85;
+  outline-offset: 2px;
+}
+.development .lens-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  color: #86dfbb;
+}
+.development .practice-turn select {
+  max-width: 100%;
+}

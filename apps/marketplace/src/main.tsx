@@ -6,6 +6,7 @@ import {
   NavLink,
   Route,
   Routes,
+  useMatch,
   useParams,
   useNavigate,
   useSearchParams,
@@ -616,10 +617,11 @@ function Creator() {
 
 function MarketplaceExperience() {
   const navigate = useNavigate();
+  const chessRoute = useMatch("/max-chess");
   const [worldOpen, setWorldOpen] = useState(() => window.location.pathname === "/");
   function openDestination(path: string) { navigate(path); setWorldOpen(false); window.scrollTo(0, 0); }
   return <>
-    <MarketplaceWorld active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} />
+    <MarketplaceWorld staticBackdrop={!!chessRoute && !worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} />
     <div className={`marketplace-shell ${worldOpen ? "world-open" : ""}`}>
       {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
       <a className="skip" href="#main" onClick={() => setWorldOpen(false)}>

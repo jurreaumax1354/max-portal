@@ -12,3 +12,19 @@ export const archetypes = [
   ["Night Wolf", "Coordinated attacks on nearby squares", "Builds tension around constrained pieces", "Supports coordinated threats; isolated attackers lose reach", "Hunter becomes a protective escort", "Look for multiple threats backed by different pieces."],
   ["Golden Dragon", "Long diagonals converging with open files", "Wide control that can suddenly concentrate", "Coordinates a conversion; vulnerable before lines connect", "Wide defender becomes a finishing attacker", "Follow sustained control and a concrete conversion sequence."],
 ] as const;
+
+// Challenge each editorial interpretation with a concrete alternative explanation.
+export const challenges = {
+  "Drunkin Tiger": "Was the central capture a forced recapture? Compare the next reply with a quiet developing move.",
+  "Proud Monkey": "Was the knight escaping an attack? Compare a retreat with developing a different piece.",
+  "Iron Elephant": "Do pawns still block the file? Look for a move that opens an entry square instead.",
+  "Glass Falcon": "Could a blocker cut the diagonal? Trace the path and check for an alternative line.",
+  "Serpent River": "Does the supporting pawn become a target? Compare moving the base of the chain.",
+  "Blazing Stallion": "Could the knight be trapped? Locate a safe retreat before choosing the jump.",
+  "Shadow Panther": "Does the quiet move really uncover a threat? Compare the occupied targets before and after.",
+  "Stone Tortoise": "Was the reduction forced by check? Look for a reply that also develops a piece.",
+  "Thunder Rhino": "Does a pawn still close the file after the exchange? Compare a push with the capture.",
+  "Wind Sparrow": "Did the pivot change a target? Try a move that transfers play to the other wing.",
+  "Night Wolf": "Could a single reply break the coordination? Inspect the defenders of the shared target.",
+  "Golden Dragon": "Can the opponent block the check and gain time? Compare a quieter way to keep pressure.",
+} satisfies Record<(typeof archetypes)[number][0], string>;

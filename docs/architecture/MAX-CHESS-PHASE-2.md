@@ -10,7 +10,25 @@
 
 **BLOCKED — 0 of 4 gates closed.** This section governs acceptance. The dated reports below and the investigation branch remain historical records, including their failures and narrower uses of “accepted”. No independent gate approval is recorded. This reconciliation used Git, source and task reports only; no browser, Worker, SQL, authentication or deployment procedure ran.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:888e53d4ad7c156586c9388002441734d139764c72427e4d4f7b2bfe0c9a12bc -->
+
+### Product verification addendum · December 14, 2026
+
+**BLOCKED — 0 of 4 gates closed.** The [product implementation](MAX-CHESS-ANALYSIS.md) is based on `09f606b7d018ab19eeccba0c1dae72ae16686f45`. These later product observations do not replace the baseline or any historical run below. No independent reviewer or formal acceptance decision was supplied.
+
+| Gate | New evidence | Remaining owner action |
+| --- | --- | --- |
+| 1 | Cloud Chromium 158 returned no WebGL2 context. Native case skipped. Fallback workflows passed at 1440 and 390 CSS pixels. | Hardware QA: attest desktop GPU and mobile target, preserve driver and browser diagnostics, non-skipped native results and interaction recordings. |
+| 2 | Local position-sharing and teardown passed. Source review did not establish deployed identity. | Deployment owner: confirm release, routes, bundle and configuration, authorize guest and two staff actors. Independent QA must verify the complete production lifecycle. |
+| 3 | Offline inspection reconciled the expected 52 names; no historical ledger or runner log recovered. No SQL or Worker suite executed. | DB/CI owner: attest the isolated test binding, schema and actual ledger; separately authorize setup and rollback guard. QA must verify both original tests. |
+| 4 | Original cause inconclusive. On a new shared Preview tab the unchanged synthetic account case passed in 7.3 s at 20 s. The trace has 43 local frames and intercepted 200/409/200/200 responses on one main frame. The dedicated fresh-profile preflight did not pass. | QA and acceptance owner: inspect the new trace, request a dedicated rerun if required and explicitly adjudicate replacement evidence, or supply and independently verify the historical originals. |
+
 ### Which revision governs?
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Canonical acceptance target: `ecad943bf82c8b388a5301a37bb41d00b040869e`** (PR #33). Its tree `6a9b2a4bd7351adce9e47c86079d1aec3a64762a` is identical to the implementation. The latest committed investigation is D below. The later recovery claim is a task report, not part of D.
 

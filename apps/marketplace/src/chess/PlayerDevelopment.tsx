@@ -1,10 +1,16 @@
 import { useMemo, useState } from "react";
+import { Chess } from "chess.js";
+import { archetypes, challenges } from "./archetypes";
+import "./development.css";
 import { describeRoles as roleText } from "./careers";
 import { careerOf } from "./temporal";
 import BattleStudio from "./BattleStudio";
+import OpponentStudy from "./OpponentStudy";
 import {
   analyze,
   compare,
+  developmentWindows,
+  practiceMove,
   historyFor,
   lenses,
   roles,
@@ -19,7 +25,6 @@ const groups = { "Movement signatures": signatures, "Piece roles": roles, "Arche
 const rules = Object.values(groups).flat();
 const notation = (e: Frame) => `${e.fullmove}${e.move.color === "w" ? "." : "..."} ${e.move.san}`;
 
-
 export default function Development({ records }: { records: RecordSource[] }) {
   const [open, setOpen] = useState(false);
   return (
@@ -27,11 +32,15 @@ export default function Development({ records }: { records: RecordSource[] }) {
       <span className="chess-small-label">MAX INTELLIGENCE / PLAYER DEVELOPMENT</span>
       <h3>Across battles</h3>
       <p>
-        Add up to ten PGNs below, earliest first. Choose the same player’s side in each game. Order follows import,
-        not verified dates.
+        Add up to ten PGNs below, earliest first. Choose the same player’s side in each game. Order follows
+        import, not verified dates.
       </p>
       <div className="battle-controls">
-        <button disabled={!records.length} aria-expanded={open && !!records.length} onClick={() => setOpen(!open)}>
+        <button
+          disabled={!records.length}
+          aria-expanded={open && !!records.length}
+          onClick={() => setOpen(!open)}
+        >
           {open && records.length ? "Close development" : "Explore development"}
         </button>
       </div>
@@ -72,23 +81,31 @@ function Timeline({ games }: { games: Analysis[] }) {
   const [left, setLeft] = useState(0);
   const [right, setRight] = useState(games.length - 1);
   const [reveal, setReveal] = useState(false);
-  const [selection, select] = useState<{ id: string; ply: number; source: number } | null>(null);
+  const [selection, select] = useState<{
+    id: string;
+    ply: number;
+    source: number;
+    practice?: boolean;
+  } | null>(null);
   const histories = useMemo(() => rules.map((rule) => historyFor(games, rule, piece)), [games, piece]);
   const finding = histories.find((h) => h.type === signal)!;
+  const windows = developmentWindows(finding);
+  const lens = archetypes.find(([label]) => label === signal);
   const current = games.find((g) => g.id === selection?.id);
   const ply = selection?.ply ?? 0;
   const frame = current?.events[ply - 1];
   const pair = useMemo(() => compare(games[left], games[right]), [games, left, right]);
+  function inspect(e: Frame, practice = false) {
+    select({ id: e.game, ply: e.ply, source: e.ply, practice });
+    requestAnimationFrame(() => document.getElementById("review-frame")?.scrollIntoView({ block: "start" }));
+  }
   function evidence(e: Frame) {
     return (
       <button
         key={`${e.game}:${e.ply}`}
         title={`${e.move.before} → ${e.move.after}`}
         aria-pressed={current?.id === e.game && ply === e.ply}
-        onClick={() => {
-          select({ id: e.game, ply: e.ply, source: e.ply });
-          requestAnimationFrame(() => document.getElementById("review-frame")?.scrollIntoView({ block: "start" }));
-        }}
+        onClick={() => inspect(e)}
       >
         G{e.number} · {notation(e)}
       </button>
@@ -112,10 +129,36 @@ function Timeline({ games }: { games: Analysis[] }) {
   return (
     <>
       <label>
-        <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Show PGN opponents
-        and reported results
+        <input type="checkbox" checked={reveal} onChange={(e) => setReveal(e.target.checked)} /> Show PGN
+        opponents and reported results
       </label>
+      <OpponentStudy games={games} reveal={reveal} evidence={evidence} />
       <h4>Identity timeline · experimental lenses</h4>
+      <details className="lens-catalog">
+        <summary>Archetype Universe · explore all {lenses.length} hypotheses</summary>
+        <p>
+          Read each row in import order. A filled mark means a match, an outline means none, and a dash means
+          too few turns. Multiple lenses can describe one move.
+        </p>
+        <div className="lens-options">
+          {archetypes.map(([name]) => {
+            const h = histories.find((item) => item.type === name)!;
+            return (
+              <button key={name} type="button" aria-pressed={signal === name} onClick={() => setSignal(name)}>
+                <strong>{name}</strong>
+                <span className="lens-marks" aria-hidden="true">
+                  {h.rows.map((row) => (
+                    <span key={row.game.id}>{!row.sufficient ? "–" : row.support.length ? "●" : "○"}</span>
+                  ))}
+                </span>
+                <span>
+                  {h.count}/{h.sample} qualifying games · {h.state}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </details>
       <label>
         Filter signals by moving piece
         <select value={piece} onChange={(event) => setPiece(event.target.value)}>
@@ -147,23 +190,61 @@ function Timeline({ games }: { games: Analysis[] }) {
       </p>
       <p>
         {finding.method}. Bars show matches per eligible reviewed turn. The piece filter uses the type before
-        moving and applies to signals; pressure and replay cover the full game. Nonmatches are counterexamples to
-        consistency, not proof of the opposite.
+        moving and applies to signals; pressure and replay cover the full game. Nonmatches are counterexamples
+        to consistency, not proof of the opposite.
       </p>
+      {lens && (
+        <aside className="lens-question">
+          <strong>{lens[0]} · challenge the interpretation</strong>
+          <p>{challenges[lens[0]]}</p>
+          <span>Review prompt: {lens[5]}</span>
+        </aside>
+      )}
+      {windows.change !== null && (
+        <section className="trend-window" aria-label="Signal frequency over time">
+          <h4>
+            {signal} · {windows.change > 0 ? "+" : ""}
+            {windows.change} percentage points
+          </h4>
+          <p>
+            Matches per eligible turn, pooled across qualifying games. Longer games can contribute more turns.
+          </p>
+          <div className="development-track">
+            {(
+              [
+                ["Earlier", windows.early],
+                ["Later", windows.late],
+              ] as const
+            ).map(([label, period]) => (
+              <article key={label}>
+                <strong>
+                  {label} · {period.games.map((n) => `G${n}`).join(", ")}
+                </strong>
+                <progress aria-label={`${label} match rate`} value={period.rate!} max={1} />
+                {period.support.length}/{period.opportunities} turns · {Math.round(period.rate! * 100)}%
+                <div className="battle-controls">
+                  {period.support.length > 0 && <>Match {evidence(period.support[0])}</>}
+                  {period.counter.length > 0 && <>Contrast {evidence(period.counter[0])}</>}
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       <details>
         <summary>How to read the evidence · {version}</summary>
         <p>
-          Three eligible turns qualify a game. Three qualifying games are needed for a trend. Emerging or declining
-          means a switch between absence and presence across the two halves, with at least two positive games. An
-          odd middle game belongs to the later half. All trends are provisional within this batch; no stable trait,
-          intention or statistical significance is established.
+          Three eligible turns qualify a game. Three qualifying games are needed for a trend. Emerging or
+          declining means a switch between absence and presence across the two halves, with at least two
+          positive games. An odd middle game belongs to the later half. All trends are provisional within this
+          batch; no stable trait, intention or statistical significance is established.
         </p>
         <p>
-          Pairs use the last matching turn in the second game. Pressure is the change in weighted attacks across
-          the board from the reviewed side. Volatility averages absolute changes over all plies. The largest swing
-          is a candidate turning point, not an evaluation. Role signals compare the moving piece with its previous turn.
-          Career logs also show changes to stationary pieces. Captures, promotions and castling are recorded
-          separately.
+          Pairs use the last matching turn in the second game. Pressure is the change in weighted attacks
+          across the board from the reviewed side. Volatility averages absolute changes over all plies. The
+          largest swing is a candidate turning point, not an evaluation. Role signals compare the moving piece
+          with its previous turn. Career logs also show changes to stationary pieces. Captures, promotions and
+          castling are recorded separately.
         </p>
       </details>
       <div className="development-track">
@@ -174,10 +255,15 @@ function Timeline({ games }: { games: Analysis[] }) {
             </strong>
             {reveal && ` vs ${game.opponent} · ${game.outcome}`}
             <progress aria-label={`Game ${game.number} match rate`} value={rate ?? 0} max={1} />
-            {support.length}/{support.length + counter.length} matches {!sufficient && "· sparse"} · volatility{" "}
-            {game.volatility}
+            {support.length}/{support.length + counter.length} matches {!sufficient && "· sparse"} ·
+            volatility {game.volatility}
             <div className="battle-controls">
               Peak Δ {game.pivot.pressure} {evidence(game.pivot)}
+              {support.length > 0 && (
+                <button type="button" onClick={() => inspect(support[0], true)}>
+                  Practice {notation(support[0])}
+                </button>
+              )}
             </div>
             <details>
               <summary>
@@ -215,15 +301,25 @@ function Timeline({ games }: { games: Analysis[] }) {
                     </div>
                     <details>
                       <summary>Piece careers · observed moves and inferred roles</summary>
-                      {Array.from(g.initial.keys()).filter(origin => origin[0] === g.side).map(origin => {
-                        const career = careerOf(g, origin);
-                        return <details key={origin}><summary>{origin} · {career.events.length} events</summary>
-                          Origin · {roleText(career.initial.roles)}
-                          {career.events.map(({ frame, fact, next }) => <div className="battle-controls" key={frame.ply}>
-                            {evidence(frame)} {fact}{next && ` · ${next.square} · ${roleText(next.roles)}`}
-                          </div>)}
-                        </details>;
-                      })}
+                      {Array.from(g.initial.keys())
+                        .filter((origin) => origin[0] === g.side)
+                        .map((origin) => {
+                          const career = careerOf(g, origin);
+                          return (
+                            <details key={origin}>
+                              <summary>
+                                {origin} · {career.events.length} events
+                              </summary>
+                              Origin · {roleText(career.initial.roles)}
+                              {career.events.map(({ frame, fact, next }) => (
+                                <div className="battle-controls" key={frame.ply}>
+                                  {evidence(frame)} {fact}
+                                  {next && ` · ${next.square} · ${roleText(next.roles)}`}
+                                </div>
+                              ))}
+                            </details>
+                          );
+                        })}
                     </details>
                   </article>
                 ))}
@@ -279,9 +375,16 @@ function Timeline({ games }: { games: Analysis[] }) {
             <p>
               {notation(frame)} · {frame.lineage} {frame.move.from} → {frame.move.to}{" "}
               {frame.captured && `· captured ${frame.captured}`} {frame.rook && `· rook ${frame.rook}`} ·{" "}
-              {roleText(frame.roles)} · covered targets: {frame.targets.join(", ") || "none"} · Δ {frame.pressure}{" "}
-              · material {frame.balance}
+              {roleText(frame.roles)} · covered targets: {frame.targets.join(", ") || "none"} · Δ{" "}
+              {frame.pressure} · material {frame.balance}
             </p>
+          )}
+          {frame && frame.move.color === current.side && (
+            <Practice
+              key={`${current.id}:${frame.ply}:${frame.move.before}:${frame.move.san}:${selection?.practice}`}
+              frame={frame}
+              expanded={!!selection?.practice && ply === selection.source}
+            />
           )}
           <details>
             <summary>Position references · FEN</summary>
@@ -302,5 +405,63 @@ function Timeline({ games }: { games: Analysis[] }) {
         </div>
       )}
     </>
+  );
+}
+
+function Practice({ frame, expanded }: { frame: Frame; expanded: boolean }) {
+  const [choice, choose] = useState("");
+  const alternatives = useMemo(
+    () => new Chess(frame.move.before).moves().filter((san) => san !== frame.move.san),
+    [frame],
+  );
+  const comparison = useMemo(
+    () =>
+      choice
+        ? ([
+            ["Recorded", practiceMove(frame, frame.move.san)],
+            ["Alternative", practiceMove(frame, choice)],
+          ] as const)
+        : null,
+    [frame, choice],
+  );
+  return (
+    <details className="practice-turn" open={expanded}>
+      <summary>Practice this decision · compare a legal alternative</summary>
+      <p>Start just before {notation(frame)}. Which move would change the pressure or protect your king?</p>
+      {!alternatives.length ? (
+        <p>The recorded move was the only legal move.</p>
+      ) : (
+        <label>
+          Try another move
+          <select value={choice} onChange={(e) => choose(e.target.value)}>
+            <option value="">Select a legal move</option>
+            {alternatives.map((san) => (
+              <option key={san}>{san}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      {comparison && (
+        <div aria-live="polite">
+          <div className="development-track">
+            {comparison.map(([label, turn]) => (
+              <article key={label}>
+                <strong>
+                  {label} · {turn.san}
+                </strong>
+                <p>
+                  Pressure Δ {turn.pressure} · king-ring danger {turn.danger} · {turn.replies} legal replies
+                </p>
+                <code>{turn.after}</code>
+              </article>
+            ))}
+          </div>
+          <p>
+            Compare one move from the same position. These counts describe the board, not which move is best.
+            The replay follows the recorded game.
+          </p>
+        </div>
+      )}
+    </details>
   );
 }

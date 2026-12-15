@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { memo, useMemo, useState, type FormEvent } from "react";
 import Development from "./PlayerDevelopment";
 import { Chess } from "chess.js";
 import {
@@ -11,7 +11,8 @@ import { post, request } from "../api";
 
 interface ValidationLabProps {
   fen: string;
-  onApplyFen: (nextFen: string, label?: string) => void;
+  arenaPgn: string;
+  openStudy: (game: Chess) => void;
 }
 
 const metrics = [
@@ -39,7 +40,7 @@ function isComparisons(value: unknown): value is Record<string, Comparison> {
   return !!value && typeof value === "object" && !Array.isArray(value) && Object.values(value).every(item => !!item && typeof item === "object" && Object.keys(emptyComparison).every(key => typeof (item as Record<string, unknown>)[key] === "string"));
 }
 
-export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
+function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
   const [pgn, setPgn, pgnFailed] = useTabDraft("marketplace-tab", "chess-review-pgn", "", (value): value is string => isString(value) && value.length <= limit);
   const [side, setSide, sideFailed] = useTabDraft<"" | "w" | "b">("marketplace-tab", "chess-review-side", "", isSide);
   const [games, setGames, gamesFailed] = useTabDraft<RecordGame[]>("marketplace-tab", "chess-review-games", [], isGames);
@@ -70,10 +71,18 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
     try {
       const position = new Chess();
       position.loadPgn(selectedScaffold.pgn);
-      onApplyFen(position.fen(), selectedScaffold.name);
+      openStudy(position);
     } catch {
       setError("Could not load this opening scaffold.");
     }
+  }
+
+  function studyReview(record: RecordGame) {
+    try {
+      const game = new Chess(record.startFen);
+      for (const move of record.moves) game.move(move.san, { strict: true });
+      openStudy(game);
+    } catch { setError("Could not replay this record. Check its moves and starting position."); }
   }
 
   function addGame(event: FormEvent) {
@@ -123,7 +132,7 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
         setRevision(result.revision); setSyncStatus("Review saved to your account.");
       } else if (action === "load") {
         const result = await request<{ revision: string | null; payload: unknown }>("/api/chess/review");
-        if (!result.revision || !result.payload) { setSyncStatus("No review is saved to this account."); return; }
+        if (!result.revision || !result.payload) { setRevision(null); setSyncStatus("No review is saved to this account."); return; }
         const snapshot = result.payload as Record<string, unknown>;
         if (snapshot.format !== "max-chess-review-snapshot-v1" || !isGames(snapshot.games) || !isCounter(snapshot.nextNumber) || !isComparisons(snapshot.comparisons)) throw new Error("The saved review has an unsupported format.");
         if (games.length && !window.confirm("Loading replaces the review currently in this tab. Export it first if you need to keep it. Continue?")) return;
@@ -145,7 +154,7 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
       <select id="chaos-scaffold-select" value={selectedScaffold?.id ?? ""} onChange={event => setSelectedScaffoldId(event.target.value)}>
         {OPENING_CHAOS_SCAFFOLDS.map(scaffold => <option key={scaffold.id} value={scaffold.id}>{scaffold.name}</option>)}
       </select>
-      <button type="button" onClick={loadScaffold} disabled={!selectedScaffold}>Load scaffold position into the board</button>
+      <button type="button" onClick={loadScaffold} disabled={!selectedScaffold}>Open scaffold as a study</button>
       {selectedScaffold && <div><p>{selectedScaffold.trapSummary}</p><p><strong>Illustrative line:</strong> {selectedScaffold.pgn}</p><p><strong>Focus squares:</strong> {selectedScaffold.pressurePockets.join(", ")}</p></div>}
       <div aria-live="polite">
         <h4>Doctrine telemetry for current position</h4>
@@ -159,10 +168,15 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
       </div>
     </section>
     <Development records={games} />
-    <div className="validation-layout"><form className="validation-import" onSubmit={addGame}>
+    <div className="validation-layout"><form id="import-review" className="validation-import" onSubmit={addGame}>
       <span className="chess-small-label">01 / ADD A GAME</span><h3>Start with the record.</h3><p>Paste one PGN or choose a PGN file. Select the side played by the person being reviewed.</p>
+      <button type="button" disabled={!arenaPgn} onClick={() => {
+        if (pgn.trim() && pgn !== arenaPgn && !window.confirm("Replace the unsubmitted PGN with the current game?")) return;
+        setPgn(arenaPgn); setError(""); setFileKey(key => key + 1);
+        document.getElementById("validation-side")?.focus();
+      }}>Use current Arena game</button>
       <label htmlFor="validation-pgn">PGN text</label><textarea id="validation-pgn" value={pgn} maxLength={limit} onChange={event => setPgn(event.target.value)} placeholder="Paste a complete game record" />
-      <label htmlFor="validation-file">Or choose a PGN file</label><input key={fileKey} id="validation-file" type="file" accept=".pgn,text/plain,application/x-chess-pgn" onChange={event => { const file = event.target.files?.[0]; if (file) void file.text().then(setPgn).catch(() => setError("Could not read this file.")); }} />
+      <label htmlFor="validation-file">Or choose a PGN file</label><input key={fileKey} id="validation-file" type="file" accept=".pgn,text/plain,application/x-chess-pgn" onChange={event => { const file = event.target.files?.[0]; if (file && file.size > limit * 4) { setError("Choose a PGN up to 100,000 characters."); return; } if (file) void file.text().then(setPgn).catch(() => setError("Could not read this file.")); }} />
       <label htmlFor="validation-side">Player under review</label><select id="validation-side" value={side} onChange={event => setSide(event.target.value as "" | "w" | "b")}><option value="">Choose a side</option><option value="w">White</option><option value="b">Black</option></select>
       {error && <p className="validation-error" role="alert">{error}</p>}
       <button className="chess-primary" disabled={games.length >= 10}>Add to review <span>↗</span></button>
@@ -173,7 +187,7 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
       <p>Names, ratings, result headers and comments are hidden in the review view. Moves may reveal the outcome, and the importer knows the source; this alone does not establish an independent blind assessment.</p>
       {!games.length && <div className="validation-empty"><span>♘</span><strong>Your review starts here.</strong><p>Add a game to inspect its moves and record evidence.</p></div>}
       {games.map(game => <article className="validation-game" key={game.id}><div className="validation-game-head"><button type="button" aria-expanded={open === game.id} onClick={() => setOpen(open === game.id ? null : game.id)}>Game {String(game.number).padStart(2,"0")} <span>· {game.side === "w" ? "White" : "Black"} under review · {game.moves.length} plies</span></button><button type="button" className="validation-remove" onClick={() => {setGames(current => current.filter(item => item.id !== game.id)); setComparisons(current => { const next = { ...current }; delete next[game.id]; return next; }); if (open === game.id) setOpen(null);}}>Remove</button></div>
-        {open === game.id && <div className="validation-game-body"><span className="chess-small-label">RECORDED MOVES</span><div className="validation-moves">{game.moves.map((move, i) => <span key={i}>{move.color === "w" && <strong>{move.number}. </strong>}{move.san} </span>)}</div>
+        {open === game.id && <div className="validation-game-body"><div className="chess-actions"><button type="button" onClick={() => studyReview(game)}>Study Game {game.number} in Arena</button><a href="#development">Compare &amp; replay</a></div><span className="chess-small-label">RECORDED MOVES</span><div className="validation-moves">{game.moves.map((move, i) => <span key={i}>{move.color === "w" && <strong>{move.number}. </strong>}{move.san} </span>)}</div>
           <div className="validation-dual"><span className="chess-small-label">DUAL-PERSPECTIVE REVIEW</span><h4>See both sides.</h4><p>Record observed moves and provisional interpretations, with move references. The moves cannot establish what either player thought.</p>{([ ["player", "Player under review: apparent plan"], ["opponent", "Opponent: apparent plan"], ["context", "Position and context"], ["turningPoint", "Turning point and supporting moves"] ] as const).map(([key,label]) => <label key={key}>{label}<textarea maxLength={1000} value={(comparisons[game.id] ?? emptyComparison)[key]} onChange={event => changeComparison(game.id,key,event.target.value)} /></label>)}</div>
           <p>Manually score 0–10 or mark not assessable. Record the move numbers supporting each score. These are provisional annotations, not automatic engine evaluations or psychological assessments.</p>
           <div className="validation-metrics">{metrics.map(({key,name,help}) => <div className="validation-metric" key={key}><div><label htmlFor={`${game.id}-${key}`}>{name}</label><small>{help}</small></div><select id={`${game.id}-${key}`} value={game.scores[key].value} onChange={event => changeScore(game.id, key, { value: event.target.value })}><option value="">Not scored</option><option value="na">Not assessable</option>{Array.from({length: 11}, (_, score) => <option key={score} value={String(score)}>{score}</option>)}</select><label htmlFor={`${game.id}-${key}-evidence`}>Supporting moves / notes</label><input id={`${game.id}-${key}-evidence`} value={game.scores[key].evidence} onChange={event => changeScore(game.id, key, { evidence: event.target.value })} placeholder="e.g. 12, 18–20" /></div>)}</div>
@@ -186,3 +200,5 @@ export default function ValidationLab({ fen, onApplyFen }: ValidationLabProps) {
     </div></div>
   </section>;
 }
+
+export default memo(ValidationLab);

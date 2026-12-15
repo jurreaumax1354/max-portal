@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { SQUARES, type Square } from "chess.js";
 import { ARENA_ORIGIN, READY, decodePosition, destinations } from "../../../marketplace/src/chess/spatialContract";
 import { localRoles, describeRoles } from "../../../marketplace/src/chess/careers";
+import { buildEvents } from "../../../marketplace/src/chess/events";
+import { navigateSquares } from "../../../marketplace/src/chess/SquareBoard";
 import { pressureShift } from "../../../marketplace/src/chess/battle";
 
 const symbols: Record<string, string> = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
@@ -10,6 +12,7 @@ export function ChessPosition() {
   const [frame, setFrame] = useState<ReturnType<typeof decodePosition>>(null);
   const [notice, setNotice] = useState("Open MAX-CHESS and choose Share with Spatial HUD to inspect a board.");
   const [inspect, setInspect] = useState<Square | null>(null);
+  const [cursor, setCursor] = useState<Square>("e2");
   const [pressure, setPressure] = useState(true);
   useEffect(() => {
     if (!window.opener || location.hash !== "#max-chess") return;
@@ -59,6 +62,8 @@ export function ChessPosition() {
   const before = frame?.move?.before;
   const shift = useMemo(() => fen ? pressureShift(before ?? fen, fen) : null, [before, fen]);
   const roles = useMemo(() => frame?.move ? localRoles(frame.move) : null, [frame]);
+  // Only this validated transition is available on the port. Never infer a career from one frame.
+  const event = useMemo(() => frame?.move ? buildEvents([frame.move], "HUD frame")[0] : null, [frame]);
   if (!frame || !shift) return <p role="status">{notice}</p>;
   const { game, move, replay } = frame;
   const focus = inspect ?? frame.selected;
@@ -67,12 +72,12 @@ export function ChessPosition() {
   return <div className="hud-position">
     <strong>MAX-CHESS / {replay ? "REPLAY" : "LIVE"} · READ ONLY</strong>
     <p>{game.turn() === "w" ? "White" : "Black"} to move · {move ? `${move.from} → ${move.to} · ${move.san}` : "Initial position"}</p>
-    <div className="hud-board" role="group" aria-label="Inspect shared chess position">
+    <div className="hud-board" onKeyDown={navigateSquares} role="group" aria-label="Inspect shared chess position">
       {SQUARES.map(square => {
         const piece = game.get(square);
         const net = shift.squares.find(item => item.square === square)!.netPressure;
         const tone = pressure && net ? (net > 0 ? "white-control" : "black-control") : "";
-        return <button key={square} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
+        return <button key={square} tabIndex={cursor === square ? 0 : -1} onFocus={() => setCursor(square)} aria-label={`${square} ${piece ? `${piece.color === "w" ? "white" : "black"} ${piece.type}` : "empty"}`}
           className={`${game.squareColor(square)} ${tone} ${targets.includes(square) ? "legal" : ""} ${move && [move.from, move.to].includes(square) ? "trail" : ""}`}
           aria-pressed={focus === square} onClick={() => setInspect(inspect === square ? null : square)}>
           <span className={piece?.color}>{piece && symbols[piece.type]}</span>
@@ -84,6 +89,12 @@ export function ChessPosition() {
     {pressure && move && <p className="hud-chess-shift">Pressure change · {shift.largest.map(({ square, delta }) => `${square} ${delta > 0 ? "+" : ""}${delta.toFixed(2)}`).join(" / ") || "No change"} · Positive toward White</p>}
     {move && roles && <p className="hud-chess-shift">Tactical event · {move.captured ? "Capture" : "No capture"}{game.isCheck() ? " · Check" : ""}{move.promotion ? ` · Promoted to ${move.promotion}` : ""}
       <br />Role hypothesis · {move.from}: {describeRoles(roles.before.roles)} → {move.to}: {describeRoles(roles.after.roles)}</p>}
+    {event && <details className="hud-chess-shift">
+      <summary>Inspect this move</summary>
+      <p>Calculated · Material (White minus Black) {event.material}. Geometric defenders of {event.to}: {event.defenders.join(", ") || "none"}.</p>
+      {event.observations.filter(item => item.kind === "candidate").map(item => <p key={item.text}>Candidate · {item.text} {item.counterevidence}</p>)}
+      <small>Only the latest transition is shared. Return to Arena for the full piece history.</small>
+    </details>}
     {pressure && <small>Weighted attacks · Mint: White {details?.whitePressure.toFixed(1)} / Violet: Black {details?.blackPressure.toFixed(1)} · Heuristic only</small>}
   </div>;
 }
