@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { provenanceList, provenanceSummary, runtimeList, runtimeSummary } from "../runtime-readiness";
+import { hostFailure, hostPreflight, scopedHistory, type RunEvidence, provenanceList, provenanceSummary, runtimeList, runtimeSummary } from "../runtime-readiness";
 
 const unit = { id: "unit", name: "Unit", state: "RUNNING", updatedAt: 12 };
 const event = {
@@ -59,4 +59,59 @@ it("counts only same-entity predecessors across interleaved sources and versions
   expect(summary).not.toContain("private");
   expect(provenanceSummary(provenanceList([event, other]))).toContain("No same-entity predecessor");
   expect(provenanceSummary([])).toContain("Events: 0");
+});
+
+const settled = { loading: false, refreshing: false };
+const runtime = { ...settled, data: runtimeList([unit]) };
+const history = { ...settled, data: scopedHistory([{ ...event, source: unit.id }]) };
+const digest = "a".repeat(64);
+const run: RunEvidence = {
+  ownerId: "owner", projectId: event.entityId, icvId: unit.id, eventIds: [event.id],
+  execution: "completed", checkpoint: "durable", receipt: digest, replayReceipt: digest,
+  expiresAt: Date.now() + 600000, isCurrent: () => true,
+};
+
+it("keeps unconfigured, unknown outages and configured outages separate", () => {
+  expect(hostFailure(503, "UNCONFIGURED")).toBe("unconfigured");
+  expect(hostFailure(503)).toBe("unavailable");
+  expect(hostPreflight({ ...settled, data: "unconfigured" }, history, "owner")).toContain("not configured");
+  expect(hostPreflight({ ...settled, data: "unavailable" }, history, "owner")).toContain("unknown");
+  expect(hostPreflight({ ...settled, data: "unavailable" }, history, "owner", run)).toContain("Configured host unavailable");
+});
+
+it.each([[401, "Authentication rejected"], [403, "Authorization rejected"], [404, "outside your scope"]] as const)(
+  "prioritizes %i over retained data without disclosing the response", (status, expected) => {
+    const error = hostFailure(status, "private");
+    for (const result of [hostPreflight({ ...runtime, error }, history, "owner", run),
+      hostPreflight(runtime, { ...history, error }, "owner", run)]) {
+      expect(result).toContain(expected);
+      expect(result).not.toContain("private");
+    }
+  });
+
+it("does not infer execution or durable recovery from health, returned flags or filtered history", () => {
+  const forged = runtimeList([{ ...unit, ...run, witnessReceipt: digest }]);
+  expect(hostPreflight({ ...settled, data: forged }, history, "owner")).toContain("execution unverified");
+  expect(hostPreflight(runtime, history, "owner", { ...run, execution: "unavailable" })).toContain("execution unavailable");
+  expect(hostPreflight({ ...settled, data: [{ ...unit, state: "STOPPED" }] }, history, "owner", run)).toContain("execution unavailable");
+  for (const data of ["unavailable", "unconfigured", []] as const)
+    expect(hostPreflight(runtime, { ...settled, data: typeof data === "string" ? data : [] }, "owner", run)).toContain("Provenance unavailable");
+  expect(hostPreflight(runtime, { ...history, error: "private" }, "owner", run)).toContain("Provenance unavailable");
+  for (const change of [{ eventIds: ["missing", event.id] }, { projectId: "foreign" }])
+    expect(hostPreflight(runtime, history, "owner", { ...run, ...change })).toContain("Provenance incomplete");
+  expect(hostPreflight(runtime, { ...settled, data: scopedHistory([event]) }, "owner", run)).toContain("Provenance incomplete");
+});
+
+it("requires current scoped evidence and independent receipt agreement at every stage", () => {
+  const check = (change: Partial<RunEvidence>) => hostPreflight(runtime, history, "owner", { ...run, ...change });
+  expect(check({ checkpoint: "unavailable" })).toContain("storage unavailable");
+  for (const change of [{ replayReceipt: undefined }, { receipt: "short" }, { witnessReceipt: "b".repeat(64) }])
+    expect(check(change)).toContain("verification incomplete");
+  expect(check({})).toContain("witness outstanding");
+  const witnessed = { ...run, witnessReceipt: digest };
+  expect(check(witnessed)).toContain("fully verified");
+  expect(check({ ...witnessed, isCurrent: () => { throw new Error("private"); } })).toContain("execution unverified");
+  for (const change of [{ expiresAt: 0 }, { ownerId: "other" }, { icvId: "foreign" }, { isCurrent: () => false }])
+    expect(check({ ...witnessed, ...change })).toContain("execution unverified");
+  expect(hostPreflight({ ...runtime, refreshing: true }, history, "owner", witnessed)).toContain("Checking");
 });

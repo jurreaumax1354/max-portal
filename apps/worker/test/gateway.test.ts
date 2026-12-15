@@ -269,11 +269,11 @@ describe("host-bound kernel services", () => {
     await expect(f.recover()).rejects.toThrow("terminal state");
   });
 
-  it("restores twice without changing an uncertain operation, journal or checkpoint", async () => {
-    const f = await checkpointFixture();
+  async function startProject(f: Awaited<ReturnType<typeof checkpointFixture>>,
+    infer: () => Promise<{ providerId: string; output: { text: string } }>) {
     // Use the signed Governor start and real assignment/claim path. Only inference is a fixture.
     const { handleProjectICV } = await import("../src/project-icv-gateway");
-    const infer = vi.fn(async () => { throw new Error("unknown provider outcome"); });
+
     const runtime = { ...f.local, PROJECT_ICV_EXECUTOR_ENABLED: "true" };
     const dispatch = vi.fn(async (url: string, init: RequestInit) => {
       const ctx = createExecutionContext();
@@ -287,6 +287,79 @@ describe("host-bound kernel services", () => {
     const start = await request(`/api/projects/${f.scope.projectId}/start`, { method: "POST", headers, body: "{}" },
       { ...runtime, PROJECT_ICV_EXECUTOR: { fetch: dispatch } as unknown as Fetcher });
     expect(start.status).toBe(202);
+    return dispatch;
+  }
+
+  it("refuses unavailable storage before replay or reconstruction", async () => {
+    const f = await checkpointFixture();
+    const store = f.store();
+    vi.spyOn(store, "recover").mockRejectedValueOnce(new Error("offline"));
+    const get = vi.spyOn(store, "get");
+    await expect(f.recover(store)).rejects.toThrow("offline");
+    expect(get).not.toHaveBeenCalled();
+    expect(f.replay).not.toHaveBeenCalled();
+    expect(f.factory).not.toHaveBeenCalled();
+  });
+
+  it("rechecks capability membership before an existing handle or restart can read", async ({ onTestFinished }) => {
+    const f = await checkpointFixture();
+    const reads = await f.recover();
+    onTestFinished(async () => {
+      await f.local.DB.prepare("UPDATE icv_registry SET role='analysis' WHERE id=?").bind(f.scope.icvId).run();
+    });
+    await f.local.DB.prepare("UPDATE icv_registry SET role='changed' WHERE id=?").bind(f.scope.icvId).run();
+    await expect(reads.icvs!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(reads.provenanceEvents!.list()).rejects.toMatchObject({ status: 404 });
+    const store = f.store();
+    const recover = vi.spyOn(store, "recover");
+    await expect(f.recover(store)).rejects.toMatchObject({ status: 404 });
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it("carries one Governor-authorized draft through witnessed bytes and two fresh stopped reads", async () => {
+    const f = await checkpointFixture();
+    const { Kernel, ProvenanceRecorder } = await import("../../../max-core/index");
+    const { saveHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
+    const { recoveredGatewayServices } = await import("../src/gateway");
+    const infer = vi.fn(async () => ({ providerId: "workers-ai", output: { text: "Local draft" } }));
+    const dispatch = await startProject(f, infer);
+    const [operations, steps] = await f.ledger();
+    expect(operations).toMatchObject([{ status: "completed" }]);
+    expect(steps).toMatchObject([{ status: "review" }]);
+    const draft = JSON.parse(String(operations![0]!.response));
+    expect(draft).toMatchObject({ projectId: f.scope.projectId, icvId: f.scope.icvId,
+      payload: { text: "Local draft", requiresReview: true } });
+    const source = new Kernel();
+    source.icvs.register(f.create({ pending: draft.stepId, total: draft.payload.text.length }));
+    const journal = new ProvenanceRecorder();
+    await expect(saveHostCheckpoint(f.store(), f.scope, source, journal)).rejects.toThrow(/Incomplete/);
+    journal.record({ id: draft.stepId, source: draft.icvId, entityId: draft.projectId, type: "draft",
+      timestamp: 1, version: "1", dependencies: [], payload: draft.payload.text });
+    const receipt = await saveHostCheckpoint(f.store(), f.scope, source, journal);
+    const before = await f.ledger();
+    for (let i = 0; i < 2; i++) {
+      const reads = await recoveredGatewayServices(f.req, f.local, f.scope, f.store(), receipt,
+        { icvs: new Map([[f.scope.icvId, f.factory]]), objects: new Map() }, async (_, event) => {
+          if (event.type !== "draft" || typeof event.payload !== "string") throw new Error("Invalid draft");
+          return { pending: event.id, total: event.payload.length };
+        });
+      expect(runtimeList(await reads.icvs!.list())).toMatchObject([{ id: draft.icvId, state: "STOPPED" }]);
+      expect(provenanceList(await reads.provenanceEvents!.list())).toEqual([
+        { id: draft.stepId, type: "draft", entityId: draft.projectId },
+      ]);
+      await expect(reads.icvs!.start(draft.icvId)).rejects.toMatchObject({ status: 404 });
+      expect(await f.ledger()).toEqual(before);
+    }
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(infer).toHaveBeenCalledOnce();
+    expect(f.initialize).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("restores twice without changing an uncertain operation, journal or checkpoint", async () => {
+    const f = await checkpointFixture();
+    const infer = vi.fn(async () => { throw new Error("unknown provider outcome"); });
+    const dispatch = await startProject(f, infer);
     const before = await f.ledger();
     expect(before[0]).toMatchObject([{ status: "uncertain" }]);
     for (let i = 0; i < 2; i++) {

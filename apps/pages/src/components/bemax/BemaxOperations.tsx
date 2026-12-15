@@ -1,6 +1,6 @@
 import { getApprovals } from "../../api/approvals";
 import { Link } from "react-router-dom";
-import { runtimeList, provenanceList, provenanceSummary, runtimeSummary } from "../../api/runtime-readiness";
+import { runtimeList, scopedHistory, hostFailure, hostPreflight, type RunEvidence, provenanceSummary, runtimeSummary } from "../../api/runtime-readiness";
 import { api, type ApiError } from "../../api/client";
 import type { Graph } from "../../api/universe";
 import type { SystemHealth } from "../../types";
@@ -14,13 +14,14 @@ async function readHostList<T>(path: string, signal: AbortSignal, validate: (val
     value = await api<unknown>(path, { signal });
   } catch (error) {
     const failure = error as ApiError;
-    if (failure?.status !== 503) throw new Error("Host read failed. Retry to refresh status.");
-    return failure.code === "UNCONFIGURED" ? ("unconfigured" as const) : ("unavailable" as const);
+    const message = hostFailure(failure?.status, failure?.code);
+    if (message === "unconfigured" || message === "unavailable") return message;
+    throw new Error(message);
   }
   return validate(value);
 }
 const getIcvs = (signal: AbortSignal) => readHostList("/api/icvs", signal, runtimeList);
-const getProvenance = (signal: AbortSignal) => readHostList("/api/provenance", signal, provenanceList);
+const getProvenance = (signal: AbortSignal) => readHostList("/api/provenance", signal, scopedHistory);
 
 const getTopology = (signal: AbortSignal) => api<Graph>("/api/topology", { signal });
 const getRuntimeHealth = (signal: AbortSignal) => api<SystemHealth>("/api/runtime/health", { signal });
@@ -60,7 +61,7 @@ function GovernorDecisions() {
   </section>;
 }
 
-export function BemaxOperations() {
+export function BemaxOperations({ run }: { run?: RunEvidence }) {
   const { role, actorId } = useGovernor();
   const providerHealth = useApi(getProviders, 30000);
   const topology = useApi(getTopology, 15000);
@@ -75,17 +76,22 @@ export function BemaxOperations() {
       <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh status</button></div>
       <p>Configuration and recorded observations. Refreshing this list does not contact the provider.</p>
       {providerHealth.loading && <p role="status">Loading provider status…</p>}
-      {providerHealth.error && <p role="alert">Provider status unavailable. {providerHealth.error}</p>}
+      {providerHealth.error && <p role="alert">Provider status unavailable.</p>}
       {!providerHealth.error && reasoning && (reasoning.length ? <ul>{reasoning.map(provider => <li key={provider.id}>
         <div><strong>{provider.name}</strong><p>{provider.reason}</p></div>
         <span className={statusTone(provider.status)}>{provider.status}</span>
       </li>)}</ul> : <p>No reasoning provider is configured. Workspace links and supported commands are still available.</p>)}
     </section>
     {role === "Governor" && <GovernorDecisions key={actorId} />}
+    <section className="bemax-operation-panel" aria-label="Host preflight">
+      <h2>Host preflight</h2>
+      <p role="status">{hostPreflight(icvs, provenance, actorId, role === "Governor" ? run : undefined)}</p>
+      <p>Health and registration do not prove execution. Verification requires a durable checkpoint, independent replay and a matching witness receipt.</p>
+    </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Runtime</h2><Link to="/runtime">Open runtime</Link></div>
       {health.loading && <p role="status">Loading runtime…</p>}
-      {health.error && <div role="alert"><p>{health.data ? "Refresh failed; showing the last result." : "Runtime data unavailable."} {health.error}</p><button type="button" onClick={health.reload}>Retry</button></div>}
+      {health.error && <div role="alert"><p>{health.data ? "Refresh failed; showing the last result." : "Runtime data unavailable."}</p><button type="button" onClick={health.reload}>Retry</button></div>}
       {health.data && <>
         <p>Sampled {new Date(health.data.sampledAt).toLocaleString()}</p>
         <ul>{health.data.services.map((service) => <li key={service.name}><strong>{service.name}</strong><span className={statusTone(service.status)}>{service.status}</span></li>)}</ul>
@@ -94,14 +100,14 @@ export function BemaxOperations() {
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>ICV runtime</h2></div>
-      {!icvs.error && Array.isArray(icvs.data) && icvs.data.length > 0 && <p>{runtimeSummary(icvs.data)}</p>}
+      {!icvs.error && Array.isArray(icvs.data) && icvs.data.length > 0 && <p>Status read only: {runtimeSummary(icvs.data)}</p>}
       {icvs.loading && <p role="status">Loading ICVs…</p>}
       {icvs.error && <div role="alert"><p>UNAVAILABLE {icvs.error}</p><button type="button" onClick={icvs.reload}>Retry</button></div>}
       {!icvs.error && typeof icvs.data === "string" && <><p>Live ICV runtime status is unavailable.</p><p>{icvs.data === "unconfigured" ? "Host kernel adapter is not configured." : "Service returned 503. Configuration is unknown."}</p><button type="button" onClick={icvs.reload}>Refresh ICV runtime</button>
         {role === "Governor" && <>
           <Link to="/portal/mission-control">Open Mission Control</Link>
           {registry.loading && <p role="status">Loading registered ICVs…</p>}
-          {registry.error && <p role="alert">{registry.error}</p>}
+          {registry.error && <p role="alert">Registry unavailable.</p>}
           {registry.data && (registry.data.length ? <><p>Registration status only. These records do not report live execution.</p><ul>{registry.data.map(icv => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul></> : <p>No registered ICVs reported.</p>)}
         </>}
       </>}
@@ -110,12 +116,12 @@ export function BemaxOperations() {
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Modules</h2><Link to="/beemax/modules">Open catalog</Link></div>
       {modules.loading && <p role="status">Loading modules…</p>}
-      {modules.error && <div role="alert"><p>{modules.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {modules.error}</p><button type="button" onClick={modules.reload}>Retry</button></div>}
+      {modules.error && <div role="alert"><p>{modules.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"}</p><button type="button" onClick={modules.reload}>Retry</button></div>}
       {modules.data && <><p>Declared catalog; status is not runtime discovery.</p><ul>{modules.data.slice(0, 5).map((module) => <li key={module.id}><strong>{module.name}</strong><span>{module.availability === "READ_ONLY" ? "Declared read-only" : "Planned"}</span></li>)}</ul></>}
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Provenance</h2></div>
-      {!provenance.error && Array.isArray(provenance.data) && <p>{provenanceSummary(provenance.data)}</p>}
+      {!provenance.error && Array.isArray(provenance.data) && <p>History read only: {provenanceSummary(provenance.data)}</p>}
       {provenance.loading && <p role="status">Loading provenance…</p>}
       {provenance.error && <div role="alert"><p>UNAVAILABLE {provenance.error}</p><button type="button" onClick={provenance.reload}>Retry</button></div>}
       {!provenance.error && typeof provenance.data === "string" && <><p>Live provenance is unavailable.</p><p>{provenance.data === "unconfigured" ? "Host event recorder adapter is not configured." : "Service returned 503. Configuration is unknown."}</p><button type="button" onClick={provenance.reload}>Refresh provenance</button></>}
@@ -124,7 +130,7 @@ export function BemaxOperations() {
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Universe map</h2><Link to="/portal/twin">Open map</Link></div>
       {topology.loading && <p role="status">Loading topology…</p>}
-      {topology.error && <div role="alert"><p>{topology.data ? "Refresh failed; showing the last result." : "Topology unavailable."} {topology.error}</p><button type="button" onClick={topology.reload}>Retry</button></div>}
+      {topology.error && <div role="alert"><p>{topology.data ? "Refresh failed; showing the last result." : "Topology unavailable."}</p><button type="button" onClick={topology.reload}>Retry</button></div>}
       {topology.data && <>
         <p>{topology.data.nodes.length} nodes · {topology.data.edges.length} relationships · sampled {new Date(topology.data.sampledAt).toLocaleString()}</p>
         {topology.data.nodes.length ? <ul>{topology.data.nodes.slice(0, 6).map((node) => <li key={node.id}><strong>{node.label}</strong><span className={statusTone(node.status || "")}>{node.kind} · {node.status || "Unknown"}</span></li>)}</ul> : <p>No topology records reported.</p>}

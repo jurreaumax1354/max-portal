@@ -24,7 +24,7 @@ export function runtimeList(value: unknown) {
     return { id, name, state, updatedAt };
   });
 }
-export function provenanceList(value: unknown) {
+export function scopedHistory(value: unknown) {
   const prior = new Set<string>();
   const last = new Map<string, string>();
   return rows(value).map(({ id, type, entityId, source, version, timestamp, dependencies }) => {
@@ -45,7 +45,7 @@ export function provenanceList(value: unknown) {
       throw new Error("Missing dependency on the previous event for this entity. Ask the host owner to check lineage.");
     prior.add(id);
     last.set(entityId, id);
-    return { id, type, entityId };
+    return { id, type, entityId, source };
   });
 }
 
@@ -68,4 +68,74 @@ export function provenanceSummary(events: ReturnType<typeof provenanceList>) {
   return `History read succeeded. Events: ${events.length}. Entities: ${entities}. ` +
     (links ? `Same-entity predecessor links checked: ${links}. ` : "No same-entity predecessor links to check. ") +
     "Replay and durability are unverified.";
+}
+
+export function provenanceList(value: unknown) {
+  return scopedHistory(value).map(({ id, type, entityId }) => ({ id, type, entityId }));
+}
+
+// A trusted composition may supply the current Governor's independently checked
+// run evidence. Never deserialize this from list payloads, query strings or storage.
+export type RunEvidence = {
+  ownerId: string;
+  projectId: string;
+  icvId: string;
+  eventIds: readonly string[];
+  expiresAt: number;
+  // Provided by the session-bound evidence owner, never a browser token.
+  isCurrent: () => boolean;
+  execution: "completed" | "unavailable";
+  checkpoint: "unavailable" | "unverified" | "durable";
+  receipt: string;
+  replayReceipt?: string;
+  witnessReceipt?: string;
+};
+
+export function hostFailure(status?: number, code?: string) {
+  if (status === 401) return "Authentication rejected. Sign in again.";
+  if (status === 403) return "Authorization rejected. Check project access with the Governor.";
+  if (status === 404) return "Resource unavailable or outside your scope.";
+  if (status === 503 && code === "UNCONFIGURED") return "unconfigured";
+  if (status === 503) return "unavailable";
+  return "Host read failed. Retry to refresh status.";
+}
+
+type Read<T> = { data?: T | "unavailable" | "unconfigured"; error?: string; loading: boolean; refreshing: boolean };
+
+export function hostPreflight(runtime: Read<ReturnType<typeof runtimeList>>,
+  history: Read<ReturnType<typeof scopedHistory>>, ownerId: string, run?: RunEvidence) {
+  for (const status of [401, 403, 404]) {
+    const message = hostFailure(status);
+    if (runtime.error === message || history.error === message) return message;
+  }
+  if (run) {
+    try {
+      if (!ownerId || run.ownerId !== ownerId || !Number.isFinite(run.expiresAt) ||
+          run.expiresAt <= Date.now() || run.isCurrent() !== true) run = undefined;
+    } catch {
+      // Failure to confirm the session must not expose exception text or retain a verdict.
+      run = undefined;
+    }
+  }
+  if (runtime.error) return "Runtime unavailable. Check the host connection and response.";
+  if (runtime.data === "unconfigured") return "Host not configured.";
+  if (runtime.data === "unavailable") return run
+    ? "Configured host unavailable." : "Host unavailable. Configuration unknown.";
+  if (history.error || typeof history.data === "string") return "Provenance unavailable. Execution cannot be verified.";
+  if (runtime.loading || history.loading || runtime.refreshing || history.refreshing || !runtime.data || !history.data)
+    return "Checking host evidence…";
+  const units = runtime.data, events = history.data;
+  if (!units.some(unit => unit.state === "RUNNING")) return "Runtime reachable. ICV execution unavailable.";
+  if (!events.length) return "Provenance unavailable. No execution history returned.";
+  if (!run || units.length !== 1 || units[0]?.id !== run.icvId)
+    return "Runtime reachable. ICV execution unverified.";
+  if (run.execution !== "completed") return "Runtime reachable. ICV execution unavailable.";
+  if (!Array.isArray(run.eventIds) || events.length !== run.eventIds.length || events.some((event, index) =>
+      event.source !== run.icvId || event.entityId !== run.projectId || event.id !== run.eventIds[index])) return "Execution reported. Provenance incomplete.";
+  if (run.checkpoint === "unavailable") return "Checkpoint storage unavailable.";
+  if (run.checkpoint !== "durable" || typeof run.receipt !== "string" || !/^[a-f0-9]{64}$/.test(run.receipt) || run.replayReceipt !== run.receipt)
+    return "Recovery verification incomplete.";
+  if (run.witnessReceipt === undefined) return "Runtime operational. Independent witness outstanding.";
+  return run.witnessReceipt === run.receipt ? "Operational readiness fully verified for the witnessed run."
+    : "Recovery verification incomplete. Witness receipt differs.";
 }
