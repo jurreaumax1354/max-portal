@@ -1,3 +1,5 @@
+import { stableJson } from "../state/value.js";
+
 export type SimulationInput = Readonly<Record<string, unknown>>;
 export interface SimulationContext {
   readonly tick: number;
@@ -54,17 +56,6 @@ function copy<T>(value: T): T {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) throw new TypeError("Simulation values must be JSON serializable");
   return JSON.parse(serialized) as T;
-}
-
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value !== null && typeof value === "object") {
-    const object = value as Record<string, unknown>;
-    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
-  }
-  const encoded = JSON.stringify(value);
-  if (encoded === undefined) throw new TypeError("Simulation state contains a non-JSON value");
-  return encoded;
 }
 
 function diagnosticFingerprint(value: unknown): string {

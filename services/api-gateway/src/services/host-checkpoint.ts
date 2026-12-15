@@ -1,3 +1,4 @@
+import { copyJson, stableJson } from "../../../../max-core/state/value.js";
 import type { SyncStorage } from "../../../../max-core/storage/index.js";
 import { ProvenanceRecorder } from "../../../../max-core/provenance/ProvenanceRecorder.js";
 import type { ProvenanceEvent } from "../../../../max-core/provenance/ProvenanceEvent.js";
@@ -38,6 +39,7 @@ export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scop
   await authorize?.();
   const key = scopeKey(scope);
   await storage.recover();
+  await authorize?.();
   const text = await storage.get(`kernel:${key}:${receipt}`);
   if (typeof text !== "string" || await digest(text) !== receipt) throw new Error("Missing or altered checkpoint");
   const saved = JSON.parse(text);
@@ -60,7 +62,19 @@ export async function recoverHostCheckpoint<T>(storage: SyncStorage, scope: Scop
     }
   }
   await authorize?.();
+  // Stateless journals may use an arbitrary replay accumulator. For a stateful ICV,
+  // the independent reducer must produce its complete JSON state, not a success flag.
+  const descriptor = saved.snapshot.icvs[0];
+  const stateful = Object.hasOwn(descriptor, "state");
+  const expected = stateful && state !== undefined ? stableJson(copyJson(state)) : undefined;
+  if (stateful && (expected === undefined || stableJson(descriptor.state) !== expected))
+    throw new Error("Checkpoint terminal state disagrees with replay");
+
   const kernel = await restoreRuntimeSnapshot(saved.snapshot, factories);
   await authorize?.();
+  const restored = captureRuntimeSnapshot(kernel).icvs[0];
+  if (!restored || restored.status.state !== "STOPPED" || kernel.running ||
+      Object.hasOwn(restored, "state") !== stateful || (stateful && stableJson(restored.state) !== expected))
+    throw new Error("Restored terminal state disagrees with replay");
   return { kernel, recorder };
 }

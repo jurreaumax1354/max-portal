@@ -40,3 +40,15 @@ export function immutable<T>(value: T): DeepReadonly<T> {
   freeze(result);
   return result as DeepReadonly<T>;
 }
+
+/** Deterministic comparison for already validated JSON; object key order is immaterial. */
+export function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${stableJson(object[key])}`).join(",")}}`;
+  }
+  const encoded = JSON.stringify(value);
+  if (encoded === undefined) throw new TypeError("Simulation state contains a non-JSON value");
+  return encoded;
+}
