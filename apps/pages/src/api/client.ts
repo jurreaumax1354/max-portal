@@ -90,6 +90,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (response.status === 401 && staffToken) window.dispatchEvent(new Event("portal-session-expired"));
     throw makeApiError(response.status, body);
   }
+  if (path.startsWith("/api/sports/research/film?") && contentType.startsWith("video/webm")) return await response.blob() as T;
   if (response.status === 204) return undefined as T;
   if (contentType.includes("json")) return response.json() as Promise<T>;
   const text = await response.text();

@@ -1,0 +1,135 @@
+body:has(> #root > .ri) {
+  margin: 0;
+  background: #0a1119;
+}
+.ri {
+  background: #0a1119;
+  color: #eef4fb;
+  margin: auto;
+  padding: clamp(12px, 3vw, 44px);
+  max-width: 1390px;
+  min-height: 100vh;
+  font: 15px/1.5 system-ui;
+  overflow-wrap: anywhere;
+}
+.ri * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.ri header {
+  padding-bottom: 16px;
+  border-bottom: 1px solid #354354;
+}
+.ri header b {
+  letter-spacing: 2px;
+  font-size: 19px;
+}
+.ri header span,
+.ri a,
+.ri summary b,
+.ri h3 {
+  color: #61e4ce;
+}
+.ri h1 {
+  font-size: clamp(24px, 3vw, 40px);
+  margin: 10px 0;
+}
+.ri h2 {
+  font-size: 19px;
+  margin: 0 0 10px;
+}
+.ri small {
+  color: #a7b9ce;
+  font-size: 13px;
+}
+.ri-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.ri-row > :last-child {
+  margin-left: auto;
+}
+.ri input,
+.ri select,
+.ri button {
+  padding: 10px 12px;
+  background: #1c2a3b;
+  color: #eff7ff;
+  border: 1px solid #37475c;
+  border-radius: 8px;
+  font: inherit;
+  max-width: 100%;
+}
+.ri button {
+  cursor: pointer;
+  background: #62e4ce;
+  color: #102826;
+  font-weight: 650;
+}
+.ri button[aria-pressed="false"],
+.ri button:disabled {
+  color: #c1cbd8;
+  background: #192431;
+}
+.ri input[type="number"] {
+  width: 90px;
+}
+.ri input[type="range"],
+.ri form input {
+  flex: 1;
+  accent-color: #62e4ce;
+}
+.ri-grid {
+  display: grid;
+  grid-template-columns: 1.85fr 1fr;
+  gap: 16px;
+  margin-top: 18px;
+}
+.ri section {
+  border-radius: 14px;
+  background: #111d2b;
+  border: 1px solid #253446;
+  padding: clamp(14px, 2vw, 24px);
+}
+.ri video,
+.ri svg {
+  display: block;
+  width: 100%;
+  border-radius: 9px;
+}
+.ri summary {
+  cursor: pointer;
+  padding: 7px 0;
+  border-bottom: 1px solid #28374a;
+}
+.ri summary b {
+  float: right;
+}
+.ri pre {
+  white-space: pre-wrap;
+  max-height: 400px;
+  overflow: auto;
+}
+.ri details:target {
+  outline: 2px solid #62e4ce;
+}
+.ri h3 {
+  margin: 14px 0 2px;
+}
+.ri p {
+  margin: 10px 0;
+}
+@media (max-width: 850px) {
+  .ri-grid {
+    grid-template-columns: 1fr;
+  }
+  .ri-row > :last-child {
+    margin-left: 0;
+  }
+  .ri {
+    font-size: 14px;
+  }
+}
