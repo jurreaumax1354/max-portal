@@ -50,6 +50,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
 
   const project = detail.data;
   if (!project) return <AsyncState {...detail} retry={detail.reload} />;
+  if (project.actor !== actorId || project.id !== id) return <p role="alert">Project unavailable.</p>;
   const disabled = busy || detail.refreshing || Boolean(detail.error);
   const reviewDisabled = disabled || !note.trim();
   const cancelable = ["queued", "running", "paused", "review"].includes(project.status);
@@ -100,12 +101,12 @@ export function BemaxProjectTracker({ conversationId, actorId, newProjectId }: {
   const [cursors, setCursors] = useState<(string | null)[]>([null]);
   const [selected, setSelected] = useState(newProjectId);
   const cursor = cursors.at(-1) ?? null;
-  const load = useCallback((signal: AbortSignal) => listProjects(cursor, signal, conversationId), [cursor, conversationId, newProjectId]);
+  const load = useCallback((signal: AbortSignal) => listProjects(cursor, signal, conversationId), [cursor, conversationId, newProjectId, actorId]);
   const list = useApi(load);
   useEffect(() => {
     if (newProjectId) { setSelected(newProjectId); setCursors([null]); }
   }, [newProjectId]);
-  const items = list.data?.items ?? [];
+  const items = list.data?.items.filter(project => project.actor === actorId) ?? [];
   const id = selected || items[0]?.id;
   return <section className="bemax-projects" aria-label="MAX-MEDIA projects in this conversation">
     <h3>MAX-MEDIA projects</h3>

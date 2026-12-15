@@ -64,6 +64,7 @@ export function MainLayout() {
   }, [panelPreference]);
 
   function openCompanion() {
+    focusOnReveal.current = true;
     setPanelPreference(true);
   }
 

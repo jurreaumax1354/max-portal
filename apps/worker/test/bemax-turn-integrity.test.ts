@@ -72,3 +72,48 @@ it("replays a genuinely empty receipt", async () => {
   expect(saved).toMatchObject({ memoriesCreated: [], memoryIdMap: {} });
   expect(await turn.replay()).toEqual(saved);
 });
+
+it("requires the same complete source and receipt for replay, evidence and chat retrieval", async () => {
+  const { D1MemoryRepository } = await import("../src/bemax/retrieval/d1-repository");
+  const { MemoryRetrievalService } = await import("../src/bemax/retrieval/service");
+  const reader = new D1MemoryRepository(db);
+  const { id } = await repo.create({ ownerId: owner });
+  const key = crypto.randomUUID();
+  const turn = new ChatTurn(db, owner, id, key, null, "The lunar delivery budget is $900. Archive the entire signed receipt.", false);
+  await turn.begin();
+  const saved = await turn.complete(answer("Recorded"));
+  const [first, second] = saved.memoriesCreated!;
+  const status = async () => (await reader.evidence(owner, null, Date.now())).find(r => r.evidence.id === first)?.evidence.status;
+  const update = (value: unknown) => db.prepare("UPDATE bemax_messages SET metadata=? WHERE id=?")
+    .bind(value === null ? null : JSON.stringify(value), `reply-${key}`).run();
+  expect(await status()).toBe("verified");
+  const { response: _, ...receipt } = saved;
+  for (const broken of [null, { memoriesCreated: [first] }, { ...receipt, memoryIdMap: {} },
+    { ...receipt, memoryIdMap: undefined }, { ...receipt, memoriesUsed: [" "] },
+    { ...receipt, memoriesCreated: [second, first] }, { ...receipt, webSources: [] }]) {
+    await update(broken);
+    await expect(turn.replay()).rejects.toBeInstanceOf(TurnConflict);
+    expect(await status()).not.toBe("verified");
+    expect(await new MemoryRetrievalService(reader).retrieveForChat("lunar", owner)).toEqual([]);
+  }
+  await update(receipt);
+  expect(await turn.replay()).toEqual(saved);
+  expect(await status()).toBe("verified");
+  await db.prepare("UPDATE bemax_memory_nodes SET metadata=json_set(metadata,'$.sourceMessageIds[0]','other') WHERE id=?").bind(second).run();
+  await expect(turn.replay()).rejects.toBeInstanceOf(TurnConflict);
+  expect(await status()).not.toBe("verified");
+});
+
+it("rejects malformed citations before writing and replays valid requested web sources", async () => {
+  const { id } = await repo.create({ ownerId: owner });
+  const turn = new ChatTurn(db, owner, id, crypto.randomUUID(), null, "Check the archive for this record.", true);
+  const source = { id: "web-1", title: "Archive", snippet: "Summary", url: "https://example.org/archive" };
+  await turn.begin();
+  for (const change of [{ id: "" }, { title: " " }, { url: "http://example.org" }, { snippet: null }]) {
+    await expect(turn.complete({ ...answer("Bad"), webSources: [{ ...source, ...change } as typeof source] }))
+      .rejects.toBeInstanceOf(TurnConflict);
+    expect(await turn.replay()).toBeNull();
+  }
+  const saved = await turn.complete({ ...answer("Good"), webSources: [source] });
+  expect(await turn.replay()).toEqual(saved);
+});

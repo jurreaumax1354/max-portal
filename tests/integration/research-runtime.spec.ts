@@ -273,6 +273,10 @@ describe("supervised research demonstration", () => {
     const completion = await call(`/api/workflows/${workflowId}/complete`, "POST", { reason: "Reviewed submitted output" }, "synthetic-test-token", "manual-review-key");
     expect(completion.status).toBe(200);
     expect((await call(`/api/workflows/${workflowId}/complete`, "POST", { reason: "Reviewed submitted output" }, "synthetic-test-token", "manual-review-key")).status).toBe(200);
+    const reviewed = async () => (await report(bindings))?.observations.find(row => row.assignmentId === assignmentId);
+    expect(await reviewed()).toMatchObject({ review: "approved", reviewer: "governor" });
+    await bindings.DB.prepare("UPDATE research_reviews SET actor='unrelated' WHERE workflow_id=?").bind(workflowId).run();
+    expect(await reviewed()).toMatchObject({ review: null, reviewer: null, reviewedAt: null });
   });
 
   it("recovers a persisted execution abandoned before a result through the scheduled handler", async () => {

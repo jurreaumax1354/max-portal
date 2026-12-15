@@ -103,6 +103,18 @@ describe("project ICV executor",()=>{
     expect(replay.status).toBe(200);expect(calls).toBe(1);
     expect(await bindings.DB.prepare("SELECT status FROM project_icv_operations WHERE step_id=?").bind(step.id).first()).toEqual({status:"completed"});
   });
+  it("does not invoke the executor when its capability was withdrawn after claim", async () => {
+    const { body } = await claim();
+    const infer = vi.fn(successful);
+    const registration = await bindings.DB.prepare("DELETE FROM capability_registry WHERE capability_name='analysis' RETURNING capability_id,created_at").first<{ capability_id: string; created_at: string }>();
+    try {
+      expect((await handleProjectICV(request(body), runtime, createExecutionContext(), infer)).status).toBe(409);
+      expect(infer).not.toHaveBeenCalled();
+    } finally {
+      await bindings.DB.prepare("INSERT INTO capability_registry VALUES(?,'analysis','analysis-icv',?)")
+        .bind(registration!.capability_id, registration!.created_at).run();
+    }
+  });
   it("rejects fabricated inputs and leaves unknown provider outcomes fenced",async()=>{
     const {step,body}=await claim();let calls=0;
     expect((await handleProjectICV(request({...body,reviewedInputs:[{summary:"fabricated"}]}),runtime,createExecutionContext(),successful)).status).toBe(409);

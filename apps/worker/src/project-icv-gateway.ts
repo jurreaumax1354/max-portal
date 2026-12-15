@@ -32,6 +32,7 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
   const stepId=body.stepId as string, now=new Date().toISOString(), production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
   const step=await env.DB.prepare(`SELECT s.id,s.lease_owner,p.session_id,s.project_id,s.workflow_id,s.assignment_id,s.icv_id,s.capability,s.name,p.actor,s.step_key,m.template,m.raw_idea,m.preferred_format
     FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
+    JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
     JOIN icv_assignments a ON a.id=s.assignment_id LEFT JOIN orchestration_max_layer m ON m.project_id=p.id WHERE s.id=? AND s.project_id=? AND s.workflow_id=? AND s.assignment_id=?
     AND s.icv_id=? AND s.capability=? AND s.name=? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
     AND ${readyDependencies} AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id AND a.assigned_by=p.actor
@@ -69,6 +70,7 @@ export async function handleProjectICV(request:Request, env:Env, ctx:ExecutionCo
   const inserted=await env.DB.prepare(`INSERT OR IGNORE INTO project_icv_operations(step_id,project_id,request_hash,model,status,lease_until,created_at,updated_at)
     SELECT ?,?,?,?,'running',?,?,? WHERE EXISTS (
       SELECT 1 FROM orchestration_steps s JOIN orchestration_projects p ON p.id=s.project_id JOIN icv_registry i ON i.id=s.icv_id
+    JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
       JOIN icv_assignments a ON a.id=s.assignment_id WHERE s.id=? AND ${claimCount}=1 AND s.attempts=1 AND s.lease_owner=? AND p.session_id IS ? AND s.status='running' AND s.lease_expires_at>? AND p.status='running'
       AND (a.workflow_id,a.icv_id,a.assigned_by,i.status,i.role,a.status)
         = (s.workflow_id,s.icv_id,p.actor,'active',s.capability,'running')
