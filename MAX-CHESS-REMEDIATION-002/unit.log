@@ -1,0 +1,86 @@
+
+> @max/marketplace@0.1.0 test
+> vitest run --config vitest.config.ts --maxWorkers=2 --reporter=verbose
+
+
+ RUN  v5.0.5 /home/vercel-sandbox/workspace/repos/github.com/jurreaumax1354/max-portal/apps/marketplace
+
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > loads each opening scaffold and evaluates all 64 squares 17ms
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > counts enemy control around the attacked king, not the attacking side's own king 1ms
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > detects a knight with at most two geometrically available escape squares 0ms
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > counts a directly blocked pawn pair once and ignores pawns facing away 1ms
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > returns a legal deterministic move without mutating the caller's position 953ms
+ ✓ src/chess/__tests__/maxChessDoctrine.test.ts > MAX-CHESS Doctrine module (chess.js 1.x) > returns null for positions with no legal moves and bounds search depth 1ms
+ ✓ src/chess/__tests__/temporal.test.ts > records stationary role changes and closes a lineage on capture 49ms
+ ✓ src/chess/__tests__/temporal.test.ts > reconciles HUD-local and full-game roles, including promotion and castling 28ms
+ ✓ src/chess/__tests__/temporal.test.ts > uses the same twelve lens rules for black and white across review and replay 37ms
+ ✓ src/chess/__tests__/temporal.test.ts > reconciles successive pressure deltas with start and end positions 10ms
+ ✓ src/chess/__tests__/temporal.test.ts > preserves draw history that cannot be inferred from FEN 1ms
+ ✓ src/chess/__tests__/director.test.ts > waits for a stable structural change, independent of the move number 20ms
+ ✓ src/chess/__tests__/director.test.ts > distinguishes paired exchanges from a single capture and a mate marker from phase 11ms
+ ✓ src/chess/__tests__/director.test.ts > keeps missing replies unknown and distinguishes an interruption, escape and possible conversion 10ms
+ ✓ src/chess/__tests__/director.test.ts > mirrors pressure and material signs across sides without reversing mover relief 4ms
+ ✓ src/chess/__tests__/director.test.ts > links a promoted piece to its pawn across endgame replays without rewriting earlier evidence 7ms
+ ✓ src/chess/__tests__/director.test.ts > keeps a conversion candidate when castling leaves the original target in place 4ms
+ ✓ src/chess/__tests__/development.test.ts > development evidence > compares matching positions and reports different choices without combining lineages 27ms
+ ✓ src/chess/__tests__/development.test.ts > development evidence > separates sparse games, contradictory history and transitions without assuming stable identity 24ms
+ ✓ src/chess/__tests__/development.test.ts > development evidence > follows en passant victims, castling rooks and promoted pieces from custom move numbers 20ms
+ ✓ src/chess/__tests__/development.test.ts > development evidence > normalizes pressure by reviewed side and excludes unobserved opportunities 11ms
+ ✓ src/chess/__tests__/opponent.test.ts > groups only explicit PGN labels and swaps the two perspectives when the reviewed color changes 43ms
+ ✓ src/chess/__tests__/opponent.test.ts > links replies within a single record and excludes missing replies or mate from the denominator 14ms
+ ✓ src/chess/__tests__/opponent.test.ts > limits lens support and counterexamples to the selected structural phase 5ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > baseline legality and check constraints > allows standard opening moves and rejects illegal moves 6ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > baseline legality and check constraints > rejects moving an absolutely pinned piece off the pin line 2ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > baseline legality and check constraints > requires the checked side to evade check 1ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > castling > allows kingside and queenside castling when paths are clear and safe 6ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > castling > rejects castling out of check, through check, or into check 7ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > castling > permanently revokes castling rights after a rook moves and returns 12ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > en passant > allows a valid en-passant capture and removes the captured pawn 1ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > en passant > rejects en passant when it exposes the moving king to check 0ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > promotion > defaults promotion to a queen, matching the MAX-CHESS UI 2ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > promotion > supports an explicitly selected underpromotion 1ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > draw conditions and game endings > recognizes threefold repetition 5ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > draw conditions and game endings > recognizes the 50-move rule from the halfmove clock 0ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > draw conditions and game endings > recognizes insufficient material 0ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > draw conditions and game endings > recognizes stalemate 0ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > draw conditions and game endings > recognizes checkmate 2ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > FEN and PGN round-tripping > round-trips the current position through FEN 3ms
+ ✓ src/chess/__tests__/chessRules.test.ts > MAX-CHESS move validation and special rules > FEN and PGN round-tripping > round-trips move history through PGN 7ms
+ ✓ src/chess/__tests__/identity.test.ts > separates sparse samples from move frequency and retains game references across windows 36ms
+ ✓ src/chess/__tests__/identity.test.ts > keeps overlap, unique matches and nonmatches distinct for the selected side 9ms
+ ✓ src/chess/__tests__/identity.test.ts > tests a legal alternative from the exact source turn without mutating the recorded line 6ms
+ ✓ src/chess/__tests__/journey.test.ts > keeps the live game through import, Render seeking, career inspection, review, and return 547ms
+ ✓ src/chess/__tests__/journey.test.ts > preserves a review across remount and handles save, stale revision, load and deletion 153ms
+ ✓ src/chess/__tests__/journey.test.ts > keeps the imported game and private HUD frame aligned without exporting player names 39ms
+ ✓ src/chess/__tests__/events.test.ts > links material and piece activity to exact replay positions without changing the source 22ms
+ ✓ src/chess/__tests__/events.test.ts > preserves identity across castling, en passant and promotion from custom setups 11ms
+ ✓ src/chess/__tests__/events.test.ts > presents a geometric fork as a candidate with a qualification, separately from facts 2ms
+ ✓ src/chess/__tests__/events.test.ts > values a captured promoted piece separately from its pawn origin 1ms
+ ✓ src/chess/__tests__/events.test.ts > rejects contradictory capture and mover metadata even when both position keys match 2ms
+ ✓ src/chess/__tests__/battle.test.ts > battle evidence > describes directional pressure change and reverses when frame order reverses 9ms
+ ✓ src/chess/__tests__/battle.test.ts > battle evidence > tracks the actual knight through the showcase rather than another knight of the same color 8ms
+ ✓ src/chess/__tests__/battle.test.ts > battle evidence > traces a rook through castling before its first explicit move 3ms
+ ✓ src/chess/__tests__/spatialContract.test.ts > Arena → Portal-OS1 position contract > isolates inspection, excludes private metadata and restores move provenance 8ms
+ ✓ src/chess/__tests__/spatialContract.test.ts > Arena → Portal-OS1 position contract > replays special positions: 4k3/P7/8/8/8/8/8/4K3 w - - 0 1 2ms
+ ✓ src/chess/__tests__/spatialContract.test.ts > Arena → Portal-OS1 position contract > replays special positions: 4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2 1ms
+ ✓ src/chess/__tests__/spatialContract.test.ts > Arena → Portal-OS1 position contract > replays special positions: 4k3/8/8/8/8/8/8/4K2R w K - 0 1 2ms
+ ✓ src/chess/__tests__/journey.test.ts > labels controls and exposes valid accessible relationships in the interactive replay 1601ms
+ ✓ src/chess/__tests__/journey.test.ts > discards the stale account revision when another device has deleted the remote copy 109ms
+ ✓ src/chess/__tests__/journey.test.ts > preserves a local game added while a remote review is loading 60ms
+ ✓ src/chess/__tests__/journey.test.ts > releases account controls after a stalled request and allows a fresh load 46ms
+ ✓ src/chess/__tests__/journey.test.ts > does not report a successful save or delete without a valid acknowledgement 120ms
+ ✓ src/chess/__tests__/journey.test.ts > plays the selected promotion q from an imported position 123ms
+ ✓ src/chess/__tests__/journey.test.ts > plays the selected promotion r from an imported position 91ms
+ ✓ src/chess/__tests__/journey.test.ts > plays the selected promotion b from an imported position 88ms
+ ✓ src/chess/__tests__/journey.test.ts > plays the selected promotion n from an imported position 81ms
+ ✓ src/chess/__tests__/journey.test.ts > distinguishes edits made after save started from the acknowledged batch 67ms
+ ✓ src/chess/__tests__/journey.test.ts > ignores a late account response after navigating away and editing a new tab draft 77ms
+
+ Test Files  11 passed (11)
+      Tests  70 passed (70)
+   Start at  01:47:09
+   Duration  5.22s (tests 67%, environment 18%, import 10%, transform 3%, worker 1%)
+
+    Isolate  11 workers spawned · ~228ms startup each (spawn + environment, per file)
+             at least ~1.03s faster with isolate: false — reuses workers across files instead of one per file
+

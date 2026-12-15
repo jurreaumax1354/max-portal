@@ -1,0 +1,3 @@
+2964a06d7801222e0163f461fa2d4725c9547799 05665f4667eb40d3c3ab86c027fe6ce3700539be Record MAX-CHESS remediation integration verification and release owners
+05665f4667eb40d3c3ab86c027fe6ce3700539be 4bb0deff09d76e094de86e28937805f7436668c9 Record MAX-CHESS repository audit, merged CI evidence and release boundaries
+4bb0deff09d76e094de86e28937805f7436668c9 c3d93b8dc26cbc5b17f22924b1f17c525adc73be Restore Portal keyboard opening, protect in-flight reviews and export replay FEN

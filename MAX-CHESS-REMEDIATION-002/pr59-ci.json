@@ -1,0 +1,186 @@
+{
+  "headRefOid": "96f98fca36915db0debbbb14bf06caf3845bd724",
+  "mergeCommit": {
+    "oid": "c3d93b8dc26cbc5b17f22924b1f17c525adc73be"
+  },
+  "state": "MERGED",
+  "statusCheckRollup": [
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:22Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401810/job/152177832333",
+      "name": "Build and test",
+      "startedAt": "2026-12-15T01:20:55Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:20Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401902/job/152177832535",
+      "name": "runtime-e2e",
+      "startedAt": "2026-12-15T01:20:55Z",
+      "status": "COMPLETED",
+      "workflowName": "Runtime demonstration E2E"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:23Z",
+      "conclusion": "FAILURE",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401812/job/152177832363",
+      "name": "typecheck",
+      "startedAt": "2026-12-15T01:20:54Z",
+      "status": "COMPLETED",
+      "workflowName": "Workspace typecheck"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:25:35Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437378373/job/152177750998",
+      "name": "Build and test",
+      "startedAt": "2026-12-15T01:20:45Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:16Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401876/job/152177832482",
+      "name": "validate",
+      "startedAt": "2026-12-15T01:20:55Z",
+      "status": "COMPLETED",
+      "workflowName": "MAX-CORE checks"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:47Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401815/job/152177832685",
+      "name": "verify",
+      "startedAt": "2026-12-15T01:20:55Z",
+      "status": "COMPLETED",
+      "workflowName": "Marketplace & MAX-CHESS CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:29Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401858/job/152177833033",
+      "name": "contract",
+      "startedAt": "2026-12-15T01:20:55Z",
+      "status": "COMPLETED",
+      "workflowName": "OpenAPI checks"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:14Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437378240/job/152177750472",
+      "name": "typecheck",
+      "startedAt": "2026-12-15T01:20:45Z",
+      "status": "COMPLETED",
+      "workflowName": "Workspace typecheck"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:22Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401810/job/152178089599",
+      "name": "Verify D1 migration rollback and reapplication",
+      "startedAt": "2026-12-15T01:21:23Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:47Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401815/job/152178305802",
+      "name": "Deploy Staging Worker",
+      "startedAt": "2026-12-15T01:21:48Z",
+      "status": "COMPLETED",
+      "workflowName": "Marketplace & MAX-CHESS CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:25:56Z",
+      "conclusion": "SUCCESS",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437378373/job/152180239001",
+      "name": "Verify D1 migration rollback and reapplication",
+      "startedAt": "2026-12-15T01:25:37Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:22Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401810/job/152178090499",
+      "name": "Deploy production Worker",
+      "startedAt": "2026-12-15T01:21:23Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:25:56Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437378373/job/152180424354",
+      "name": "Deploy production Worker",
+      "startedAt": "2026-12-15T01:25:57Z",
+      "status": "COMPLETED",
+      "workflowName": "Cloudflare build, test and deploy"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:47Z",
+      "conclusion": "SKIPPED",
+      "detailsUrl": "https://github.com/jurreaumax1354/max-portal/actions/runs/49437401815/job/152178304831",
+      "name": "Deploy Marketplace catalog to production",
+      "startedAt": "2026-12-15T01:21:48Z",
+      "status": "COMPLETED",
+      "workflowName": "Marketplace & MAX-CHESS CI"
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:21:32Z",
+      "conclusion": "FAILURE",
+      "name": "Workers Builds: marketplace",
+      "startedAt": "2026-12-15T01:21:32Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:23:02Z",
+      "conclusion": "FAILURE",
+      "name": "Workers Builds: marketplace-worker-staging2",
+      "startedAt": "2026-12-15T01:23:02Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:22:19Z",
+      "conclusion": "FAILURE",
+      "name": "Workers Builds: max-portal",
+      "startedAt": "2026-12-15T01:22:19Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    },
+    {
+      "__typename": "CheckRun",
+      "completedAt": "2026-12-15T01:24:14Z",
+      "conclusion": "CANCELLED",
+      "name": "CodeRabbit",
+      "startedAt": "2026-12-15T01:21:01Z",
+      "status": "COMPLETED",
+      "workflowName": ""
+    }
+  ],
+  "url": "https://github.com/jurreaumax1354/max-portal/pull/59"
+}

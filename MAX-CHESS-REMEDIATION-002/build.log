@@ -1,0 +1,42 @@
+
+> @max/marketplace@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 65 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.80 kB │ gzip:  0.41 kB
+dist/assets/MaxChess-CgMY8IPn.css          17.49 kB │ gzip:  4.57 kB
+dist/assets/index-CMbP_vI0.css             20.74 kB │ gzip:  5.71 kB
+dist/assets/rolldown-runtime-WkwZ5CU-.js    0.59 kB │ gzip:  0.36 kB
+dist/assets/index-vmrDodmt.js             107.76 kB │ gzip: 33.76 kB
+dist/assets/MaxChess-K4FP4x9P.js          140.97 kB │ gzip: 47.07 kB
+dist/assets/ui-runtime-DctBZRDK.js        218.74 kB │ gzip: 68.27 kB
+dist/assets/three-core-Nj59ajHI.js        230.69 kB │ gzip: 63.09 kB
+dist/assets/three-webgl-CwB7fK5X.js       352.59 kB │ gzip: 84.40 kB
+
+✓ built in 377ms
+
+> @portal/pages@0.1.0 build
+> tsc --noEmit && vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 210 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                             0.71 kB │ gzip:   0.37 kB
+dist/assets/SportsReplay-D7sE99NZ.css       4.27 kB │ gzip:   1.32 kB
+dist/assets/index-DM2wnVS5.css            102.94 kB │ gzip:  22.00 kB
+dist/assets/rolldown-runtime-WkwZ5CU-.js    0.59 kB │ gzip:   0.36 kB
+dist/assets/WorldScene-CX9wpR14.js          1.50 kB │ gzip:   0.88 kB
+dist/assets/SportsReplay-B1k99DLM.js       30.48 kB │ gzip:   8.29 kB
+dist/assets/ChessPosition-k7-43efR.js      45.42 kB │ gzip:  16.28 kB
+dist/assets/three-core-BhBhWEag.js        213.37 kB │ gzip:  57.94 kB
+dist/assets/ui-runtime-DdCPG2Az.js        218.74 kB │ gzip:  68.26 kB
+dist/assets/three-webgl-O0lPo0lv.js       352.56 kB │ gzip:  84.38 kB
+dist/assets/index-moPKAeBB.js             415.26 kB │ gzip: 112.04 kB
+
+✓ built in 347ms

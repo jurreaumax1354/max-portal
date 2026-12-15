@@ -1,0 +1,13 @@
+M	apps/marketplace/src/chess/MaxChess.tsx
+M	apps/marketplace/src/chess/ValidationLab.tsx
+M	apps/marketplace/src/chess/__tests__/journey.test.ts
+M	apps/pages/src/layouts/MainLayout.tsx
+A	outputs/repository-status/DEFECT-REGISTER.md
+A	outputs/repository-status/FEATURE-MATRIX.md
+A	outputs/repository-status/FILES-AND-COMMITS.txt
+A	outputs/repository-status/MASTER-STATUS.md
+A	outputs/repository-status/PHASE-2-GATES.md
+A	outputs/repository-status/PR59-INTEGRATION-REPORT.md
+A	outputs/repository-status/RELEASE-READINESS.md
+A	outputs/repository-status/TEST-RESULTS.md
+M	tests/playwright/marketplace/max-chess-final.spec.ts

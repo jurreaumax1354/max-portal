@@ -1,0 +1,6 @@
+Repository: jurreaumax1354/max-portal
+Source task: 3421c6b4-bd2e-48da-be3b-bc5d9118ffca
+Source branch: local/max-chess-repo-status-001
+Exact base: c3d93b8dc26cbc5b17f22924b1f17c525adc73be
+Prepared head: 2964a06d7801222e0163f461fa2d4725c9547799
+Patch verified against a disposable index; tree matched.
