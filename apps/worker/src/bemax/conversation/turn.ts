@@ -14,6 +14,22 @@ export async function chatTurnId(owner: string, conversation: string, key: strin
 
 type Receipt = Omit<BemaxResponse, "response"> & { memoriesCreated: string[]; memoryIdMap: Record<string, string> };
 
+function aliasCounts(mapping: Record<string, string>) {
+  const counts = new Map<string, number>();
+  for (const id of Object.values(mapping)) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+
+// Multiple extracted candidates can consolidate to one node, but the set of
+// durable targets must agree in both directions before a reply can be reused.
+function consistentReceipt(receipt: Receipt): boolean {
+  const { memoriesCreated, memoryIdMap } = receipt;
+  if (!Array.isArray(memoriesCreated) || !memoryIdMap || typeof memoryIdMap !== "object" || Array.isArray(memoryIdMap)) return false;
+  const targets = new Set(Object.values(memoryIdMap));
+  return new Set(memoriesCreated).size === memoriesCreated.length && targets.size === memoriesCreated.length &&
+    memoriesCreated.every(id => typeof id === "string" && id.length > 0 && targets.has(id));
+}
+
 /** A user message is the turn anchor; its assistant message records the committed receipt. */
 export class ChatTurn {
   constructor(private readonly db: D1Database, private readonly owner: string,
@@ -24,13 +40,13 @@ export class ChatTurn {
 
   private async state() {
     const row = await this.db.prepare(`SELECT ${liveWriter} AS live, u.content, u.metadata,
-      a.content AS reply, a.metadata AS receipt
+      a.content AS reply, a.metadata AS receipt, a.created_at AS completedAt
       FROM bemax_conversations c
       LEFT JOIN bemax_messages u ON u.conversation_id=c.id AND u.id=? AND u.role='user'
       LEFT JOIN bemax_messages a ON a.conversation_id=c.id AND a.id=? AND a.role='assistant'
       WHERE c.id=? AND c.owner_id=?`)
       .bind(this.session, this.session, this.owner, this.id, this.replyId, this.conversation, this.owner)
-      .first<{ live: number; content: string | null; metadata: string | null; reply: string | null; receipt: string | null }>();
+      .first<{ live: number; content: string | null; metadata: string | null; reply: string | null; receipt: string | null; completedAt: string | null }>();
     if (!row?.live) throw new SessionEnded();
     if (row.content !== null && (row.content !== this.message || JSON.parse(row.metadata ?? "{}").webSearch !== this.webSearch)) {
       throw new TurnConflict("Idempotency key already used for different chat input");
@@ -38,17 +54,43 @@ export class ChatTurn {
     return row;
   }
 
+  private consolidate(timestamp: string) {
+    return new MemoryConsolidator(this.owner).consolidate([{
+      id: this.id, conversationId: this.conversation, role: "user", content: this.message, timestamp,
+    }]);
+  }
+
   async replay(): Promise<BemaxResponse | null> {
     const row = await this.state();
     if (row.reply === null) return null;
-    const receipt = JSON.parse(row.receipt ?? "null") as Receipt | null;
-    if (!receipt || row.content === null) throw new TurnConflict("Saved turn receipt is incomplete");
+    let receipt: Receipt | null;
+    try {
+      receipt = JSON.parse(row.receipt ?? "null");
+    } catch {
+      throw new TurnConflict("Saved turn receipt is incomplete");
+    }
+    if (!receipt || row.content === null || !row.completedAt || !consistentReceipt(receipt)) {
+      throw new TurnConflict("Saved turn receipt is incomplete");
+    }
+    // Candidate IDs are ephemeral. Compare alias counts per retained statement,
+    // so removing a target and its aliases together cannot hide a partial receipt.
+    const expected = this.consolidate(row.completedAt);
+    const retained = aliasCounts(expected.candidateToRetained);
+    const targets = aliasCounts(receipt.memoryIdMap);
+    const { memoriesCreated } = receipt;
+    if (expected.memories.length !== memoriesCreated.length || expected.memories.some((memory, i) =>
+      retained.get(memory.id) !== targets.get(memoriesCreated[i]!))) {
+      throw new TurnConflict("Saved turn receipt is incomplete");
+    }
     const graph = new MemoryGraph(this.db);
-    if (!await graph.hasTurnNodes(receipt.memoriesCreated, this.owner, this.conversation, this.id)) {
+    if (!await graph.hasTurnNodes(receipt.memoriesCreated, this.owner, this.conversation, this.id, expected.memories)) {
       throw new TurnConflict("Saved turn references missing memory");
     }
-    await this.state(); // Recheck authority after reading the receipt's memory references.
-    return { response: row.reply, ...receipt };
+    const current = await this.state(); // Recheck authority and the same saved reply after reading nodes.
+    if (current.content === null || current.reply !== row.reply || current.receipt !== row.receipt || current.completedAt !== row.completedAt) {
+      throw new TurnConflict("Saved turn changed during replay");
+    }
+    return { ...receipt, response: row.reply };
   }
 
   async begin(): Promise<void> {
@@ -68,9 +110,7 @@ export class ChatTurn {
     const timestamp = new Date().toISOString();
     const response = result.response.trim();
     if (!response || response.length > 100_000) throw new Error("Invalid assistant message");
-    const candidates = new MemoryConsolidator(this.owner).consolidate([{
-      id: this.id, conversationId: this.conversation, role: "user", content: this.message, timestamp,
-    }]);
+    const candidates = this.consolidate(timestamp);
     const nodes = candidates.memories.map((memory) => ({
       id: crypto.randomUUID(), ownerId: this.owner, type: memory.type, label: memory.title, content: memory.summary,
       createdAt: timestamp, metadata: { confidence: memory.confidence, source: "conversation-consolidation",

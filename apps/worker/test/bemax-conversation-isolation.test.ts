@@ -41,3 +41,19 @@ it("lists and reads conversations only for their owner", async () => {
   expect((await call(`/api/bemax/conversations/${other.id}/messages`, operator)).status).toBe(200);
   expect((await call(`/api/bemax/conversations/${own.id}/messages`, governor)).status).toBe(200);
 });
+
+it("keeps the most recently active conversation first when an older append commits late", async () => {
+  const repository = new ConversationRepository(bindings.DB);
+  const ownerId = "recency-owner";
+  const latest = await repository.create({ ownerId });
+  await repository.create({ ownerId });
+  // Model activity already committed with timestamps ahead of the delayed writer's clock.
+  const newer = "2099-01-02T00:00:00.000Z";
+  await bindings.DB.prepare("UPDATE bemax_conversations SET updated_at = CASE id WHEN ? THEN ? ELSE ? END WHERE owner_id = ?")
+    .bind(latest.id, newer, "2099-01-01T00:00:00.000Z", ownerId).run();
+
+  const message = await repository.append({ conversationId: latest.id, ownerId, role: "user", content: "Delayed message" });
+
+  expect(await repository.list(ownerId, 1)).toMatchObject([{ id: latest.id, updatedAt: newer }]);
+  expect(await repository.messages(latest.id, ownerId)).toMatchObject([{ id: message.id, createdAt: message.createdAt }]);
+});

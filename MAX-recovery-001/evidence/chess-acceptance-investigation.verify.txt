@@ -1,0 +1,11 @@
+/home/vercel-sandbox/workspace/output/recovery-001/recovery-bundles/chess-acceptance-investigation.bundle is okay
+The bundle contains this ref:
+43612186944bf4475901b3b80b85197fd8e695a5 refs/heads/coderabbit/phase-2-acceptance-verification/6764de0a
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+43612186944bf4475901b3b80b85197fd8e695a5 refs/heads/coderabbit/phase-2-acceptance-verification/6764de0a
+commit=43612186944bf4475901b3b80b85197fd8e695a5
+parents=5b3d904df9ec50dbb3e8fd8773b20792df235d59
+tree=41c8806606dbbfea19f62492c25309929e30d07e
+committer_date=2026-12-13T01:53:23Z
+subject=Document the investigation into four unresolved MAX-CHESS Phase 2 acceptance blockers

@@ -155,8 +155,10 @@ test("revokes workspace consent while a project read is unavailable and keeps it
   await expect(consent).toBeChecked();
   await consent.uncheck();
   await expect(consent).toBeDisabled();
+  const deniedProject = page.locator("#projects").getByRole("alert").filter({ hasText: "Project not found" });
+  await expect(deniedProject).toBeVisible();
   available = true;
-  await page.getByRole("main").getByRole("button", { name: "Try again" }).click();
+  await deniedProject.getByRole("button", { name: "Try again" }).click();
   await expect(panel.getByText("Project: Synthetic media context")).toBeVisible();
   await expect(consent).toBeEnabled();
   await expect(consent).not.toBeChecked();

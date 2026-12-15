@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { capabilityTargets } from "../../icvs/project-plan";
 import { discoverySections, maxLayerSteps } from "../../icvs/max-layer";
 
 test("works through a MAX-MEDIA discovery in the conversation with explicit Governor approvals", async ({ page, baseURL }) => {
@@ -15,10 +16,12 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   let canResearch = false;
   let executorWaiting = false;
   const view = () => ({
-    id: projectId, correlationId: "trace-media", name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, events: [], factoryHandoff: null,
+    id: projectId, correlationId: "trace-media", name: "The Sound of Home", module: "max-media", discovery: { idea, format: "Documentary" }, actor: "dev-bypass", factoryHandoff: null,
+    events: [{ id: "event-1", stepId: null, actor: "dev-bypass", correlationId: "trace-media",
+      eventType: stage < 0 ? "project_created" : "project_running", createdAt: "2026-01-01T00:00:00Z" }],
     status: stage < 0 ? "queued" : stage < maxLayerSteps.length ? "running" : stage === maxLayerSteps.length ? "review" : "completed",
     steps: maxLayerSteps.map((s, i) => ({
-      id: s.key, stepKey: s.key, name: s.name, icvId: i === 0 ? "analysis-icv" : "synthetic-icv",
+      id: s.key, stepKey: s.key, capability: s.capability, workflowId: `workflow-${s.key}`, name: s.name, icvId: capabilityTargets[s.capability],
       status: i === 0 && executorWaiting ? "pending" : i < stage ? "completed" : i === stage ? "review" : "pending",
       assignmentId: `assignment-${s.key}`, resultId: i <= stage && !executorWaiting ? `result-${s.key}` : null,
       attempts: i === 0 && executorWaiting ? 1 : 0,
@@ -28,6 +31,12 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
     dependencies: maxLayerSteps.flatMap(step => step.dependsOn.map(dependsOn => ({ stepKey: step.key, dependsOn }))),
   });
 
+  await page.route("**/api/registry/icvs/*", route => {
+    expect(route.request().method()).toBe("GET");
+    const id = new URL(route.request().url()).pathname.split("/").pop();
+    const role = Object.keys(capabilityTargets).find(key => capabilityTargets[key as keyof typeof capabilityTargets] === id);
+    return route.fulfill({ json: {id,role,status:"active"} });
+  });
   await page.route("**/api/projects**", async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -74,9 +83,16 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   const tracker = hud.getByRole("region", { name: "MAX-MEDIA projects in this conversation" });
   const start = tracker.getByRole("button", { name: "Start discovery" });
   await expect(start).toBeVisible();
+  await tracker.getByText(/BE-MAX proposal/).click();
+  await expect(tracker.getByText(/Check the first assignment/)).toBeVisible();
+  const proposal = tracker.locator("details").filter({hasText: "BE-MAX proposal"});
+  await expect(proposal.locator("button, a, form, input, textarea, select, [role=button]")).toHaveCount(0);
+  await proposal.locator("summary").press("Enter");
   expect(writes).toHaveLength(1);
   await start.click();
   await expect(tracker.getByText("Waiting for recovery").first()).toBeVisible();
+  await tracker.getByText(/BE-MAX proposal/).click();
+  await expect(tracker.getByText(/Reconcile the project evidence/)).toBeVisible();
   await expect(tracker.getByText(/cause is not yet known/)).toBeVisible();
   await tracker.getByText("Step evidence").click();
   await expect(tracker.getByText("Project correlation: trace-media")).toBeVisible();
@@ -127,4 +143,47 @@ test("works through a MAX-MEDIA discovery in the conversation with explicit Gove
   await tracker.getByRole("button", { name: "Approve development package" }).click();
   await expect(tracker.getByText("The development package is approved.", { exact: false })).toBeVisible();
   await expect(page).toHaveURL(/\/portal\/bemax$/);
+});
+
+test("BE-MAX and Mission Control agree on the same proposal without granting execution", async ({ page, baseURL }) => {
+  const actor = "dev-bypass", correlationId = "shared-observation";
+  const project = {
+    id: "shared-advisory", name: "Inspect source quality", module: "max-media", actor, correlationId, status: "queued",
+    factoryHandoff: null, dependencies: [],
+    steps: [{ id: "step", name: "Compare references", stepKey: "compare", capability: "research", icvId: "research-icv",
+      status: "pending", workflowId: "workflow", assignmentId: "assigned", attempts: 0, resultId: null,
+      failureCode: null, summary: null, payload: null }],
+    events: [{ id: "observed", actor, correlationId, eventType: "project_created", stepId: null, createdAt: "2026-01-01T00:00:00Z" }],
+  };
+  const writes: string[] = [];
+  let active = true;
+  await page.route(/\/api\/(projects|registry\/icvs)(\/|\?|$)/, route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    if (request.method() !== "GET") {
+      writes.push(path);
+      return route.fulfill({ status: 403, json: { error: "Read only" } });
+    }
+    if (path === "/api/registry/icvs/research-icv") return route.fulfill({ json: {
+      id: "research-icv", role: "research", status: active ? "active" : "suspended",
+    } });
+    if (path === "/api/projects") return route.fulfill({ json: { items: [project], nextCursor: null, hasMore: false } });
+    if (path === `/api/projects/${project.id}`) return route.fulfill({ json: project });
+    return route.continue();
+  });
+  const observe = async (path: string, scope: string) => {
+    await page.goto(new URL(path, baseURL).href);
+    const proposal = page.locator(scope).locator("details").filter({ hasText: "BE-MAX proposal" });
+    await proposal.locator("summary").click();
+    await expect(proposal).toContainText(active ? "Assignment assigned" : "not active");
+    await expect(proposal).toContainText("project_created · observed");
+    await expect(proposal.locator("button, a, input, form, [role=button]")).toHaveCount(0);
+    return proposal.innerText();
+  };
+  for (active of [true, false]) {
+    const conversation = await observe("/portal/bemax", ".bemax-project-run");
+    const mission = await observe(`/portal/mission-control?project=${project.id}`, "main");
+    expect(mission).toEqual(conversation);
+    if (!active) expect(mission).not.toContain("Assignment assigned");
+  }
+  expect(writes).toEqual([]);
 });

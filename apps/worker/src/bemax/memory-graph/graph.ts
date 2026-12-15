@@ -26,12 +26,19 @@ export class MemoryGraph {
       .bind(JSON.stringify(nodes));
   }
 
-  async hasTurnNodes(ids: string[], ownerId: string, conversationId: string, messageId: string): Promise<boolean> {
+  async hasTurnNodes(ids: string[], ownerId: string, conversationId: string, messageId: string,
+    memories?: { type: string; summary: string }[]): Promise<boolean> {
+    if (memories && ids.length !== memories.length) return false;
+    const expected = ids.map((id, i) => ({ id, type: memories?.[i]?.type, summary: memories?.[i]?.summary }));
     const row = await this.db.prepare(`SELECT count(*) AS present FROM json_each(?) expected
-      JOIN bemax_memory_nodes n ON n.id=expected.value AND n.owner_id=?
-      WHERE json_extract(n.metadata, '$.conversationId')=?
+      JOIN bemax_memory_nodes n ON n.id=expected.value->>'id' AND n.owner_id=?
+      WHERE (json_type(expected.value,'$.summary') IS NULL OR
+             (n.type=expected.value->>'type' AND n.content=expected.value->>'summary'))
+        AND json_valid(n.metadata) AND json_extract(n.metadata, '$.source')='conversation-consolidation'
+        AND json_array_length(n.metadata, '$.sourceMessageIds')=1
+        AND json_extract(n.metadata, '$.conversationId')=?
         AND json_extract(n.metadata, '$.sourceMessageIds[0]')=?`)
-      .bind(JSON.stringify(ids), ownerId, conversationId, messageId).first<{ present: number }>();
+      .bind(JSON.stringify(expected), ownerId, conversationId, messageId).first<{ present: number }>();
     return row?.present === ids.length;
   }
 

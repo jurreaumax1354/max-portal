@@ -1,0 +1,24 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# MAX-SPORTS · Track 01 Test Evidence
+
+**MAX-DATA · WP018A** | Owner: track 01. Source: `services/sports-data/studio/evidence.ts; apps/worker/test/sports-studio.fixture.ts`.
+
+**4 focused cases passed**, zero final failures or skips, selected by title prefix `01` in apps/worker/test/sports-studio.test.ts. Only transient reads retry; cutoff/dedup/correction and dated bulletins; target and foreign team rejection; aliases and reused references.
+
+Repository root, Bash, Ubuntu 26.04.1, Node 24.21.0, Vitest 5.0.5 and locked dependencies. Disposable local D1. Commands (temporary log redirects omitted):
+
+```bash
+node_modules/.bin/vitest run --maxWorkers=2 apps/worker/test/sports-studio.test.ts
+node_modules/.bin/vitest run --maxWorkers=2 apps/worker/test/{sports-icv,bemax-sports}.test.ts tests/unit/sports/{providers-telemetry,scheduled-job}.test.ts tests/unit/sicm-readiness.spec.ts
+npm run typecheck -w @portal/worker
+npm run typecheck -w @portal/pages
+mkdir -p "$WORKSPACE_ROOT/output/desk"
+SPORTS_DESK_DIR="$WORKSPACE_ROOT/output/desk" node --test tests/integration/sports-studio.test.mjs
+```
+
+Shared totals counted once: 24 focused passes + 16 fresh inherited passes in five files + one integrated build/reconstruction = 41 fresh; zero final failures/skips. Both typechecks passed. Node integration applies 0042–0047 and 0053–0056 in Miniflare, seeds WP016 and both new leagues, reopens both references, checks ungraded targets, scenario distributions, six prior games, two benchmark series and four replay segments per sport, and bundles React. Prior 203 reused results (159 + 21 + 23) exclude the five newly run regression files. No aggregate claims about the rest of the repository.
+
+Iteration history: the first 20 cases skipped when the D1 fixture passed a row instead of its label to the ICV. After correcting that read, 17 passed and 3 failed: two downstream of using a pass-pressure field for runs, one due to unsupported command wording. Runs now use the explicit conversion probe and the test uses the existing grammar. Subsequent 20 and 23 pass iterations, repeated builds and TypeScript checks are not extra tests. All additional checks use the final inputs or equivalent unchanged paths.
+
+Synthetic offline scope only. WP013 missing continuation: NOT ASSESSED. Live forecasting and production release: NO-GO pending separate authorization and validation.

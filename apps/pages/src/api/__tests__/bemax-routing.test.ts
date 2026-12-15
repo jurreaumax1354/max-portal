@@ -100,3 +100,12 @@ it.each(["MAX-LAYER", "MAX-MEDIA"])("requires an explicit %s discovery command",
   expect(projectCommand(`Create ${domain} discovery: ${idea}`)).toMatchObject({ module: "max-media", discoveryIdea: idea });
   expect(projectCommand(`Do not create ${domain} discovery: ${idea}`)).toBeNull();
 });
+
+it("requires an explicit named domain and a creation request for a bounded investigation", () => {
+  expect(projectCommand("Create MAX-SPORT investigation: Compare sources")).toEqual({
+    name: "Compare sources", module: "max-sport", investigation: true,
+  });
+  for (const input of ["Investigate sales", "Create investigation: News", "Do not create MAX-MEDIA investigation: News", "Create MAX-GAMES investigation: "]) {
+    expect(projectCommand(input)).toBeNull();
+  }
+});

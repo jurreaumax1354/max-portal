@@ -26,7 +26,26 @@ Source prefixes: W `apps/worker/src/`, B `apps/worker/src/bemax/`, P `apps/pages
 | H1 Collective work · ICVS | `icvs/max-layer.ts`, W `project-icv-gateway.ts` · reviewed parents → dependent drafts, rejection stops execution | VERIFIED X `project-icv-gateway.spec.ts`, `project-orchestration.spec.ts` | Shared task context only → P3, P7 |
 | H2 Collective discovery · ICVS | W `mesh/transfers.ts`, `manifold/discovery.ts` · local router → transfer; discovery accepts supplied transfer results | EXPERIMENTAL S | No established persistent propagation or conflict review → P7 |
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3a638148d3bdc78e2bd390a8319a6d9630fbe15e3f31ed9485d44836d4205e49 -->
+
 ## Perception, memory and reasoning
+
+### P4 update · December 13, 2026
+
+These rows supersede B2–B4 below for local evidence queries. C1 now has an extractive read path; general provider answer quality remains unverified.
+
+| Capability | Implementation | Evidence | Residual risk |
+| --- | --- | --- | --- |
+| B2 Knowledge retrieval · BE-MAX | B `retrieval/d1-repository.ts`, `evidence/read.ts` · literal archive search and qualified personal/project evidence | VERIFIED locally T `bemax-evidence-evaluation.spec.ts` · [P4 report](MAX-COGNITIVE-005-VERIFICATION.md) | Limited terminology and bounded scope; no production recall or latency evidence |
+| B3 Memory provenance · BE-MAX | B `conversation/turn.ts`, `reasoning/evidence-answer.ts` · P1 message and persisted node receipt, or P3 result and owner review | CONNECTED T `bemax-evidence.test.ts`, `max-layer-discovery.spec.ts` | Verifies what was recorded; cannot establish external truth |
+| B4 Association and correction · BE-MAX | B `evidence/qualification.ts`, `memory-graph/graph.ts` · scoped corrections, expiry, conflict and abstention | PARTIAL T `bemax-evidence.test.ts` | No general semantic contradiction detector or reversal authority; [P5 gates](MAX-COGNITIVE-006-PREPARATION.md) |
+
+### Original audit
+
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | ID · capability / owner | Source · dependency → consumer and observed boundary | State · test or inspection | Limitation → development |
 |---|---|---|---|

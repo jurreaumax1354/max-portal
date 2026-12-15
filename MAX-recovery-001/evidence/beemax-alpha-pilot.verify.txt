@@ -1,0 +1,11 @@
+/home/vercel-sandbox/workspace/output/recovery-001/recovery-bundles/beemax-alpha-pilot.bundle is okay
+The bundle contains this ref:
+119def3c2ec88cd6b2b7a22d5e997961d1088a1a refs/heads/coderabbit/modular-beemax-configs/17509167
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1
+119def3c2ec88cd6b2b7a22d5e997961d1088a1a refs/heads/coderabbit/modular-beemax-configs/17509167
+commit=119def3c2ec88cd6b2b7a22d5e997961d1088a1a
+parents=12e4bfb1af629d0284af7f96a86494d16dd81aa2
+tree=204d61e6e3b8b5f622c61c6a7fa48d6dc957cd5e
+committer_date=2026-12-11T11:57:08Z
+subject=Add the BEEMAX alpha pilot charter and draft configuration

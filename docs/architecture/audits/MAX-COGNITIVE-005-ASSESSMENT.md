@@ -1,0 +1,17 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# MAX-COGNITIVE-005 · evidence discovery before implementation
+
+Fetched `main` at `1d381231df84e9ad50a65fcf57e5dfce25499c23` (merge #37). Its tree is identical to `7055a7433bbc9d234e2364c1db091ae2e7f2881e`. The first-parent diff contains the owner review and duplicate dispatch protections. No independent follow-up revision appeared in main or the advertised PR heads. Preserve #32, #34 and #37 and their outstanding CI and independent-review evidence. No inference from merge status.
+
+| Existing path (Worker paths under apps/worker/src) | Gap and decision |
+| --- | --- |
+| routes/bemax-runtime.ts → bemax/runtime/engine.ts → reasoning/context-reasoner.ts, context/assembler.ts and evidence/attribution.ts | Provider receives six recent messages and up to 20 ranked memories; citations enumerate context, not proof of support. Add an extractive evidence question path with deterministic uncertainty and attributed record statements. Keep conversational responses and web search separate. |
+| bemax/conversation/turn.ts, memory-graph/graph.ts, D1 0014/15 | P1 atomically records message, reply, canonical nodes and replay metadata. A user statement is evidence of what was said, not an established world fact. Verify exact source and canonical receipt; preserve original records and idempotency. |
+| bemax/retrieval/{service,d1-repository}.ts, memory-graph/retrieval.ts and context/ranker.ts | Literal substring, newest first, no correction graph, freshness or contradiction check. Optional vectors are not used in chat. Match bounded terminology, scope before ranking and check all same-scope corrections and competing values before limiting. Preserve literal search as baseline and historical ID lookup. |
+| icvs/continuity.ts, evaluation.ts and research-source.ts | P2 distinguishes assignment delivery, review, source digests and low-confidence findings. Reuse citation checks; do not promote a score or trust self-asserted verification. |
+| project-evidence.ts, project-orchestration.ts, project-icv-gateway.ts, execution.ts and D1 0034/35, 0048–50 | P3 requires correlated immutable evidence, owner approval, lease and receipt fences. MAX-MEDIA/MAX-LAYER discovery, research and drafts have different provenance. Read approved records only through the same guards; never trigger an assignment or compensation. Conversation links can be one-to-many and cannot identify a message's project on their own. |
+| max-sim.ts and bemax/tools/max-sim.ts | Latest completed tree by game is staff-scoped. No owner/project key, producer certification or approved freshness interval. Use only the existing explicit staff tool scope; classify as scenario hypothesis. Never merge into private project evidence. |
+| max-core identity/Identity, objects/UniverseObject, events/EventBus, provenance/ProvenanceRecorder and docs/Provenance.md | Replay checks recorded sequences. No authority mapping to Worker owners or independent factual verification. Preserve boundaries. |
+
+P3 regressions inspected: tests/integration/{project-orchestration,project-icv-gateway,factory-recovery,max-layer-discovery}.spec.ts cover review, rejection, retry, operation loss, stale replies and compensation. Historical MAX-LAYER outcome remains unresolved. The prior 10-record experiment was exploratory. The new holdout must compare the unchanged literal repository and qualified reader on identical fixtures, without model inference.

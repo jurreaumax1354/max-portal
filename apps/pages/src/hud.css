@@ -51,3 +51,8 @@ body:has(.spatial-hud) { margin: 0; background: #030507; color: #c6d1de; overflo
   .with-position .spatial-hud__center { align-self:center; }
 }
 .with-position .spatial-hud__panel > button { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.hud-chess-shift { max-width:100%; text-align:center; overflow-wrap:anywhere; }
+@media (max-width:540px) {
+  .hud-board { width:min(100%,300px); transform:none; }
+  .hud-position { padding-inline:8px; }
+}

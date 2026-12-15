@@ -1,0 +1,9 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# WP021 · Rendering Engine Investigation
+
+**Executed:** separate native CPU ray tracer plus interactive Chromium mesh backend. Ubuntu 26.04.1, 4 available processors, 8 GiB cgroup limit. No /dev/dri or NVIDIA device, UnrealEditor, Unreal install kit, Blender or authorized remote workstation supplied. No external software, assets or service obtained. Three.js WebGL2 remains unverified: shared Chromium returned no context. WebGPU adapter request returned null. Neither a GPU comparison nor Unreal Pixel Streaming was possible. No claims about relative quality of unexecuted engines.
+
+**Asset transport:** esbuild bundles the existing athlete rig. Node samples three posed originals and ball at 72 fixed steps. Local binary pipe uses little-endian int32 triangle count and float32 normalized time, then 21 floats per triangle (world vertices, inverse-transpose normals, linear RGB). C++17 builds a median-split bounding volume tree per frame. Four rays/pixel, interpolated normals, shadow rays, specular term, reflected hardwood and procedural terrace lighting. Foreground shot only; stadium backdrop is angular shading and the lens effect is approximate. No global illumination. OpenMP runs three threads, FFmpeg encodes VP9. Final two-clip render 40.23 seconds wall, 110.21 seconds user, peak reported RSS 310040 KiB. Offline, not real-time.
+
+**Delivery:** launcher reads reviewed bytes locally. Missing or changed clips fail closed. Intelligence offers the film and inherited simulation separately. Session, entitlement, ICV, origin, revocation, evidence and byte ranges are checked by local routes. Revoke prevents future reads, not playback of already buffered bytes. No remote streaming. A GPU prototype needs approved host access, an asset grant and capture of the same camera/clock plus sustained frame timing; no hardware claims from a software context.

@@ -1,13 +1,15 @@
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit, type MaxLayerFormat } from "../../../../../icvs/max-layer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
+import { askEvidence, chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseSportsCommand, type SportsCommand } from "../../../../../services/sports-orchestrator/commands";
 import { sportsResponse } from "../../bemax/routing/sports-response";
 import { previewBemaxCommand, executeBemaxCommand, type BemaxCommandPreview } from "../../api/bemax-commands";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
 import { routePortalIntent } from "../../bemax/routing/portal-router";
+import { ambiguousObjective } from "../project-status";
+import { InvestigationPreview } from "../InvestigationPreview";
 import { projectCommand, type ProjectCommand } from "../../bemax/routing/project-command";
 import { createMaxLayerProject, createProject } from "../../api/projects";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
@@ -70,7 +72,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   const [activeTools, setActiveTools] = useState<BemaxToolStatus>("idle");
   const [lastPrompt, setLastPrompt] = useState("");
   const [pendingSports, setPendingSports] = useState<{ preview: BemaxCommandPreview; tool: SportsCommand["toolId"] } | null>(null);
-  const [pendingProject, setPendingProject] = useState<ProjectCommand | null>(null);
+  const [pendingProject, setPendingProject] = useState<(ProjectCommand & { requestedBy: string }) | null>(null);
   const [projectFormat, setProjectFormat] = useState<MaxLayerFormat>("auto");
   const [createdProjectId, setCreatedProjectId] = useState("");
   const [mediaProjectId, setMediaProjectId] = useState("");
@@ -134,6 +136,33 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     scrollBody.current?.scrollTo(0, 0);
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    // Evidence questions never enter command routing, web search or provider history.
+    if (/^evidence\s*[:[]/i.test(prompt.trim())) {
+      setMemories([]); setMemoryError("");
+      const match = /^evidence(?:\[(project|game):([^\]]+)\])?:\s*(.+)$/is.exec(prompt.trim());
+      if (!match || !match[3]?.trim()) { setError("Use Evidence: question or Evidence[project:ID]: question."); return; }
+      if (!conversationId || role === "Read Only") { setError("An active conversation with write access is required."); return; }
+      const scope = match[1]?.toLowerCase();
+      const id = match[2]?.trim();
+      setLoading(true); setActiveTools("running");
+      try {
+        const result = await askEvidence(conversationId, match[3], scope === "project" ? { projectId: id } : scope ? { gameId: id } : {});
+        const trace = [result.evidence, result.excluded].flatMap((rows, i) => rows.map(row =>
+          [
+            `${i ? "Excluded" : "Matched"} ${row.id} (${row.status}): ${row.reason}`,
+            row.messageId && `message ${row.messageId}`, row.icvId && `ICV ${row.icvId}`,
+            row.assignmentId && `assignment ${row.assignmentId}`, row.workflowId && `workflow ${row.workflowId}`,
+            row.stepId && `step ${row.stepId}`, row.reviewId && `review ${row.reviewId}`,
+            row.observedAt && `observed ${row.observedAt}`, row.expiresAt && `expires ${row.expiresAt}`,
+            row.reportedConfidence === "low" && "Source confidence: low",
+          ].filter(Boolean).join(" · ")));
+        const content = [scope ? `${scope}: ${id}` : "Personal memory", result.response, ...trace].join("\n");
+        setResponse(content); setMessages(previous => [...previous, { role: "user", content: prompt }, { role: "assistant", content }]);
+        setActiveTools("completed");
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "Evidence unavailable."); setActiveTools("failed"); }
+      finally { setLoading(false); }
+      return;
+    }
     const sports = parseSportsCommand(prompt);
     if (sports) {
       setMemories([]); setMemoryError("");
@@ -167,9 +196,10 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setMemories([]); setMemoryError("");
       if (role !== "Governor") { setError("Governor permission required to create a project."); setActionError(true); return; }
       if (project.discoveryIdea && project.discoveryIdea.length > maxLayerIdeaLimit) { setError("Raw ideas must be 2,000 characters or fewer."); setActionError(true); return; }
+      if (project.investigation && ambiguousObjective(project.name)) { setError("Specify what the investigation should establish."); setActionError(true); return; }
       if (project.name.length > 150) { setError("Project objectives must be 150 characters or fewer."); setActionError(true); return; }
       setMessages((previous) => [...previous, { role:"user", content:prompt }]);
-      projectRequestId.current = crypto.randomUUID(); setProjectFormat("auto"); setPendingProject(project); setActiveTools("idle"); return;
+      projectRequestId.current = crypto.randomUUID(); setProjectFormat("auto"); setPendingProject({ ...project, requestedBy: actorId }); setActiveTools("idle"); return;
     }
     const research = researchWorkflowCommand(prompt);
     if (research !== null) {
@@ -261,7 +291,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [conversationId, context, navigate, role, webSearch, refreshConversations]);
+  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations]);
 
   const confirmSports = useCallback(async () => {
     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
@@ -275,23 +305,25 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   }, [pendingSports, role]);
 
   const confirmProject = useCallback(async () => {
-    if (!pendingProject || workflowInFlight.current || role !== "Governor") return;
+    if (!pendingProject || pendingProject.requestedBy !== actorId || workflowInFlight.current || role !== "Governor") return;
     workflowInFlight.current = true; setLoading(true); setActiveTools("running"); setError("");
     try {
       const project = pendingProject.discoveryIdea
         ? await createMaxLayerProject(pendingProject.name,pendingProject.discoveryIdea,projectFormat,projectRequestId.current,conversationId)
-        : await createProject(pendingProject.name,pendingProject.module,projectRequestId.current);
+        : await createProject(pendingProject.name,pendingProject.module,projectRequestId.current,pendingProject.investigation);
       setPendingProject(null);
       if (pendingProject.discoveryIdea) setMediaProjectId(project.id);
       else setCreatedProjectId(project.id);
       const message = pendingProject.discoveryIdea
         ? `Queued “${project.name}”. Start discovery under MAX-MEDIA projects in this conversation. ICV research waits for Governor approval.`
-        : `Queued project “${project.name}” with research, analysis, writing and review steps. Execution has not started.`;
+        : pendingProject.investigation
+          ? `Queued investigation “${project.name}”. Execution has not started. Use Mission Control to start research and review its evidence before analysis.`
+          : `Queued project “${project.name}” with research, analysis, writing and review steps. Execution has not started.`;
       setResponse(message); setMessages((previous) => [...previous,{role:"assistant",content:message}]); setActiveTools("completed");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to create project."); setActionError(true); setActiveTools("failed");
     } finally { workflowInFlight.current = false; setLoading(false); }
-  }, [conversationId,pendingProject,projectFormat,role]);
+  }, [actorId,conversationId,pendingProject,projectFormat,role]);
 
   const confirmResearch = useCallback(async () => {
     if (!pendingResearch || workflowInFlight.current || role !== "Governor") return;
@@ -369,14 +401,16 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
         <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>
         {pendingSports.preview.input.runs && <p>{Number(pendingSports.preview.input.runs).toLocaleString()} simulations</p>}
         <button type="button" disabled={loading} onClick={() => void confirmSports()}>Confirm and run</button>{" "}<button type="button" disabled={loading} onClick={() => setPendingSports(null)}>Cancel</button></section>}
-      {pendingProject && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3><p className="bemax-action-state">Proposed · awaiting Governor confirmation</p>
+      {role === "Governor" && pendingProject && pendingProject.requestedBy === actorId && <section className="panel" aria-label="Confirm project"><h3>Confirm project</h3><p className="bemax-action-state">Proposed · awaiting Governor confirmation</p>
         <p>{pendingProject.name} · {pendingProject.module}</p>
         {pendingProject.discoveryIdea
           ? <><p>{pendingProject.discoveryIdea}</p><p>MAX-LAYER will assess the idea and recommend a format. Research waits for Governor approval of its discovery package.</p>
             <label>Preferred format <select disabled={loading} value={projectFormat} onChange={(e)=>{
               if (isMaxLayerFormat(e.target.value)) { setProjectFormat(e.target.value); projectRequestId.current = crypto.randomUUID(); }
             }}>{maxLayerFormats.map((option) => <option key={option} value={option}>{option === "auto" ? "Let discovery recommend" : option}</option>)}</select></label></>
-          : <p>Research, analysis, writing and review steps will be queued for supervision.</p>}
+          : pendingProject.investigation
+            ? <InvestigationPreview name={pendingProject.name} module={pendingProject.module} />
+            : <p>Research, analysis, writing and review steps will be queued for supervision.</p>}
         <button type="button" disabled={loading} onClick={() => void confirmProject()}>Create project</button>{" "}
         <button type="button" disabled={loading} onClick={() => setPendingProject(null)}>Cancel</button></section>}
       {createdProjectId && <p><Link to={`/portal/mission-control?project=${encodeURIComponent(createdProjectId)}#projects`}>View projects in Mission Control</Link></p>}

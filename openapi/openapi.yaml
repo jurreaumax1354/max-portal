@@ -85,6 +85,8 @@ paths:
     $ref: ./paths/research-runtime.yaml#/completeUnambiguous
   /runtime/workflows/{workflowId}/start:
     $ref: ./paths/research-runtime.yaml#/start
+  /runtime/private-inventory:
+    $ref: ./paths/research-runtime.yaml#/inventory
   /runtime/assignments/{assignmentId}/execute:
     $ref: ./paths/research-runtime.yaml#/execute
   /runtime/assignments/{assignmentId}/result:

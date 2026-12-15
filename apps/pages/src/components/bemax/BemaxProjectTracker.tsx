@@ -1,3 +1,4 @@
+import { ProjectObjective } from "../ProjectObjective";
 import { ProjectStepEvidence } from "../ProjectStepEvidence";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -55,6 +56,7 @@ function BemaxProjectRun({ id, actorId }: { id: string; actorId: string }) {
   return <div className="bemax-project-run">
     <p role="status"><strong>{project.name}</strong> · {projectStatus(project)}</p>
     <AsyncState {...detail} retry={detail.reload} />
+    {!busy && !detail.error && !error && <ProjectObjective project={project} selected={id} actor={actorId} observedAt={detail.updatedAt} />}
     {project.discovery && <p><strong>Raw idea:</strong> {project.discovery.idea}</p>}
     {project.status === "completed" && <p>The development package is approved. Publishing is a separate release.</p>}
     {["queued", "paused"].includes(project.status) && <button type="button" disabled={disabled}

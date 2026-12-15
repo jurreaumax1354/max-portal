@@ -1,0 +1,105 @@
+{
+  "owner": "sample-domain",
+  "assets": [
+    {
+      "id": "sample-a",
+      "title": "Synthetic illustration 1",
+      "description": "Fictional line drawing",
+      "location": "sample-repo",
+      "fileId": "drawing-0",
+      "format": "svg",
+      "fileSha256": "a52a165a297d54aa3a93149f7ba66f00b6a200b599da12ca9b8cfc8a8954bdbf",
+      "lifecycle": "ready",
+      "creator": "studio-alpha",
+      "contributors": [
+        "studio-beta"
+      ],
+      "provenance": {
+        "ref": "provenance-sample-a",
+        "source": "synthetic-archive",
+        "statement": "Synthetic archive deposit",
+        "sha256": "f1c876ec24ae8453afe33840d4a7a290a2dff1f2071bf76e304f24f5b2dbf23e"
+      },
+      "ownership": {
+        "ref": "ownership-sample-a",
+        "source": "synthetic-archive",
+        "statement": "Synthetic studio assignment to sample domain",
+        "sha256": "95bece526f68c31122822561dc0ca31a086f8752801972c156576c8cb6e39cf0"
+      },
+      "distribution": {
+        "ref": "distribution-sample-a",
+        "source": "synthetic-archive",
+        "statement": "Synthetic permission for free downloads",
+        "license": "sample-license",
+        "channels": [
+          "marketplace"
+        ],
+        "restrictions": [
+          "free-only"
+        ],
+        "expiresAt": null,
+        "sha256": "6011d033574c7afd7c4c71e3c63555129993f698955ce69f95e9dd5e99959bf5"
+      }
+    },
+    {
+      "id": "sample-b",
+      "title": "Synthetic illustration 2",
+      "description": "Fictional line drawing",
+      "location": "sample-repo",
+      "fileId": "drawing-1",
+      "format": "svg",
+      "fileSha256": "9f7b12aebcf0a3b504fc2912261643af1e3238760b98c1c6018ac45b791284ab",
+      "lifecycle": "draft",
+      "creator": "studio-alpha",
+      "contributors": [
+        "studio-beta"
+      ],
+      "provenance": {
+        "ref": "provenance-sample-b",
+        "source": "synthetic-archive",
+        "statement": "Synthetic archive deposit",
+        "sha256": "7bfdff711c107daf3217540e8449fc0da89c641844cb1511cf830b756a3c071d"
+      },
+      "ownership": {
+        "ref": "ownership-sample-b",
+        "source": "synthetic-archive",
+        "statement": "Synthetic studio assignment to sample domain",
+        "sha256": "68cfa72101bb3c58d95e67892e78eeda3e076536f23f4ea105d389160fcd4a4e"
+      },
+      "distribution": {
+        "ref": "distribution-sample-b",
+        "source": "synthetic-archive",
+        "statement": "Synthetic permission for free downloads",
+        "license": "sample-license",
+        "channels": [
+          "marketplace"
+        ],
+        "restrictions": [
+          "free-only"
+        ],
+        "expiresAt": "2001-01-01T00:00:00.000Z",
+        "sha256": "c44de0355f2920bb4bb359d0de321999b79834f97de358e31c391ba8595c4d32"
+      }
+    },
+    {
+      "id": "sample-c",
+      "title": "Synthetic illustration 3",
+      "description": "Fictional line drawing",
+      "location": "sample-repo",
+      "fileId": "drawing-2",
+      "format": "svg",
+      "fileSha256": "2295a07e6811bb0df88b71a4dd6eefadb3a810072ddc6e4a901239121d9ae8ac",
+      "lifecycle": "ready",
+      "creator": "studio-alpha",
+      "contributors": [
+        "studio-beta"
+      ],
+      "provenance": {
+        "ref": "provenance-sample-c",
+        "source": "synthetic-archive",
+        "statement": "Synthetic archive deposit",
+        "sha256": "97e151a3e472fa0381c90b350d85ac5e0f41a31eb3871155950176325e533de1"
+      }
+    }
+  ]
+}

@@ -1,4 +1,6 @@
+import { getApprovals } from "../../api/approvals";
 import { Link } from "react-router-dom";
+import { runtimeList, provenanceList, provenanceSummary, runtimeSummary } from "../../api/runtime-readiness";
 import { api, type ApiError } from "../../api/client";
 import type { Graph } from "../../api/universe";
 import type { SystemHealth } from "../../types";
@@ -6,24 +8,31 @@ import { useApi } from "../../hooks/useApi";
 import { useGovernor } from "../../layouts/GovernorLayout";
 import type { ModuleManifest } from "../../types/module";
 
+async function readHostList<T>(path: string, signal: AbortSignal, validate: (value: unknown) => T) {
+  let value: unknown;
+  try {
+    value = await api<unknown>(path, { signal });
+  } catch (error) {
+    const failure = error as ApiError;
+    if (failure?.status !== 503) throw new Error("Host read failed. Retry to refresh status.");
+    return failure.code === "UNCONFIGURED" ? ("unconfigured" as const) : ("unavailable" as const);
+  }
+  return validate(value);
+}
+const getIcvs = (signal: AbortSignal) => readHostList("/api/icvs", signal, runtimeList);
+const getProvenance = (signal: AbortSignal) => readHostList("/api/provenance", signal, provenanceList);
+
 const getTopology = (signal: AbortSignal) => api<Graph>("/api/topology", { signal });
 const getRuntimeHealth = (signal: AbortSignal) => api<SystemHealth>("/api/runtime/health", { signal });
 type IcvRow = { id: string; name: string; state: string };
 type ProviderStatus = { id: string; name: string; status: string; reason: string; capabilities: string[] };
 const getProviders = (signal: AbortSignal) => api<{ providers: ProviderStatus[] }>("/api/providers/health", { signal });
-async function optionalRuntime<T>(path: string, signal: AbortSignal): Promise<T | null> {
-  try { return await api<T>(path, { signal }); }
-  catch (error) { if ((error as ApiError).status === 503) return null; throw error; }
-}
-const getIcvs = (signal: AbortSignal) => optionalRuntime<IcvRow[]>("/api/icvs", signal);
 const getRegisteredIcvs = async (signal: AbortSignal): Promise<IcvRow[] | null> => {
   const registry = await api<{ items: {id: string; name: string; status: string}[] }>("/api/registry/icvs?limit=10", { signal });
   return registry.items.map(({id,name,status}) => ({id,name,state:status}));
 };
 const skipRegistry = async () => null;
 const getModules = (signal: AbortSignal) => api<ModuleManifest[]>("/api/modules", { signal });
-const getProvenance = (signal: AbortSignal) => optionalRuntime<{ id: string; type: string; entityId: string }[]>("/api/provenance", signal);
-
 function statusTone(status: string): string {
   const value = status.trim().toUpperCase();
   if (["RUNNING", "CONNECTED", "HEALTHY", "OPERATIONAL"].includes(value)) return "is-healthy";
@@ -31,13 +40,33 @@ function statusTone(status: string): string {
   return "is-unknown";
 }
 
+function GovernorDecisions() {
+  const pending = useApi(getApprovals, 30000);
+  return <section className="bemax-operation-panel" aria-label="Governor decisions">
+    <div className="bemax-operation-title"><h2>Governor decisions</h2><Link to="/approvals">Review requests</Link></div>
+    {pending.loading ? <p>Checking requests…</p> : pending.error || !Array.isArray(pending.data) || pending.data.some(item => item?.status !== "pending" || !["Low", "Medium", "High"].includes(item.risk))
+      ? <p>Approval queue unavailable. <button type="button" onClick={pending.reload}>Refresh requests</button></p>
+      : <p>Pending requests: {pending.data.length} · High risk: {pending.data.filter(item => item.risk === "High").length}</p>}
+    <p>Project reviews stay in Mission Control. This queue does not verify learning approval, independent evaluation or collective adoption.</p>
+    <details><summary>Cognitive authority and supervision</summary>
+      <dl>
+        <dt>P4 · Evidence</dt><dd>Independent acceptance is unverified here. Check the cited sources before relying on an answer.</dd>
+        <dt>P5 · Individual learning</dt><dd>Blocked here. Project consent, evaluation and learning authorization are separate decisions.</dd>
+        <dt>P6 · Investigations</dt><dd><Link to="/portal/mission-control#projects">Supervise projects</Link>. Confirm the plan, authorize the start, then review each handoff.</dd>
+        <dt>P7 · Collective development</dt><dd>Inactive here. Reviewing a result does not authorize sharing it across projects.</dd>
+      </dl>
+    </details>
+    <p>To propose a two-step investigation, enter “Create MAX-SPORT investigation: Compare sources” in the conversation. Starting it requires a separate decision.</p>
+  </section>;
+}
+
 export function BemaxOperations() {
-  const { role } = useGovernor();
+  const { role, actorId } = useGovernor();
   const providerHealth = useApi(getProviders, 30000);
   const topology = useApi(getTopology, 15000);
   const health = useApi(getRuntimeHealth, 15000);
   const icvs = useApi(getIcvs, 15000);
-  const registry = useApi(role === "Governor" && icvs.data === null ? getRegisteredIcvs : skipRegistry, 15000);
+  const registry = useApi(role === "Governor" && !icvs.error && typeof icvs.data === "string" ? getRegisteredIcvs : skipRegistry, 15000);
   const modules = useApi(getModules, 30000);
   const provenance = useApi(getProvenance, 15000);
   const reasoning = providerHealth.data?.providers.filter(provider => provider.capabilities.some(item => item === "reasoning" || item === "chat"));
@@ -52,6 +81,7 @@ export function BemaxOperations() {
         <span className={statusTone(provider.status)}>{provider.status}</span>
       </li>)}</ul> : <p>No reasoning provider is configured. Workspace links and supported commands are still available.</p>)}
     </section>
+    {role === "Governor" && <GovernorDecisions key={actorId} />}
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Runtime</h2><Link to="/runtime">Open runtime</Link></div>
       {health.loading && <p role="status">Loading runtime…</p>}
@@ -64,9 +94,10 @@ export function BemaxOperations() {
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>ICV runtime</h2></div>
+      {!icvs.error && Array.isArray(icvs.data) && icvs.data.length > 0 && <p>{runtimeSummary(icvs.data)}</p>}
       {icvs.loading && <p role="status">Loading ICVs…</p>}
-      {icvs.error && <div role="alert"><p>{icvs.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {icvs.error}</p><button type="button" onClick={icvs.reload}>Retry</button></div>}
-      {icvs.data === null && <><p>Live ICV runtime status is unavailable.</p>
+      {icvs.error && <div role="alert"><p>UNAVAILABLE {icvs.error}</p><button type="button" onClick={icvs.reload}>Retry</button></div>}
+      {!icvs.error && typeof icvs.data === "string" && <><p>Live ICV runtime status is unavailable.</p><p>{icvs.data === "unconfigured" ? "Host kernel adapter is not configured." : "Service returned 503. Configuration is unknown."}</p><button type="button" onClick={icvs.reload}>Refresh ICV runtime</button>
         {role === "Governor" && <>
           <Link to="/portal/mission-control">Open Mission Control</Link>
           {registry.loading && <p role="status">Loading registered ICVs…</p>}
@@ -74,7 +105,7 @@ export function BemaxOperations() {
           {registry.data && (registry.data.length ? <><p>Registration status only. These records do not report live execution.</p><ul>{registry.data.map(icv => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul></> : <p>No registered ICVs reported.</p>)}
         </>}
       </>}
-      {icvs.data && (icvs.data.length ? <ul>{icvs.data.map((icv) => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul> : <p>No ICVs reported.</p>)}
+      {!icvs.error && Array.isArray(icvs.data) && (icvs.data.length ? <ul>{icvs.data.map((icv) => <li key={icv.id}><strong>{icv.name}</strong><span className={statusTone(icv.state)}>{icv.state}</span></li>)}</ul> : <p>No ICVs reported.</p>)}
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Modules</h2><Link to="/beemax/modules">Open catalog</Link></div>
@@ -84,10 +115,11 @@ export function BemaxOperations() {
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Provenance</h2></div>
+      {!provenance.error && Array.isArray(provenance.data) && <p>{provenanceSummary(provenance.data)}</p>}
       {provenance.loading && <p role="status">Loading provenance…</p>}
-      {provenance.error && <div role="alert"><p>{provenance.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"} {provenance.error}</p><button type="button" onClick={provenance.reload}>Retry</button></div>}
-      {provenance.data === null && <p>Live provenance is unavailable.</p>}
-      {provenance.data && (provenance.data.length ? <ul>{provenance.data.slice(-5).reverse().map((event) => <li key={event.id}><strong>{event.type}</strong><span>{event.entityId}</span></li>)}</ul> : <p>No provenance events recorded.</p>)}
+      {provenance.error && <div role="alert"><p>UNAVAILABLE {provenance.error}</p><button type="button" onClick={provenance.reload}>Retry</button></div>}
+      {!provenance.error && typeof provenance.data === "string" && <><p>Live provenance is unavailable.</p><p>{provenance.data === "unconfigured" ? "Host event recorder adapter is not configured." : "Service returned 503. Configuration is unknown."}</p><button type="button" onClick={provenance.reload}>Refresh provenance</button></>}
+      {!provenance.error && Array.isArray(provenance.data) && (provenance.data.length ? <ul>{provenance.data.slice(-5).reverse().map((event) => <li key={event.id}><strong>{event.type}</strong><span>{event.entityId}</span></li>)}</ul> : <p>No provenance events recorded.</p>)}
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Universe map</h2><Link to="/portal/twin">Open map</Link></div>

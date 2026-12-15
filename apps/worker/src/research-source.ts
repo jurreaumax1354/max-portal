@@ -24,7 +24,7 @@ function sourceTier(url: string): number {
   if (["reuters.com", "apnews.com"].some((d) => domainMatches(host, d))) return 3;
   return 4;
 }
-function maximumAgeDays(query: string): number | undefined {
+export function maximumAgeDays(query: string): number | undefined {
   const text = query.toLowerCase();
   if (/\b(historical|history|historian)\b/.test(text)) return undefined;
   if (/\b(regulat\w*|legal|law|laws|statut\w*|legislat\w*)\b/.test(text)) return 30;

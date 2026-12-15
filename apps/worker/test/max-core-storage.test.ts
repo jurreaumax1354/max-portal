@@ -38,3 +38,40 @@ describe("MAX-CORE D1 integration", () => {
     ).toEqual([]);
   });
 });
+
+it("recovers a witnessed ICV checkpoint from local D1 without dispatching work", async () => {
+  const { saveHostCheckpoint, recoverHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
+  const { Kernel } = await import("../../../max-core/runtime/index");
+  const { ProvenanceRecorder } = await import("../../../max-core/provenance/ProvenanceRecorder");
+  await bindings.DB.prepare(bindings.MAX_CORE_SCHEMA).run();
+  const storage = () => new SyncStorage(new MemoryStorage(),
+    new DurableObjectSync(new D1SyncStore(bindings.DB, "host-test")), crypto.randomUUID());
+  const scope = { projectId: "orchid", ownerId: "owner", icvId: "analysis-icv" };
+  const kernel = new Kernel();
+  const factory = () => ({ id: scope.icvId, name: "Analysis", async initialize() { throw new Error("unexpected start"); },
+    async execute() { throw new Error("unexpected dispatch"); }, async shutdown() {} });
+  kernel.icvs.register(factory());
+  const factories = { icvs: new Map([[scope.icvId, factory]]), objects: new Map() };
+  const journal = new ProvenanceRecorder();
+  const event = { id: "first", entityId: scope.projectId, source: scope.icvId, type: "sum", timestamp: 1,
+    dependencies: [], version: "1", payload: { add: 4, result: 4 } };
+  journal.record(event);
+  journal.record({ ...event, id: "second", dependencies: [event.id], timestamp: 2, payload: { add: 3, result: 7 } });
+  const receipt = await saveHostCheckpoint(storage(), scope, kernel, journal);
+  const recover = (projectId: string, digest: string, offset = 0) => recoverHostCheckpoint<number>(storage(),
+    { ...scope, projectId }, digest, factories, (total, entry) => {
+      const { add, result } = entry.payload as { add: number; result: number };
+      const next = (total ?? offset) + add;
+      if (next !== result) throw new Error("unexpected output");
+      return next;
+    });
+  const restored = await recover(scope.projectId, receipt);
+  expect(restored.kernel.runtime.status(scope.icvId).state).toBe("STOPPED");
+  expect(restored.recorder.list()).toEqual(journal.list());
+  await expect(recover("iris", receipt)).rejects.toThrow("Missing or altered");
+  await expect(recover(scope.projectId, receipt, 1)).rejects.toThrow("replay failed");
+  journal.record({ ...event, id: "third", source: "other", dependencies: ["second"] });
+  await expect(saveHostCheckpoint(storage(), scope, kernel, journal)).rejects.toThrow("mixed checkpoint");
+  await bindings.DB.prepare("UPDATE max_core_records SET value='\"altered\"' WHERE scope='host-test'").run();
+  await expect(recover(scope.projectId, receipt)).rejects.toThrow("Missing or altered");
+});

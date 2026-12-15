@@ -1,3 +1,4 @@
+import { inventoryPrefix } from "./private-inventory.js";
 import { researchReady, sessionFence } from "./research-authority.js";
 import { sha256 } from "./access.js";
 import { BoundResearchSourceAdapter, ResearchSourceError } from "./research-source.js";
@@ -21,7 +22,7 @@ export async function heartbeatResearchExecution(db: D1Database, execution: Exec
 }
 
 /** Stale attempts cannot persist results or change execution state. */
-export async function runResearchExecution(db: D1Database, execution: Execution, source?: Fetcher, requireSession = false): Promise<void> {
+export async function runResearchExecution(db: D1Database, execution: Execution, source?: Fetcher, requireSession = false, inspect?: (approvalRef: string) => Promise<unknown>): Promise<void> {
   if (!execution.lease_owner) return;
   let heartbeat: Promise<void> | undefined;
   const timer = setInterval(() => {
@@ -31,7 +32,14 @@ export async function runResearchExecution(db: D1Database, execution: Execution,
     if (!await heartbeatResearchExecution(db, execution, requireSession)) return;
     const isResearch = execution.execution_mode === "research";
     let summary = demoSummary, payload = demoPayload;
-    if (isResearch) {
+    const assignment = await db.prepare("SELECT reason FROM icv_assignments WHERE id=?").bind(execution.assignment_id).first<{reason:string|null}>();
+    if (!assignment) throw new ResearchSourceError("ASSIGNMENT_NOT_FOUND", false);
+    if (assignment.reason?.startsWith(inventoryPrefix)) {
+      // Recovery has no request-scoped grant. Never replay a private dispatch or fall back to web search.
+      if (!isResearch || !inspect || !requireSession) throw new ResearchSourceError("PRIVATE_APPROVAL_REQUIRED", false);
+      summary = "Asset discovery recommendations only. Rights review and Founder publication approval required.";
+      payload = JSON.stringify(await inspect(execution.id));
+    } else if (isResearch) {
       if (!source) throw new ResearchSourceError("SOURCE_NOT_CONFIGURED", false);
       const workflow = await db.prepare("SELECT name FROM workflows WHERE workflow_id=?").bind(execution.workflow_id).first<{ name: string }>();
       if (!workflow) throw new ResearchSourceError("WORKFLOW_NOT_FOUND", false);

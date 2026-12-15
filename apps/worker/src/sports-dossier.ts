@@ -1,103 +1,131 @@
 import {
-  matchContexts,
+  matchGeometry,
   matchingPolicy,
-} from "../../../services/sports-data/nfl-context.js";
+} from "../../../services/sports-data/nfl-matched.js";
 import {
-  replayExposure,
-  type DossierView,
-} from "../../../services/sports-data/nfl-dossier.js";
-import { analyzeGeometry } from "./sports-geometry.js";
-import { assessSicm } from "./sports-sicm.js";
+  scenarios,
+  algorithm,
+} from "../../../services/sports-data/nfl-scenarios.js";
+import type { ResearchVersion } from "../../../services/sports-data/sicm-research.js";
 import { sha256 } from "./access.js";
 import { canonical } from "./sports-pregame.js";
 import { measureJson } from "./sports-bytes.js";
+import { readMatchup } from "./sports-matchup.js";
+import { assessSicm } from "./sports-sicm.js";
+import { analyzeGeometry } from "./sports-geometry.js";
 
-// Private fixture orchestration. No consumer-supplied scores or cross-snapshot joins.
-export async function buildDossier(db: D1Database, snapshotId: string) {
-  const { report, digest: geometryId } = await analyzeGeometry(db, snapshotId);
-  const {
-    scope,
-    game,
-    cutoff,
-    policy,
-    normalization,
-    geometryPolicy,
-    sources,
-  } = report;
-  const panels: Omit<Awaited<ReturnType<typeof assessSicm>>, "createdAt">[] =
-    [];
-  for (const { team } of report.sides) {
-    const { createdAt: _, ...panel } = await assessSicm(db, {
-      snapshotId,
-      scope,
-      team,
-      version: "nfl-panel-v1",
-    });
-    panels.push(panel);
-  }
-  const reference = {
-    scope,
-    game,
-    cutoff,
-    snapshotId,
-    policy,
-    normalization,
-    geometryId,
-    geometryPolicy,
-    matchingPolicy,
-    assessments: panels.map(({ id, version, implementation, team }) => ({
+/** Offline only. Every consumer starts at one verified immutable snapshot. */
+export async function buildDossier(
+  db: D1Database,
+  snapshotId: string,
+  {
+    version,
+    seed,
+    trials,
+  }: { version: ResearchVersion; seed: number; trials: number },
+) {
+  const snapshot = await readMatchup(db, snapshotId);
+  const { homeTeamId: home, awayTeamId: away } = snapshot.schedule;
+  const geometry = await analyzeGeometry(db, snapshotId);
+  const teams = [];
+  for (const team of [home, away]) {
+    const { id, results, status, ci, specHash, implementation } =
+      await assessSicm(db, {
+        snapshotId,
+        team,
+        version,
+        scope: "SYNTHETIC_RESEARCH",
+      });
+    teams.push({
       id,
-      version,
-      implementation,
       team,
-    })),
-    packets: sources.map((s) => s.id),
+      version,
+      specHash,
+      implementation,
+      results,
+      status,
+      ci,
+    });
+  }
+  const comparisons = matchGeometry(geometry.report.sides);
+  const { assessmentId: _singleAssessment, ...reference } = geometry.simulation;
+  const sources = {
+    ...reference,
+    matchingPolicy,
+    assessments: teams.map(
+      ({ id, team, version, specHash, implementation }) => ({
+        id,
+        team,
+        version,
+        specHash,
+        implementation,
+      }),
+    ),
   };
-  const comparisons = matchContexts(report.sides);
-  const scenarios = await Promise.all(
-    comparisons.map(async (row) => {
-      const run = replayExposure(row, panels);
-      return {
-        ...run,
-        reference,
-        fingerprint: await sha256(canonical({ reference, run })),
-      };
-    }),
+  const runs = [];
+  for (const scenario of scenarios(comparisons, teams, seed, trials)) {
+    const run = {
+      ...scenario,
+      sources,
+      algorithm,
+      seed,
+      trials,
+      executedTrials: scenario.outputs.length ? trials : 0,
+      limitation:
+        "Synthetic event counts per unit only. No causal effect, game score or probability forecast.",
+    };
+    runs.push({ ...run, fingerprint: await sha256(canonical(run)) });
+  }
+  const beneficiaries = new Set(
+    comparisons.flatMap((c) => (c.beneficiary ? [c.beneficiary] : [])),
   );
-  const excluded = [...report.excluded, ...report.rejected];
-  const body = {
-    ...reference,
-    panels,
-    sources,
-    excluded,
-    plays: report.samples.length,
-    observations: new Set([
-      ...sources.map((s) => s.id),
-      ...panels.flatMap((p) =>
-        Object.values(p.results).flatMap((r) => r.evidence),
-      ),
-    ]).size,
+  const interpretation =
+    beneficiaries.size > 1
+      ? "Structural conflict: different measures favor opposing teams."
+      : beneficiaries.size
+        ? "Aligned measures favor one team; other measures may be unresolved."
+        : "No aligned matched advantage.";
+  const observed = {
+    scheduleId: snapshot.scheduleId,
+    schedule: snapshot.schedule,
+    included: snapshot.included.map(
+      ({ id, fingerprint, source: { value, ...metadata } }) => ({
+        id,
+        fingerprint,
+        ...metadata,
+      }),
+    ),
+    excluded: snapshot.excluded,
+    rejected: geometry.report.rejected,
+  };
+  const report = {
+    version: "nfl-dossier-v1",
+    scope: geometry.report.scope,
+    observed,
+    teams,
+    geometry: geometry.gameCenter,
+    matchingPolicy,
     comparisons,
-    scenarios,
-    partial:
-      panels.some((p) => p.ci === null) || scenarios.some((s) => !s.output),
+    interpretation,
+    runs,
   };
-  measureJson("dependencies", body);
-  const digest = await sha256(canonical(body));
-  const gameCenter = { ...body, digest } satisfies DossierView;
+  measureJson("dependencies", report);
+  const dossierId = await sha256(canonical(report));
   const prediction = {
-    ...reference,
-    dossierId: digest,
-    scenarioIds: scenarios.map((s) => s.fingerprint),
-    decision: "abstain" as const,
+    ...sources,
+    dossierId,
+    scenarioIds: runs.map((r) => r.fingerprint),
+    decision: geometry.prediction.decision,
+    forecast: null,
+    modelEligible: false as const,
   };
-  return {
-    gameCenter,
-    prediction,
-    accuracy: {
-      dossierId: digest,
-      eligible: false,
-      reason: "Research abstention; no forecast to grade",
-    },
+  const accuracy = {
+    game: snapshot.game,
+    dossierId,
+    decision: prediction.decision,
+    gradeEligible: false as const,
+    predictionVersionId: null,
+    reason: "Research abstention: no prediction version to grade.",
   };
+  return { ...report, dossierId, prediction, accuracy };
 }

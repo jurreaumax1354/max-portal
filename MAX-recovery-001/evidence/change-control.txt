@@ -1,0 +1,1 @@
+Verified unchanged anchor worktree, refs and registration, and preserved both remote ref snapshots. One newly advertised 003C branch was downloaded read-only.

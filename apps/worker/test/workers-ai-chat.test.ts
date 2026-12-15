@@ -251,6 +251,24 @@ describe("chat memory receipts", () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it("preserves insertion order at a tied history cutoff and refuses inconsistent replay targets", async () => {
+    const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => answer());
+    const repo = new ConversationRepository(bindings.DB);
+    const { id } = await repo.create({ ownerId: "governor" });
+    const message = "Record this durable recovery observation.";
+    const saved = await receipt(await chat(id, message, "tied-turn"));
+    await bindings.DB.prepare(`UPDATE bemax_messages SET created_at='2025-01-01T00:00:00.000Z' WHERE conversation_id=?`).bind(id).run();
+    const cold = new ConversationRepository(bindings.DB);
+    expect((await cold.messages(id, "governor")).map(m => m.role)).toEqual(["user", "assistant"]);
+    expect((await cold.messages(id, "governor", 1))[0]?.role).toBe("assistant");
+    for (const invalid of [{ memoryIdMap: { stale: "other" } }, { memoriesCreated: [...saved.memoriesCreated, ...saved.memoriesCreated] }]) {
+      await bindings.DB.prepare("UPDATE bemax_messages SET metadata=? WHERE conversation_id=? AND role='assistant'")
+        .bind(JSON.stringify({ ...saved, ...invalid }), id).run();
+      expect((await chat(id, message, "tied-turn")).status).toBe(409);
+    }
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("keeps interleaved turns and duplicate commits attributable to their own messages", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });

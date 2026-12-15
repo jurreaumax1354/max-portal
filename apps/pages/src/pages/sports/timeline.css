@@ -1,0 +1,73 @@
+.teamline .cmp-picks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.teamline label {
+  font-weight: 650;
+  color: #365768;
+  font-size: 14px;
+}
+.teamline pre {
+  font: 12px/1.55 monospace;
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow: auto;
+  background: #f1f6f8;
+  padding: 12px;
+}
+.teamline .periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.teamline article {
+  background: #eef6f6;
+  padding: 16px;
+  border-radius: 12px;
+  min-width: 0;
+}
+.teamline article strong {
+  color: #875219;
+  font-size: 14px;
+}
+.teamline .effect {
+  display: grid;
+  grid-template-columns: 1fr 2fr 2fr;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e1ebef;
+}
+.teamline .cmp-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  width: 165px;
+}
+.teamline td details {
+  margin: 5px 0;
+}
+.teamline .cmp-counts div {
+  font-size: 12px;
+}
+.teamline .cmp-scroll {
+  max-height: 82vh;
+}
+.teamline thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.teamline thead th:first-child {
+  z-index: 2;
+}
+@media (max-width: 600px) {
+  .teamline .cmp-scroll th:first-child {
+    width: 104px;
+    font-size: 13px;
+  }
+  .teamline .cmp-scroll td,
+  .teamline .cmp-scroll th:not(:first-child) {
+    width: 205px;
+  }
+  .teamline .effect {
+    font-size: 12px;
+  }
+}

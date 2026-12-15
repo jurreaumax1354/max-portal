@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Chess, Square } from "chess.js";
+import type { Chess, Move, Square } from "chess.js";
 
 type Props = {
   game: Chess;
   selected: Square | null;
   moves: Square[];
   flipped: boolean;
+  last?: Move;
   onSquare: (square: Square) => void;
 };
 
@@ -18,14 +19,14 @@ const CAMERA_HEIGHT = 16;
 
 type PointerStart = { x: number; y: number; pointerId: number };
 
-export default function ChessScene({ game, selected, moves, flipped, onSquare }: Props) {
+export default function ChessScene({ game, selected, moves, flipped, last, onSquare }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const callback = useRef(onSquare);
   const controlsRef = useRef<OrbitControls | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const targetYawRef = useRef<number | null>(null);
   const currentYawRef = useRef<number | null>(null);
-  const updateBoard = useRef<((game: Chess, selection: Square | null, targets: Square[]) => void) | null>(null);
+  const updateBoard = useRef<((game: Chess, selection: Square | null, targets: Square[], last?: Move) => void) | null>(null);
   const invalidate = useRef<(() => void) | null>(null);
   const initialYawRef = useRef<number>(0);
   const [unavailable, setUnavailable] = useState(false);
@@ -98,6 +99,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     const gold = std(0xdba955, .3, .55);
     const frame = std(0x303e33, .40, .18);
     const selectedTile = std(0xd4df8a, .48);
+    const trailTile = std(0xd6a65a, .52);
     const moveTile = std(0x54bd99, .52);
 
     const addMesh = (
@@ -220,12 +222,31 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     const models = new Map<string, THREE.Group>();
     const pieces = new THREE.Group();
     scene.add(pieces);
-    let placement = "";
-    const draw = (game: Chess) => {
-      const next = game.fen().split(" ")[0];
-      if (placement !== next) {
-        placement = next;
+    let previousFen = "";
+    const captured = new THREE.Group();
+    scene.add(captured);
+    let motion: { start: number; shifts: { piece: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3 }[] } | null = null;
+    const draw = (game: Chess, last?: Move) => {
+      const next = game.fen();
+      if (previousFen !== next) {
+        const forward = last && last.before === previousFen && last.after === next &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? last : null;
+        previousFen = next;
+        motion = null;
+        captured.clear();
+        if (forward?.captured) {
+          const square = forward.isEnPassant() ? forward.to[0] + forward.from[1] : forward.to;
+          const victim = pieces.children.find(piece => piece.userData.square === square);
+          if (victim) {
+            const ghost = victim.clone();
+            ghost.position.copy(tiles.get(square as Square)!.position);
+            ghost.position.y = -.052;
+            ghost.traverse(mesh => { delete mesh.userData.square; });
+            captured.add(ghost);
+          }
+        }
         pieces.clear();
+        const shifts: { piece: THREE.Object3D; from: THREE.Vector3; to: THREE.Vector3 }[] = [];
         for (const piece of game.board().flat()) {
           if (!piece) continue;
           const key = piece.color + piece.type;
@@ -233,9 +254,21 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
           const instance = models.get(key)!.clone();
           const tile = tiles.get(piece.square)!;
           instance.position.set(tile.position.x, -.052, tile.position.z);
+          instance.userData.square = piece.square;
+          const castle = forward?.isKingsideCastle() ? ["f", "h"] : forward?.isQueensideCastle() ? ["d", "a"] : null;
+          const from = forward && piece.square === forward.to ? forward.from
+            : forward && castle && piece.square === castle[0] + forward.from[1]
+              ? (castle[1] + forward.from[1]) as Square : null;
+          if (from) {
+            const to = instance.position.clone();
+            instance.position.copy(tiles.get(from)!.position);
+            instance.position.y = to.y;
+            shifts.push({ piece: instance, from: instance.position.clone(), to });
+          }
           instance.children.forEach(mesh => { mesh.userData.square = piece.square; });
           pieces.add(instance);
         }
+        if (shifts.length) motion = { start: performance.now(), shifts };
       }
       invalidate.current?.();
     };
@@ -282,7 +315,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
       if (event.button !== 0 || !start || start.pointerId !== event.pointerId) return;
       pointerStart = null;
       const distance = Math.hypot(event.clientX - start.x, event.clientY - start.y);
-      if (distance > CLICK_SLOP_PX) return;
+      if (distance > CLICK_SLOP_PX || motion) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
@@ -315,8 +348,19 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     resize();
 
     let frameId = 0;
-    const animate = () => {
+    const animate = (time: number) => {
       frameId = 0;
+      if (motion) {
+        const t = THREE.MathUtils.clamp((time - motion.start) / 240, 0, 1);
+        const eased = t * t * (3 - 2 * t);
+        for (const { piece, from, to } of motion.shifts) piece.position.lerpVectors(from, to, eased);
+        for (const ghost of captured.children) {
+          const scale = Math.max(.001, 1 - eased);
+          ghost.scale.setScalar(scale);
+        }
+        if (t < 1) invalidate.current?.();
+        else { motion = null; captured.clear(); }
+      }
       const targetYaw = targetYawRef.current;
       const currentYaw = currentYawRef.current;
       if (targetYaw !== null && currentYaw !== null) {
@@ -353,11 +397,11 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     controls.addEventListener("change", invalidate.current);
     controls.addEventListener("end", orbit);
     renderer.domElement.addEventListener("webglcontextlost", lost);
-    updateBoard.current = (position, selection, targets) => {
+    updateBoard.current = (position, selection, targets, last) => {
       for (const [square, tile] of tiles) {
-        tile.material = square === selection ? selectedTile : targets.includes(square) ? moveTile : tile.userData.base;
+        tile.material = square === selection ? selectedTile : targets.includes(square) ? moveTile : square === last?.from || square === last?.to ? trailTile : tile.userData.base;
       }
-      draw(position);
+      draw(position, last);
     };
 
     return () => {
@@ -389,7 +433,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
     invalidate.current?.();
   }, [flipped]);
 
-  useEffect(() => { updateBoard.current?.(game, selected, moves); });
+  useEffect(() => { updateBoard.current?.(game, selected, moves, last); });
 
   function rotate(delta: number) {
     const targetYaw = targetYawRef.current;
@@ -448,7 +492,7 @@ export default function ChessScene({ game, selected, moves, flipped, onSquare }:
                     type="button"
                     aria-label={`${square}${piece ? ` ${piece.color === "w" ? "white" : "black"} ${piece.type}` : " empty"}`}
                     aria-pressed={selected === square}
-                    className={`${dark ? "dark" : "light"}${selected === square || moves.includes(square) ? " selected" : ""}`}
+                    className={`${dark ? "dark" : "light"}${selected === square || moves.includes(square) ? " selected" : ""}${square === last?.from || square === last?.to ? " trail" : ""}`}
                     onClick={() => callback.current(square)}
                   >
                     <span>{piece ? fallbackSymbols[piece.color + piece.type] : ""}</span>

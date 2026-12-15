@@ -1,4 +1,5 @@
-import { approvedEvidence, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
+import { projectLeaseMs } from "./project-plan.js";
+import { brokenDependency, claimCount, operationHash, readyDependencies } from "./project-evidence.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { parseDiscovery } from "./max-layer-discovery.js";
 import { staffStillConfigured } from "./access.js";
@@ -12,9 +13,6 @@ const liveSession = `(p.session_id IS NULL OR EXISTS (SELECT 1 FROM staff_sessio
   AND session.role='Governor' AND session.revoked_at IS NULL AND session.expires_at>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)))`;
 const activeCapability = `EXISTS (SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
   WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active')`;
-const brokenDependency = `EXISTS (SELECT 1 FROM orchestration_dependencies d
-  JOIN orchestration_steps dep ON dep.id=d.depends_on
-  WHERE d.step_id=s.id AND dep.status='completed' AND NOT ${approvedEvidence})`;
 
 async function authorized(env: Env, project: Project): Promise<boolean> {
   const production = env.ENV?.toLowerCase() === "production" || env.ENVIRONMENT?.toLowerCase() === "production";
@@ -134,7 +132,7 @@ export async function processProject(env: Env, projectId: string): Promise<void>
       AND EXISTS (SELECT 1 FROM workflows w WHERE w.workflow_id=s.workflow_id AND w.status IN ('queued','running'))
       AND NOT EXISTS (SELECT 1 FROM icv_assignments a WHERE a.workflow_id=s.workflow_id AND a.id!=s.assignment_id AND a.status!='failed') ORDER BY s.created_at,s.id LIMIT 1)
       RETURNING id,project_id,workflow_id,assignment_id,icv_id,capability,step_key,name,attempts,lease_owner`)
-      .bind(token, new Date(now.getTime() + 120_000).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
+      .bind(token, new Date(now.getTime() + projectLeaseMs).toISOString(), timestamp, project.id, timestamp, timestamp, project.session_id).first<Step>();
     if (!step) {
       // Completed status without matching approval and result is an incident, not a wait.
       await env.DB.prepare(`UPDATE orchestration_steps AS s SET status='failed',failure_code='HANDOFF_INCOMPLETE',updated_at=?,lease_owner=NULL,lease_expires_at=NULL

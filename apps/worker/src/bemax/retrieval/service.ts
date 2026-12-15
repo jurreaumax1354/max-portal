@@ -1,9 +1,27 @@
+import { selectFindings } from "../evidence/qualification.js";
 import type { MemoryNode } from "../memory-graph/types.js";
 import type { MemoryRepository } from "./repository.js";
 import type { VectorSearch } from "./vector-search.js";
 
 export class MemoryRetrievalService {
-  constructor(private readonly repository: MemoryRepository, private readonly vectorSearch?: VectorSearch) {}
+  constructor(
+    private readonly repository: MemoryRepository,
+    private readonly vectorSearch?: VectorSearch,
+  ) {}
+
+  async retrieveForChat(query: string, ownerId: string, limit?: number): Promise<MemoryNode[]> {
+    if (!ownerId.trim()) throw new Error("Owner identity is required");
+    if (this.repository.evidence) {
+      // Incomplete evidence must not take ordinary chat offline or leak partial context.
+      const records = await this.repository.evidence(ownerId, null, Date.now()).catch(() => null);
+      if (!records) return [];
+      const { selected } = selectFindings(query, records, Math.max(1, Math.min(limit ?? 50, 100)));
+      return selected.flatMap((r) =>
+        r.node && r.evidence.status !== "conflicting" && r.evidence.status !== "candidate" ? [r.node] : [],
+      );
+    }
+    return this.retrieve(query, ownerId, limit);
+  }
 
   async retrieve(query: string, ownerId: string, limit?: number): Promise<MemoryNode[]> {
     if (!ownerId.trim()) throw new Error("Owner identity is required");

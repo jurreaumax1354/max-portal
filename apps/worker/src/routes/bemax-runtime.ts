@@ -1,3 +1,5 @@
+import { readEvidence } from "../bemax/evidence/read.js";
+import { validProjectRef } from "../project-plan.js";
 import { SessionEnded } from "../session-write.js";
 import type { Env } from "../types.js";
 import { staffIdentity } from "../access.js";
@@ -53,6 +55,21 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
   try {
     const conversationRepository = new ConversationRepository(env.DB);
     const conversation = await conversationRepository.get(body.conversationId, identity.id);
+    // Explicit evidence questions are read-only: do not copy protected results into
+    // conversation history, consolidate a query as a fact or invoke a provider.
+    if (body.evidence !== undefined && typeof body.evidence !== "boolean") return json({error:"Invalid evidence mode"},400);
+    const question = body.message.trim();
+    if (body.evidence === true || body.projectId !== undefined || body.gameId !== undefined || /^evidence:/i.test(question)) {
+      if (!conversation) return json({ error: "Conversation not found" },404);
+      const {projectId,gameId}=body;
+      if (body.webSearch || (projectId!==undefined && (!validProjectRef(projectId) || gameId!==undefined)) ||
+          (gameId!==undefined && (typeof gameId!=="string" || !gameId.trim() || gameId.length>120 || /[\u0000-\u001f]/.test(gameId)))) return json({error:"Select one valid evidence scope"},400);
+      if (projectId && identity.role!=="Governor") return json({error:"Governor permission required"},403);
+      const result=await readEvidence(env,identity,question.replace(/^evidence:\s*/i,''),projectId??null,gameId??null);
+      const live=await staffIdentity(request,env);
+      if (!live || live.id!==identity.id || live.role!==identity.role || live.sessionId!==identity.sessionId) throw new SessionEnded();
+      return json(result);
+    }
     const turnId = await chatTurnId(identity.id, body.conversationId, key);
     const turn = conversation ? new ChatTurn(env.DB, identity.id, conversation.id, turnId,
       identity.sessionId ?? null, body.message.trim(), body.webSearch === true) : null;
@@ -85,7 +102,7 @@ export async function handleBemaxChat(request: Request, env: Env): Promise<Respo
 
     const memoryRepository = new D1MemoryRepository(env.DB);
     const retrieval = new MemoryRetrievalService(memoryRepository);
-    const memories = await retrieval.retrieve(body.message, identity.id, 100);
+    const memories = await retrieval.retrieveForChat(body.message, identity.id, 100);
     const provider = new PortalRoutedLLMProvider(env, configured.models[0]!,
       configured.capabilities.includes("reasoning") ? "reasoning" : "chat",
       configured.type === "beemax" || configured.type === "workers-ai" ? configured.id : undefined,

@@ -1,0 +1,8 @@
+A	config/beemax/README.md
+A	config/beemax/executors.yaml
+A	config/beemax/governor.yaml
+A	config/beemax/marketplace.yaml
+A	config/beemax/research.schema.yaml
+A	config/beemax/research.yaml
+A	config/beemax/workflows.yaml
+A	docs/engineering/BEEMAX_ALPHA_PILOT_CHARTER.md
