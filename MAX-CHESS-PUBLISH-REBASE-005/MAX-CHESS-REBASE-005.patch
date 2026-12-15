@@ -1,0 +1,954 @@
+diff --git a/apps/marketplace/src/chess/MaxChess.tsx b/apps/marketplace/src/chess/MaxChess.tsx
+index 932dccf..5863288 100644
+--- a/apps/marketplace/src/chess/MaxChess.tsx
++++ b/apps/marketplace/src/chess/MaxChess.tsx
+@@ -120,11 +120,13 @@ export default function MaxChess() {
+     }
+   }
+ 
+-  function exportGame() {
+-    const url = URL.createObjectURL(new Blob([game.pgn()], { type: "application/x-chess-pgn" }));
++  function exportGame(format: "pgn" | "fen") {
++    const content = format === "fen" ? board.fen() : game.pgn();
++    const type = format === "fen" ? "text/plain" : "application/x-chess-pgn";
++    const url = URL.createObjectURL(new Blob([content], { type }));
+     const link = document.createElement("a");
+     link.href = url;
+-    link.download = "max-chess-game.pgn";
++    link.download = format === "fen" ? "max-chess-position.fen" : "max-chess-game.pgn";
+     link.click();
+     setTimeout(() => URL.revokeObjectURL(url), 1000);
+   }
+@@ -168,7 +170,8 @@ export default function MaxChess() {
+               <button type="button" onClick={() => setFlipped((value) => !value)}>↻ Flip board</button>
+               <button type="button" onClick={undoMove} disabled={ply !== null || history.length === 0}>Undo</button>
+               <button type="button" onClick={resetGame}>New game</button>
+-              <button type="button" onClick={exportGame}>Export PGN</button>
++              <button type="button" onClick={() => exportGame("pgn")}>Export PGN</button>
++              <button type="button" onClick={() => exportGame("fen")}>Export FEN</button>
+             </div>
+           </div>
+           {message && <p className="chess-error" role="status">{message}</p>}
+diff --git a/apps/marketplace/src/chess/ValidationLab.tsx b/apps/marketplace/src/chess/ValidationLab.tsx
+index b094620..18e5ae9 100644
+--- a/apps/marketplace/src/chess/ValidationLab.tsx
++++ b/apps/marketplace/src/chess/ValidationLab.tsx
+@@ -1,4 +1,4 @@
+-import { memo, useMemo, useState, type FormEvent } from "react";
++import { memo, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+ import Development from "./PlayerDevelopment";
+ import { Chess } from "chess.js";
+ import {
+@@ -7,7 +7,7 @@ import {
+   type OpeningScaffold,
+ } from "./maxChessDoctrine";
+ import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
+-import { post, request } from "../api";
++import { request } from "../api";
+ 
+ interface ValidationLabProps {
+   fen: string;
+@@ -123,27 +123,64 @@ function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
+     const link = document.createElement("a"); link.href = url; link.download = "max-chess-source-games.pgn"; link.click();
+     setTimeout(() => URL.revokeObjectURL(url), 1000);
+   }
++  // Do not replace edits made while an account request is in flight.
++  const pending = useRef<AbortController | null>(null);
++  useLayoutEffect(() => () => {
++    pending.current?.abort();
++    pending.current = null;
++  }, []);
++  const edits = useRef(0);
++  useLayoutEffect(() => { edits.current++; }, [games, comparisons, nextNumber]);
++
+   async function sync(action: "save" | "load" | "delete") {
++    if (action === "delete" && !window.confirm("Delete the saved account review? The current tab's copy will remain until removed.")) return;
++    const start = edits.current;
++    const controller = new AbortController();
++    pending.current = controller;
++    const timeout = window.setTimeout(() => controller.abort(), 15_000);
++    const send = async <T,>(path: string, body?: unknown) => {
++      const result = await request<T>(path, {
++        signal: controller.signal,
++        ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
++      });
++      controller.signal.throwIfAborted();
++      return result;
++    };
+     setSyncBusy(true); setSyncStatus("");
+     try {
+       if (action === "save") {
+         const payload = { format: "max-chess-review-snapshot-v1", games, nextNumber, comparisons };
+-        const result = await post<{ revision: string }>("/api/chess/review/save", { revision, payload });
+-        setRevision(result.revision); setSyncStatus("Review saved to your account.");
++        const result = await send<{ revision: string }>("/api/chess/review/save", { revision, payload });
++        if (!result?.revision || typeof result.revision !== "string") throw new Error("Save was not confirmed. Load the account review to check it.");
++        setRevision(result.revision);
++        setSyncStatus(start === edits.current ? "Review saved to your account." : "Earlier version saved. Save again to include your latest edits.");
+       } else if (action === "load") {
+-        const result = await request<{ revision: string | null; payload: unknown }>("/api/chess/review");
+-        if (!result.revision || !result.payload) { setRevision(null); setSyncStatus("No review is saved to this account."); return; }
++        const result = await send<{ revision: string | null; payload: unknown }>("/api/chess/review");
++        if (start !== edits.current) { setSyncStatus("The review changed while loading. Your edits were kept. Load again to replace them."); return; }
++        if (result?.revision === null && result.payload === null) { setRevision(null); setSyncStatus("No review is saved to this account."); return; }
++        if (!result?.revision || typeof result.revision !== "string" || !result.payload) throw new Error("The saved review has an unsupported format.");
+         const snapshot = result.payload as Record<string, unknown>;
+         if (snapshot.format !== "max-chess-review-snapshot-v1" || !isGames(snapshot.games) || !isCounter(snapshot.nextNumber) || !isComparisons(snapshot.comparisons)) throw new Error("The saved review has an unsupported format.");
+         if (games.length && !window.confirm("Loading replaces the review currently in this tab. Export it first if you need to keep it. Continue?")) return;
+         setGames(snapshot.games); setNextNumber(snapshot.nextNumber); setComparisons(snapshot.comparisons); setOpen(null); setRevision(result.revision); setSyncStatus("Saved review loaded into this tab.");
+       } else {
+         if (!revision) { setSyncStatus("Load the saved review before deleting it."); return; }
+-        if (!window.confirm("Delete the saved account review? The current tab's copy will remain until removed.")) return;
+-        await post("/api/chess/review/delete", { revision }); setRevision(null); setSyncStatus("Saved account review deleted.");
++        const result = await send<{ deleted: boolean }>("/api/chess/review/delete", { revision });
++        if (result?.deleted !== true) throw new Error("Deletion was not confirmed. Load the account review to check it.");
++        setRevision(null); setSyncStatus("Saved account review deleted.");
++      }
++    } catch (cause) {
++      if (pending.current !== controller) return;
++      setSyncStatus(controller.signal.aborted
++        ? "Account request timed out. Your tab was kept. Load the account review to check its status."
++        : cause instanceof Error ? cause.message : "Could not update the saved review.");
++    } finally {
++      clearTimeout(timeout);
++      if (pending.current === controller) {
++        pending.current = null;
++        setSyncBusy(false);
+       }
+-    } catch (cause) { setSyncStatus(cause instanceof Error ? cause.message : "Could not update the saved review."); }
+-    finally { setSyncBusy(false); }
++    }
+   }
+   return <section className="chess-validation" id="validation" aria-labelledby="validation-title">
+     <div className="chess-section-top"><div><span className="chess-kicker">RESEARCH / REVIEW WORKSPACE</span><h2 id="validation-title">Test the hypothesis.</h2><p>Prepare up to ten additional games for a structured, evidence-based review.</p></div></div>
+diff --git a/apps/marketplace/src/chess/__tests__/journey.test.ts b/apps/marketplace/src/chess/__tests__/journey.test.ts
+index 12d575e..ef9d3c1 100644
+--- a/apps/marketplace/src/chess/__tests__/journey.test.ts
++++ b/apps/marketplace/src/chess/__tests__/journey.test.ts
+@@ -110,7 +110,7 @@ it("preserves a review across remount and handles save, stale revision, load and
+     return Response.json(
+       status === 409
+         ? { error: "Load it before saving." }
+-        : { revision: "test-revision", payload: saved },
++        : url.endsWith("/delete") ? { deleted: true } : { revision: "test-revision", payload: saved },
+       { status },
+     );
+   });
+@@ -197,3 +197,94 @@ it("discards the stale account revision when another device has deleted the remo
+   await click("Save review to account");
+   expect(revisions).toEqual([null, null]);
+ });
++
++it("preserves a local game added while a remote review is loading", async () => {
++  let finish!: (response: Response) => void;
++  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
++  await click("Load account review");
++  input("#validation-pgn", "1. e4 e5 *");
++  input("#validation-side", "w");
++  await click("Add to review");
++  await act(async () => finish(Response.json({ revision: "remote", payload: {
++    format: "max-chess-review-snapshot-v1", games: [], comparisons: {}, nextNumber: 1,
++  } })));
++  expect(find(".validation-workspace").textContent).toContain("Your edits were kept");
++  expect(find(".validation-workspace").textContent).toContain("1 / 10 GAMES");
++});
++
++it("releases account controls after a stalled request and allows a fresh load", async () => {
++  vi.useFakeTimers();
++  try {
++    vi.stubGlobal("fetch", (_url: string, { signal }: RequestInit) => new Promise((_resolve, reject) => {
++      signal!.addEventListener("abort", () => reject(signal!.reason));
++    }));
++    await click("Load account review");
++    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
++    expect(find(".validation-workspace").textContent).toContain("request timed out");
++    vi.stubGlobal("fetch", async () => Response.json({ revision: null, payload: null }));
++    await click("Load account review");
++    expect(find(".validation-workspace").textContent).toContain("No review is saved");
++  } finally { vi.useRealTimers(); }
++});
++
++it("does not report a successful save or delete without a valid acknowledgement", async () => {
++  input("#validation-pgn", "1. e4 e5 *");
++  input("#validation-side", "w");
++  await click("Add to review");
++  vi.stubGlobal("fetch", async () => Response.json({}));
++  await click("Save review to account");
++  expect(find(".validation-workspace").textContent).toContain("Save was not confirmed");
++  vi.stubGlobal("fetch", async () => Response.json({ revision: "test-revision" }));
++  await click("Save review to account");
++  await click("Delete account review");
++  expect(find(".validation-workspace").textContent).toContain("Deletion was not confirmed");
++  vi.stubGlobal("fetch", async () => Response.json({ deleted: true }));
++  await click("Delete account review");
++  expect(find(".validation-workspace").textContent).toContain("Saved account review deleted");
++});
++
++it.each(["q", "r", "b", "n"])("plays the selected promotion %s from an imported position", async piece => {
++  await click("2D");
++  act(() => find(".study-import summary").click());
++  input(".study-import select", "FEN");
++  input(".study-import textarea", "7k/P7/8/8/8/8/8/7K w - - 0 37");
++  await click("Open study");
++  input(".promotion-choice select", piece);
++  act(() => find('.chess-2d [aria-label="a7 white p"]').click());
++  act(() => find('.chess-2d [aria-label="a8 empty"]').click());
++  expect(find(`.chess-2d [aria-label="a8 white ${piece}"]`)).toBeTruthy();
++  await click("Undo");
++  expect(find('.chess-2d [aria-label="a7 white p"]')).toBeTruthy();
++});
++
++it("distinguishes edits made after save started from the acknowledged batch", async () => {
++  let finish!: (response: Response) => void;
++  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
++  input("#validation-pgn", "1. e4 e5 *");
++  input("#validation-side", "w");
++  await click("Add to review");
++  await click("Save review to account");
++  input("#validation-pgn", "1. d4 d5 *");
++  input("#validation-side", "b");
++  await click("Add to review");
++  await act(async () => finish(Response.json({ revision: "saved" })));
++  expect(find(".validation-workspace").textContent).toContain("Earlier version saved");
++  expect(find(".validation-workspace").textContent).toContain("2 / 10 GAMES");
++});
++
++it("ignores a late account response after navigating away and editing a new tab draft", async () => {
++  let finish!: (response: Response) => void;
++  vi.stubGlobal("fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
++  await click("Load account review");
++  act(() => root.unmount());
++  mount();
++  input("#validation-pgn", "1. e4 e5 *");
++  input("#validation-side", "w");
++  await click("Add to review");
++  await act(async () => finish(Response.json({ revision: "remote", payload: {
++    format: "max-chess-review-snapshot-v1", games: [], comparisons: {}, nextNumber: 1,
++  } })));
++  act(() => root.unmount());
++  mount();
++  expect(find(".validation-workspace").textContent).toContain("1 / 10 GAMES");
++});
+diff --git a/apps/pages/src/layouts/MainLayout.tsx b/apps/pages/src/layouts/MainLayout.tsx
+index 1c942ac..10f1b2b 100644
+--- a/apps/pages/src/layouts/MainLayout.tsx
++++ b/apps/pages/src/layouts/MainLayout.tsx
+@@ -64,7 +64,6 @@ export function MainLayout() {
+   }, [panelPreference]);
+ 
+   function openCompanion() {
+-    focusOnReveal.current = true;
+     setPanelPreference(true);
+   }
+ 
+diff --git a/outputs/repository-status/DEFECT-REGISTER.md b/outputs/repository-status/DEFECT-REGISTER.md
+new file mode 100644
+index 0000000..ffc7cbb
+--- /dev/null
++++ b/outputs/repository-status/DEFECT-REGISTER.md
+@@ -0,0 +1,35 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# MAX-CHESS · Defect register
++
++Scope: verified product defects on `c3d93b8` and locally corrected in this audit. Severity counts cover distinct product defects. External release failures, gaps in assurance and test harness corrections are tracked separately.
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:f230c9c1de36a021f7fe90f14aac407a87ab389da0dccfb73a10d02814ede361 -->
++
++| ID | Severity | Defect on main | Local resolution | Evidence |
++|---|---|---|---|---|
++| MC-01 | High | `MainLayout.openCompanion` wrote to an undeclared ref, failing TS2304 and interrupting keyboard opening. | Removed the stale assignment. Existing layout effect retains focus on reveal. | GitHub main build, typecheck and runtime failures; local builds and portal-shell.spec.ts:46 keyboard pass. |
++| MC-02 | High | A load begun on an empty review could replace games added while waiting. A late save could also imply newer edits were saved. | Compare the batch change counter at completion. Cancel on unmount, preserve newer edits and distinguish the version acknowledged. | Three delayed-response UI regressions, including route exit and remount. |
++| MC-03 | Medium | An unresponsive review request left account controls busy indefinitely. | Abort after 15 seconds, clear the timer and release controls. Explain that the account result may be unknown; no automatic write retry. | Fake-clock abort and successful reload test. |
++| MC-04 | Medium | A malformed success body could be reported as saved, deleted or absent. | Require a nonempty revision for save, an explicit deletion flag and a complete load pair or two nulls. | Malformed acknowledgement and stale-revision tests. Delete fixture aligned with actual Worker response. |
++| MC-05 | Medium | Arena accepted FEN but only offered full-line PGN download. | Export the displayed board, including a historical frame, as a separate .fen file. | Download contents and unaffected live game verified by Playwright. |
++
++<!-- /coderabbit-ai-generated:v1 -->
++
++**Totals:** 0 critical, 2 high, 3 medium, 0 low. All five repaired locally; publication and post-merge CI remain outstanding. The FEN regression initially used a relative navigation URL unsupported by the shared fixture. Using the configured absolute URL fixed the test; assertions and timeouts were preserved.
++
++## Separate release risks
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:380134f0366c662e5fe8087d14933a89f4f0f4b665c479d912ac6e0c9b1c3cc3 -->
++
++Cloudflare staging returned 7403. The provider must identify the appropriate account and authorized deployment configuration. Three external PR worker builds failed without sufficient detail for attribution. No changes to production configuration are proposed here. Native graphics, deployed session enforcement, isolated DB acceptance and historical trace adjudication remain open. Physical touch, screen-reader testing, gradient contrast and hardware frame timing remain manual work. See PHASE-2-GATES.md and FEATURE-MATRIX.md for boundaries and partial capabilities.
++
++## Remediation integration verification
++
++All five fixes remain in `4bb0deff09d76e094de86e28937805f7436668c9`. Rechecked all five changed application/test paths against the merge base. Nine added unit/integration cases passed: delayed load, stalled request/recovery, response acknowledgement, four promotion/undo cases, delayed save and a late response after navigation. The cloud Chromium FEN test verified exact replay FEN content and preservation of the live board. Both production builds passed, including compilation of the Portal focus repair. All five dispositions remain **fixed locally, pending publication and hosted verification**.
++
++<!-- /coderabbit-ai-generated:v1 -->
+diff --git a/outputs/repository-status/FEATURE-MATRIX.md b/outputs/repository-status/FEATURE-MATRIX.md
+new file mode 100644
+index 0000000..0d5e774
+--- /dev/null
++++ b/outputs/repository-status/FEATURE-MATRIX.md
+@@ -0,0 +1,150 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# MAX-CHESS · Feature matrix
++
++Scope: merged PR #59 with the local corrections in DEFECT-REGISTER.md. PASS means the stated capability exists within its described scope, with source and/or tests as specified. It is not an independent release decision. PARTIAL identifies an implementation or verification limit. BLOCKED requires an external prerequisite. No confirmed unresolved checklist failure or wholly absent capability was counted.
++
++Names resolve under `apps/marketplace/src/chess/` (including `__tests__/`); browser cases under `tests/playwright/marketplace/max-chess*.spec.ts`. Portal receiver: `apps/pages/src/spatial/ChessPosition.tsx`. See TEST-RESULTS.md for evidence and exclusions.
++
++## A. Chess Arena
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| A1 | Native 3D Arena | PARTIAL | ChessScene creates Three WebGLRenderer by default. Native output unobserved. |
++| A2 | Board geometry, materials, lighting and camera | PARTIAL | ChessScene tiles, maple/walnut materials, lights and OrbitControls; needs hardware visual checks. |
++| A3 | Piece models and movement animation | PARTIAL | ChessScene creates pieces, interpolates moves and scales captured models. No physical frame evidence. |
++| A4 | Legal moves and captures | PASS | MaxChess uses chess.js legal targets; chessRules and browser board/capture cases. |
++| A5 | Check and checkmate | PASS | battle.gameStatus and chessRules check evasion and mate fixtures. |
++| A6 | Stalemate and draw handling | PASS | chessRules covers stalemate, halfmove, material and repetition; studio verifies replay draws. |
++| A7 | Castling and en passant | PASS | chessRules covers both castles, transit checks and exposed king; events tests lineage. |
++| A8 | Four promotion choices | PASS | MaxChess offers q/r/b/n. Mounted Arena tests exercise all four with undo; browser covers knight capture. |
++| A9 | Undo, reset and game recovery | PASS | MaxChess.persistGame, resetGame and useTabDraft; final and journey cover undo and reload. |
++| A10 | Responsive desktop and mobile experience | PARTIAL | Desktop and narrow Chromium journeys; no physical touch evidence. |
++| A11 | Accessible 2D/fallback experience | PASS | SquareBoard keyboard, labels, capture rings and retry exercised in final and spatial cases. |
++| A12 | Native WebGL2 verification | BLOCKED | Unchanged capability guard skips on cloud Chromium; authorized GPU needed. |
++
++## B. Competitive Intelligence
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| B1 | Tactical opportunities | PASS | events geometric candidates; events fork test and Competitive links. |
++| B2 | Attack and defense geometry | PASS | events attacks, defenders and challengers reconstructed by side; battle and events tests. |
++| B3 | Material analysis | PASS | events materialDelta and material; promoted victim and sign tests. |
++| B4 | Threat and counter-threat analysis | PARTIAL | director matches immediate replies and target escapes. No exhaustive continuation analysis. |
++| B5 | Supporting and contradictory evidence | PASS | Competitive observations and PlayerDevelopment support/nonmatches; identity and opponent tests. |
++| B6 | Replay-linked observations | PASS | events gameId, ply, SAN, before/after; journey seeks exact game frames. |
++| B7 | Position comparison | PASS | development.compare and pressureShift; matching-position and reversal tests. |
++| B8 | Candidate move analysis | PARTIAL | Legal alternative practice and observed tactics. No ranked search or proof of best move. |
++| B9 | No unsupported engine-strength claims | PASS | Competitive explicitly qualifies candidates; ValidationLab and Render distinguish evaluation from telemetry. |
++
++## C. Temporal Intelligence
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| C1 | Game phase identification | PASS | director.structure uses board structure; director tests move-number independence. |
++| C2 | Phase transitions | PASS | Two consecutive proposals stabilize change; phase markers in RenderDesk. |
++| C3 | Pressure development | PASS | battle.pressureShift and Render chart; temporal delta reconciliation tests. |
++| C4 | Turning-point candidates | PASS | director and development pivot heuristics; labels retain uncertainty. |
++| C5 | Tactical interruptions | PASS | director tests distinguish checks, exchanges and interruptions from structural phases. |
++| C6 | Opportunity creation and conversion | PASS | director tracks possible capture, escape and missing replies as candidates; not causal proof. |
++| C7 | Defensive resilience | PARTIAL | King-ring relief and recorded response counts; no calibrated long-range resilience score. |
++| C8 | Historical position comparison | PASS | development.compare links matching positions and divergent choices without merging piece IDs. |
++| C9 | Evidence-linked timelines | PASS | BattleTimeline and RenderDesk seek linked game plies; studio and journey cases. |
++
++## D. Piece Careers
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| D1 | Piece identity and lineage | PASS | careers.advanceOrigins and events lineage; events and temporal tests. |
++| D2 | Role emergence | PASS | temporal.careerOf tracks gained/lost roles including stationary changes. |
++| D3 | Movement history | PASS | Competitive trail and RenderDesk career filter retain origin IDs. |
++| D4 | Captures and exchanges | PASS | director paired exchange test and career termination on capture. |
++| D5 | Promotion and transformation | PASS | events preserves original pawn ID and values promoted pieces separately. |
++| D6 | Castling and role changes | PASS | Rook tracked independently on castling; temporal and development tests. |
++| D7 | Career and legacy visualization | PASS | Career spans and replay-linked trails per game; journey career inspection. No cross-game piece identity implied. |
++
++## E. Archetype Universe
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| E1 | Twelve experimental archetypes | PASS | archetypes and development.lenses; temporal test shares twelve rules for both colors. |
++| E2 | Evidence-based classification | PASS | historyFor computes descriptive match rates and eligibility with move links. |
++| E3 | Supporting and contradictory evidence | PASS | PlayerDevelopment shows positive and counterexample plies; identity tests. |
++| E4 | Overlapping identities | PASS | identity test and multi-lens display preserve simultaneous matches. |
++| E5 | Identity changes across games | PASS | Trend windows in import order, explicit provisional state; development and identity tests. |
++| E6 | Comparison and counter-style analysis | PARTIAL | OpponentStudy contrasts replies and lens frequency. Challenges are prompts, not validated counters. |
++| E7 | Insufficient-evidence handling | PASS | Three eligible turns per game and three qualifying games for trend; sparse tests. |
++| E8 | Experimental lenses versus validated psychology | PASS | UI calls these hypotheses, explicitly disclaims stable traits, intent and significance. No psychological inference. |
++
++## F. Player Development
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| F1 | Multi-game review | PASS | ValidationLab batch of up to ten; studio comparison and account workflow. |
++| F2 | Player-specific trends | PARTIAL | Selected side per game and explicit PGN labels; reviewer must ensure the same person is selected. |
++| F3 | Opponent comparison | PASS | OpponentStudy groups explicit labels, reverses sides and reports missing replies; opponent tests. |
++| F4 | Opening and phase analysis | PASS | Opening scaffolds open isolated studies; opponent phase filter tested. |
++| F5 | Strength and weakness identification | PARTIAL | Manual scores and descriptive patterns, no validated player grade. |
++| F6 | Alternative legal move practice | PASS | Exact pre-move practice isolated from source; identity and journey tests. |
++| F7 | Historical development tracking | PARTIAL | Within-batch import windows, one saved batch. No longitudinal account archive. |
++| F8 | Evidence-backed recommendations | PARTIAL | Lens prompts and linked practice; general prompts do not establish personalized optimal play. |
++
++## G. Replay and MAX Render
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| G1 | Full game replay | PASS | study.replayAt reconstructs prefixes and retains repetition; studio and temporal tests. |
++| G2 | Move-by-move navigation | PASS | Move history, step controls and manual autoplay stop tested. |
++| G3 | Timeline and phase navigation | PASS | RenderDesk transition buttons, BattleTimeline and game selection. |
++| G4 | Pressure and movement overlays | PASS | Board shift map and movement reel; studio tests and screenshots. |
++| G5 | Piece trails | PASS | RenderDesk recent, career and single-move modes with rook lineage. |
++| G6 | Speed and visualization controls | PASS | BattleStudio speed controls reschedule playback; RenderDesk filters. |
++| G7 | Replay-linked intelligence | PASS | Rendered ply drives telemetry and HUD shift; final and studio tests. |
++| G8 | Exportable evidence | PASS | Journey downloads analysis JSON without original names; validation exports annotations and PGNs separately. |
++| G9 | Stable replay state and recovery | PARTIAL | Live game survives reload and isolated study. Temporary study and playhead are not persistent. |
++
++## H. Portal-OS1 integration
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| H1 | Existing Spatial HUD integration | PASS | SpatialHUDPage lazy-loads ChessPosition inside existing HUD; spatial popup tests. |
++| H2 | Live position synchronization | PASS | SharePosition snapshot updates; e2 selection and e4 move in browser. |
++| H3 | Replay position synchronization | PASS | Replay flag, last move and reset at ply zero verified by studio tests. |
++| H4 | Selected-square and legal-destination information | PASS | Receiver reconstructs legal moves. HUD e2/e3/e4 test. |
++| H5 | Last-move and pressure overlays | PASS | ChessPosition uses before/SAN and pressureShift; studio HUD delta test. |
++| H6 | Read-only HUD boundary | PASS | Inspection leaves Arena position intact; spatial and final browser cases. |
++| H7 | Session and message validation | PARTIAL | Origin, peer, port, sequence, pulse and detach plus spatialContract tests. Production session lifecycle pending. |
++| H8 | No duplicate HUD implementation | PASS | SharePosition opens /hud#max-chess and attaches a port to the existing surface. |
++| H9 | No unauthorized customer/staff data crossover | BLOCKED | Frame excludes PGN tags and notes in fixture. Deployed identities, policy and signed sessions still require independent verification. |
++
++## I. Customer experience
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| I1 | PGN import/export | PASS | StudyImport, MaxChess export and review PGN downloads; chessRules round-trip and browser malformed input coverage. |
++| I2 | FEN import/export | PASS | StudyImport and new displayed-board export; final browser verifies replay FEN and live return. Export is local remediation. |
++| I3 | Local practice | PASS | Study and alternative branches use private chess.js instances; live draft preserved. |
++| I4 | Game recovery | PASS | useTabDraft sessionStorage and remount tests; tab-local scope. |
++| I5 | Save and reopen review | PASS | Mocked browser save/reload and hosted Worker persistence cases; deployment separate. |
++| I6 | Replay and analysis workflows | PASS | Desktop and narrow journey, demonstration, pressure, practice and return. |
++| I7 | Customer data isolation | PARTIAL | Worker binds customer ID; hosted two-customer test. Browser drafts are tab-scoped; no deployed actor-switch attestation. |
++| I8 | Review revision handling | PASS | Optimistic revision, 409, missing remote and stale load tests. Local guard protects edits. |
++| I9 | Delete and retrieval workflows | PASS | Hosted Worker and mocked browser cases; local confirmation check verifies delete response. |
++| I10 | Error and timeout handling | PASS | Local abort deadline, feedback, retry, malformed acknowledgements and conflict tests. Historical timeout remains separate. |
++
++## J. Accessibility and frontend performance
++
++| ID | Capability | Status | Evidence / limitation |
++|---|---|---|---|
++| J1 | Keyboard navigation | PASS | SquareBoard roving focus, flip, rank navigation, HUD and Portal focus test. |
++| J2 | Screen-reader support | PARTIAL | Live regions, piece descriptions and control labels; no human AT session. |
++| J3 | Semantic controls and labels | PASS | Native buttons, named groups, status announcements and scoped axe checks. |
++| J4 | Visible focus states | PASS | journey.css focus-visible rules, square outlines and mobile focus checks. |
++| J5 | Contrast verification | PARTIAL | Selected manual pairs pass; gradient-dependent nodes need manual inspection. |
++| J6 | Responsive layouts | PASS | Browser CSS widths 320, 390 and 1440; viewport scope only. |
++| J7 | Reduced-motion support where appropriate | PASS | CSS media query and ChessScene motion/yaw guards; native appearance pending Gate 1. |
++| J8 | Lazy-loaded feature bundles | PASS | Dynamic imports for MaxChess and ChessPosition; emitted separate chunks. |
++| J9 | Correct route-level code splitting | PASS | Marketplace route Suspense and staff HUD mode; shared Three also used by Marketplace world. |
++| J10 | No unnecessary duplicate dependencies | PASS | Lockfile and per-build chunk inspection of React, Three and chess.js. Separate app deployments each need their runtime. |
++| J11 | Bundle-size warnings reviewed | PASS | Vite output below warning threshold without raising it. See build log. |
++| J12 | No broken navigation caused by lazy loading | PASS | Built-entry smoke plus browser route, world return and HUD transition tests. |
+diff --git a/outputs/repository-status/FILES-AND-COMMITS.txt b/outputs/repository-status/FILES-AND-COMMITS.txt
+new file mode 100644
+index 0000000..0adba90
+--- /dev/null
++++ b/outputs/repository-status/FILES-AND-COMMITS.txt
+@@ -0,0 +1,201 @@
++MAX-CHESS-REPO-STATUS-001 | CodeRabbit | UTC 2026-12-15 | jurreaumax1354/max-portal
++Local branch: local/max-chess-repo-status-001. Main and implementation history:
++4bb0deff09d76e094de86e28937805f7436668c9 tree=10f640ce565c530ef0f7db505bc310e5360a7844 parents=c3d93b8dc26cbc5b17f22924b1f17c525adc73be 2026-12-15T01:37:54Z Restore Portal keyboard opening, protect in-flight reviews and export replay FEN
++c3d93b8dc26cbc5b17f22924b1f17c525adc73be tree=01c5d41524a455b0bc16849bd13dd4c2bc99431e parents=52b6cc0f3c4394a2a9fd07853208e4d59d24474d 96f98fca36915db0debbbb14bf06caf3845bd724 2026-12-14T20:22:57-05:00 Merge pull request #59 from jurreaumax1354/coderabbit/phase-two-gate-readiness-docs/3421c6b4
++96f98fca36915db0debbbb14bf06caf3845bd724 tree=77c3949ad919d83350b7e2caf5cfebc6ccf2550b parents=83878f1a940789c306df338beb327396e73e975f 2026-12-14T03:13:05Z Polish MAX-CHESS Arena, preserve study drafts and verify accessible replay workflows
++83878f1a940789c306df338beb327396e73e975f tree=4f3ea0483db1205f06f99c81d1a736303efac6cd parents=09f606b7d018ab19eeccba0c1dae72ae16686f45 2026-12-14T02:52:30Z Connect MAX-CHESS Arena, evidence-based replay, player development and review workflows
++Local source/test changes vs merged main:
++M	apps/marketplace/src/chess/MaxChess.tsx
++M	apps/marketplace/src/chess/ValidationLab.tsx
++M	apps/marketplace/src/chess/__tests__/journey.test.ts
++M	apps/pages/src/layouts/MainLayout.tsx
++M	tests/playwright/marketplace/max-chess-final.spec.ts
++Audit documentation in the following documentation-only commit:
++outputs/repository-status/DEFECT-REGISTER.md
++outputs/repository-status/FEATURE-MATRIX.md
++outputs/repository-status/MASTER-STATUS.md
++outputs/repository-status/PHASE-2-GATES.md
++outputs/repository-status/PR59-INTEGRATION-REPORT.md
++outputs/repository-status/RELEASE-READINESS.md
++outputs/repository-status/TEST-RESULTS.md
++outputs/repository-status/FILES-AND-COMMITS.txt
++PR #59 first-parent diff:
++M	apps/marketplace/package.json
++M	apps/marketplace/src/chess/BattleStudio.tsx
++M	apps/marketplace/src/chess/BattleTimeline.tsx
++M	apps/marketplace/src/chess/ChessScene.tsx
++A	apps/marketplace/src/chess/Competitive.tsx
++M	apps/marketplace/src/chess/MaxChess.tsx
++A	apps/marketplace/src/chess/OpponentStudy.tsx
++M	apps/marketplace/src/chess/PlayerDevelopment.tsx
++A	apps/marketplace/src/chess/RenderDesk.tsx
++A	apps/marketplace/src/chess/SquareBoard.tsx
++A	apps/marketplace/src/chess/StudyImport.tsx
++M	apps/marketplace/src/chess/ValidationLab.tsx
++A	apps/marketplace/src/chess/__tests__/director.test.ts
++A	apps/marketplace/src/chess/__tests__/events.test.ts
++A	apps/marketplace/src/chess/__tests__/identity.test.ts
++A	apps/marketplace/src/chess/__tests__/journey.test.ts
++A	apps/marketplace/src/chess/__tests__/opponent.test.ts
++M	apps/marketplace/src/chess/archetypes.ts
++A	apps/marketplace/src/chess/arena.css
++A	apps/marketplace/src/chess/competitive.css
++A	apps/marketplace/src/chess/development.css
++M	apps/marketplace/src/chess/development.ts
++A	apps/marketplace/src/chess/director.ts
++A	apps/marketplace/src/chess/events.ts
++A	apps/marketplace/src/chess/journey.css
++A	apps/marketplace/src/chess/opponent.css
++A	apps/marketplace/src/chess/study.ts
++M	apps/marketplace/src/components/MarketplaceWorld.tsx
++M	apps/marketplace/src/main.tsx
++M	apps/marketplace/vite.config.ts
++M	apps/pages/src/spatial/ChessPosition.tsx
++M	apps/pages/vite.config.ts
++A	docs/architecture/MAX-CHESS-ANALYSIS.md
++M	docs/architecture/MAX-CHESS-PHASE-2.md
++M	package-lock.json
++A	tests/playwright/marketplace/max-chess-final.spec.ts
++A	tests/playwright/marketplace/max-chess-journey.spec.ts
++Remote heads at audit:
++8c0882de08c5abf79b17498071a34bcac8aaaf7a	refs/heads/coderabbit/build-max-sports-mvp/b8fb6ad4
++58a986631779d9526fa49537b2b6cee3e0943533	refs/heads/coderabbit/check-task-branch-updates/bcb36158
++443c09084a556751c09c44bfcbd2fe515b3f7de6	refs/heads/coderabbit/chess-spatial-hud-integration/b6c41fec
++9bd84953314a1385aabfca4b120c4182f068389b	refs/heads/coderabbit/governor-owner-uploads/f423323d
++f33a809151495b437f1c3c596d8d12c60b2ba44b	refs/heads/coderabbit/icv-continuity-evaluation-baselines/59645e13
++35bd29c092abbb0f75ec0a8d9fd8650b4603f60b	refs/heads/coderabbit/marketplace-page/8082994d
++fa8467cb72bb0d66a6105710d968776df3bbf081	refs/heads/coderabbit/max-architecture-audit/4f213d0b
++234ef8e5e0e0e948d5409d86bfd4c69d6d779011	refs/heads/coderabbit/max-cognitive-001-assessment/0406cf8b
++3784164554616274d9e47b261a1cb6c79c74f25a	refs/heads/coderabbit/max-cognitive-repository-audit/c6b60741
++4029f6f79226bc81a71f226f88b17a46290076f2	refs/heads/coderabbit/max-ecosystem-architecture-audit/53118c0a
++3a1d56965812e62b8614388e851d5b7d1f8a7fcb	refs/heads/coderabbit/max-sports-repository-audit/4552b5cc
++119def3c2ec88cd6b2b7a22d5e997961d1088a1a	refs/heads/coderabbit/modular-beemax-configs/17509167
++863af8ea648c61bb07d4dcb29081f93a74bd6275	refs/heads/coderabbit/multi-game-identity-intelligence/fbb6a84a
++7055a7433bbc9d234e2364c1db091ae2e7f2881e	refs/heads/coderabbit/p3-icv-coordination-recovery/52ea7d6a
++7a15b18acc9b3137b81965e05b37382e4aa63a51	refs/heads/coderabbit/p4-closure-p5-readiness/5a3c0fec
++b76c1d2474d6f32eb6c5e38651a099b5cc7786fd	refs/heads/coderabbit/p4-pr-review-reconciliation/645da41a
++43612186944bf4475901b3b80b85197fd8e695a5	refs/heads/coderabbit/phase-2-acceptance-verification/6764de0a
++04220c19f13544ccc2cbc1f59e20bb22b30e1f42	refs/heads/coderabbit/phase-two-evidence-reconciliation/4e429a43
++96f98fca36915db0debbbb14bf06caf3845bd724	refs/heads/coderabbit/phase-two-gate-readiness-docs/3421c6b4
++9632f8cb9336351d064d2d5d861e3d60321757a4	refs/heads/coderabbit/portal-os1-bemax-design-consolidation/f7f82021
++2120ff916b427e184c26d5a372ba383069e24993	refs/heads/coderabbit/portal-os1-integrated-shell/46234f31
++153243a8de954a90b414f62f38447c26491600a1	refs/heads/coderabbit/private-inventory-research-integration/122586dc
++15812492493f77ddcd2d1cb238f8563ab8055f82	refs/heads/coderabbit/research-assignment-reconciliation/fb3c7295
++a283baebac071dd30cba276ade2e644ec9c9f356	refs/heads/coderabbit/sports-intelligence-dual-track/87d26ef4
++bb75929e25f36aa5644e48e3c99b0c8c6ce6cc76	refs/heads/coderabbit/sports-slate-readiness/4bf422ee
++512c0360ff1416af0b3f0b0b5098beab470335f6	refs/heads/coderabbit/temporary-cron-pause-pr/42e2a64f
++030c7126cee4b8c852d918e4dea6e5b380e657a1	refs/heads/copilot/marketplace-staging2-deployment
++356d838339538b4fdfb0a8bc25a1dd78d9747d29	refs/heads/copilot/marketplace-workers-staging
++40aa56566e322d3a32a7c182b5d510c2e25a27f2	refs/heads/feature/max-cognitive-002-memory-provenance
++0727f3dd74c2589ff6cc628a35651d7de35b0fd9	refs/heads/feature/max-cognitive-005-evidence-aware-reasoning
++8c28572b10c4fecd79f1b99df92d014dee53b0e9	refs/heads/foundation/max-foundation-wp00
++c3d93b8dc26cbc5b17f22924b1f17c525adc73be	refs/heads/main
++76c0af4a078c3ea318150e8c779f49f7bbbdd990	refs/heads/revert-28-coderabbit/max-cognitive-001-assessment/0406cf8b
++Prior matching paths in merged PR history:
++#59
++c3d93b8dc26cbc5b17f22924b1f17c525adc73be
++2026-12-15T01:22:57Z
++Expand MAX-CHESS Arena, replay and player review, improve accessibility, and split frontend bundles
++apps/marketplace/src/chess/BattleStudio.tsx
++apps/marketplace/src/chess/BattleTimeline.tsx
++apps/marketplace/src/chess/ChessScene.tsx
++apps/marketplace/src/chess/Competitive.tsx
++apps/marketplace/src/chess/MaxChess.tsx
++apps/marketplace/src/chess/OpponentStudy.tsx
++apps/marketplace/src/chess/PlayerDevelopment.tsx
++apps/marketplace/src/chess/RenderDesk.tsx
++apps/marketplace/src/chess/SquareBoard.tsx
++apps/marketplace/src/chess/StudyImport.tsx
++apps/marketplace/src/chess/ValidationLab.tsx
++apps/marketplace/src/chess/__tests__/director.test.ts
++apps/marketplace/src/chess/__tests__/events.test.ts
++apps/marketplace/src/chess/__tests__/identity.test.ts
++apps/marketplace/src/chess/__tests__/journey.test.ts
++apps/marketplace/src/chess/__tests__/opponent.test.ts
++apps/marketplace/src/chess/archetypes.ts
++apps/marketplace/src/chess/arena.css
++apps/marketplace/src/chess/competitive.css
++apps/marketplace/src/chess/development.css
++apps/marketplace/src/chess/development.ts
++apps/marketplace/src/chess/director.ts
++apps/marketplace/src/chess/events.ts
++apps/marketplace/src/chess/journey.css
++apps/marketplace/src/chess/opponent.css
++apps/marketplace/src/chess/study.ts
++apps/pages/src/spatial/ChessPosition.tsx
++docs/architecture/MAX-CHESS-ANALYSIS.md
++docs/architecture/MAX-CHESS-PHASE-2.md
++tests/playwright/marketplace/max-chess-final.spec.ts
++tests/playwright/marketplace/max-chess-journey.spec.ts
++#45
++e50bcffdbf2191c7a651a35477dc2f4c22eb94c3
++2026-12-13T05:54:18Z
++feat(max-chess): reconstruct Sprint 1 fixes and Sprint 2 intelligence…
++apps/marketplace/src/chess/BattleStudio.tsx
++apps/marketplace/src/chess/BattleTimeline.tsx
++apps/marketplace/src/chess/MaxChess.tsx
++apps/marketplace/src/chess/PlayerDevelopment.tsx
++apps/marketplace/src/chess/ValidationLab.tsx
++apps/marketplace/src/chess/__tests__/development.test.ts
++apps/marketplace/src/chess/__tests__/temporal.test.ts
++apps/marketplace/src/chess/battle.ts
++apps/marketplace/src/chess/careers.ts
++apps/marketplace/src/chess/development.ts
++apps/marketplace/src/chess/max-chess.css
++apps/marketplace/src/chess/temporal.ts
++apps/pages/src/spatial/ChessPosition.tsx
++tests/playwright/marketplace/max-chess-studio.spec.ts
++#42
++4f706a0d83fd528d71bd4811d9198693c42f59ed
++2026-12-13T05:32:35Z
++Add MAX-CHESS Battle Studio with replay analysis and animated moves
++apps/marketplace/src/chess/BattleStudio.tsx
++apps/marketplace/src/chess/ChessScene.tsx
++apps/marketplace/src/chess/MaxChess.tsx
++apps/marketplace/src/chess/__tests__/battle.test.ts
++apps/marketplace/src/chess/archetypes.ts
++apps/marketplace/src/chess/battle.ts
++apps/marketplace/src/chess/max-chess.css
++apps/pages/src/spatial/ChessPosition.tsx
++docs/architecture/MAX-CHESS-BATTLE-STUDIO.md
++tests/playwright/marketplace/max-chess-studio.spec.ts
++#40
++184c7ef587dde94c01abad1dd9afe00c5d49babf
++2026-12-13T04:14:28Z
++Reconcile Phase 2 evidence and publish an authoritative status report
++docs/architecture/MAX-CHESS-PHASE-2.md
++#35
++6f02616e8232706e605ed0570e0e2588cca42350
++2026-12-13T01:48:50Z
++Document MAX-CHESS Phase 2 HUD and fallback verification and open acc…
++docs/architecture/MAX-CHESS-PHASE-2.md
++#33
++ecad943bf82c8b388a5301a37bb41d00b040869e
++2026-12-13T01:33:54Z
++Refine native 3D in MAX-CHESS and share live and replay positions with the Portal-OS1 Spatial HUD
++apps/marketplace/src/chess/ChessScene.tsx
++apps/marketplace/src/chess/MaxChess.tsx
++apps/marketplace/src/chess/SharePosition.tsx
++apps/marketplace/src/chess/Tournament.tsx
++apps/marketplace/src/chess/ValidationLab.tsx
++apps/marketplace/src/chess/__tests__/spatialContract.test.ts
++apps/marketplace/src/chess/max-chess.css
++apps/marketplace/src/chess/spatialContract.ts
++apps/pages/src/spatial/ChessPosition.tsx
++docs/architecture/MAX-CHESS-PHASE-2.md
++tests/playwright/marketplace/max-chess-spatial.spec.ts
++#15
++ec1a3eb082491ab10aa0e61cf006e029100747a0
++2026-12-12T02:47:44Z
++Add a navigable 3D Marketplace, local preview data, and Governor owner uploads for review
++tests/playwright/marketplace/max-chess.spec.ts
++#1
++d419ed84fab3fa04223bef10a6b02b481a00cd2c
++2026-12-10T11:50:18Z
++Coderabbit/repository overview status/90508dd4
++apps/marketplace/src/chess/ChessScene.tsx
++apps/marketplace/src/chess/MaxChess.tsx
++apps/marketplace/src/chess/__tests__/maxChessDoctrine.test.ts
++apps/marketplace/src/chess/max-chess.css
++apps/worker/test/chess-reviews.test.ts
++tests/playwright/marketplace/max-chess-board.spec.ts
+diff --git a/outputs/repository-status/MASTER-STATUS.md b/outputs/repository-status/MASTER-STATUS.md
+new file mode 100644
+index 0000000..ea4c7cd
+--- /dev/null
++++ b/outputs/repository-status/MASTER-STATUS.md
+@@ -0,0 +1,38 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# MAX-CHESS-REPO-STATUS-001 · 15 December 2026 UTC
++
++**BLOCKED — EXTERNAL ACCEPTANCE OR AUTHORIZATION REQUIRED.** [PR #59](https://github.com/jurreaumax1354/max-portal/pull/59) merged. Five defects were corrected locally. The four Phase 2 gates remain blocked. No production release was verified.
++
++| Dimension | Evidence and limit |
++|---|---|
++| Implemented | Marketplace `/max-chess` owns local play, study, replay, analysis, practice, tournament and review. The existing staff Spatial HUD inspects a read-only position. Local remediation `4bb0deff09d76e094de86e28937805f7436668c9` adds displayed FEN export, guards asynchronous review operations and restores the broken Portal opening control. |
++| Tested | 70 local Marketplace passes, 83 reused Portal client passes, 31 distinct Marketplace browser passes and one Portal keyboard pass. Native test skipped. Both local frontend builds and workspace typecheck passed. Hosted Worker evidence is separate. |
++| Merged | Canonical `main` at `c3d93b8dc26cbc5b17f22924b1f17c525adc73be` includes `83878f1` and `96f98fc`. It contains the Portal build failure. Follow-up fixes exist only on `local/max-chess-repo-status-001`. |
++| Independently verified | GitHub CI records confirm selected tests; this audit verifies Git lineage, preserved evidence and local tests. No independent human QA or release-owner approval was located. |
++| Deployed | Unconfirmed. Main staging migration step failed with provider code 7403. A merge, local build or passing verification job does not attest a rollout. |
++| Formally accepted | 0/4. `docs/architecture/MAX-CHESS-PHASE-2.md` governs. |
++
++## Findings
++
++93 items: **74 PASS · 17 PARTIAL · 0 FAIL · 0 NOT IMPLEMENTED · 2 BLOCKED** after local fixes. Partial items include hardware presentation, bounded heuristic analysis, limited batch history, deployed lifecycle assurance and manual accessibility review. See [feature matrix](FEATURE-MATRIX.md) for the per-item scope. [Five defects](DEFECT-REGISTER.md) were addressed: two high and three medium. No critical defect was confirmed. The current main build requires the local repair before a release review.
++
++## Product boundaries
++
++MAX-CHESS remains a distinct MAX-GAMES product. Marketplace lazy-loads MaxChess; chess.js validates local rules. `max-chess/analysis/1` ties observations to game, ply, SAN and before/after FEN, separates calculations and candidates, and keeps experimental interpretations provisional. Review analysis uses selected sides, phase filters, sparse states, overlap and counterexamples. Render supports replay links, trails, pressure and JSON evidence. Tab drafts are local to that browser tab. Explicit account storage includes PGN and notes, with customer-scoped revision checks. The HUD receives position fields, not the review payload. No new HUD, engine service or cross-project integration was added.
++
++## Audit trail
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:cb37f7302c8f6a2580d1de94a093ac9a427929ac088b3e17599651a24b7dd027 -->
++
++- [PR and CI reconciliation](PR59-INTEGRATION-REPORT.md) · [Files and commits](FILES-AND-COMMITS.txt)
++- [Test results and reproduction](TEST-RESULTS.md) · [Phase 2 evidence](PHASE-2-GATES.md) · [Release dependencies](RELEASE-READINESS.md)
++- The separate evidence archive retains CI extracts, browser failure and rerun logs, current account trace, screenshots and reproduction scripts. Previous checkpoint bundles and the investigation bundle passed Git verification. The original timeout intake remains unavailable.
++
++## Remediation integration verification
++
++The task branch was restored locally by fast-forward from the verified published tip `96f98fc`; the original audit tip `05665f4` is preserved on `recovery/max-chess-remediation-002`. GitHub `main` remains `c3d93b8dc26cbc5b17f22924b1f17c525adc73be`. The remediation is prepared as a patch against that base. No new PR or hosted run was created during workspace recovery. See the remediation package for the diff and current validation.
++
++<!-- /coderabbit-ai-generated:v1 -->
+diff --git a/outputs/repository-status/PHASE-2-GATES.md b/outputs/repository-status/PHASE-2-GATES.md
+new file mode 100644
+index 0000000..fa29218
+--- /dev/null
++++ b/outputs/repository-status/PHASE-2-GATES.md
+@@ -0,0 +1,35 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# Phase 2 gates · 15 December 2026
++
++**BLOCKED — 0 of 4 closed.** The governing register is `docs/architecture/MAX-CHESS-PHASE-2.md`, acceptance baseline `ecad943`. PR #59 and the follow-up tests are product evidence only. No recorded independent QA or acceptance-owner disposition was located.
++
++## 1 · Native WebGL2 — BLOCKED
++
++`ChessScene.tsx` creates a Three renderer, uses ray picking, animated movement, capture shrink, camera and resize controls, reduced motion and a context-loss handler. The cloud browser returned no WebGL2 context at all three widths. The original guarded native test skipped. HTML board, simulated loss of capability and retry coverage do not attest native recovery. Hardware QA must supply an authorized physical desktop GPU, browser/driver and renderer diagnostics and a separate physical mobile target. Run `node_modules/.bin/playwright test -c playwright.marketplace.config.ts max-chess-spatial.spec.ts -g 'native WebGL2' --workers=1 --trace=on` on authorized hardware and retain the non-skipped result, frames, camera/animation, touch, orientation and restored-context evidence. Prior runner instructions: closure/gate1 package.
++
++## 2 · Production authorization — BLOCKED
++
++Marketplace owns the customer route. `SharePosition` sends only selected position fields; `spatialContract` reconstructs move provenance and legal destinations. `SpatialHUDPage` and `ChessPosition` own inspection and detach. The local dev session and synthetic guest smoke establish neither production role enforcement nor cross-origin deployment identity. The release owner must identify the intended deployed revision, bundle, hostname and route mapping, confirm guest policy, authorize scope and name two sanctioned staff actors plus a fresh guest. Independent QA must record guest denial, roles, renewal, expiry, revocation, switching, presence, approved/rejected origins and cleanup; the owner must explicitly authorize release. No credentials were used. See closure/gate2 for the earlier matrix.
++
++## 3 · Worker/D1 — BLOCKED, new hosted evidence
++
++The PR verify run 49437401815 and merge run 49437726600 each show **two passing Worker integration tests** in `apps/worker/test/chess-reviews.test.ts`, distinct from route mocks. The test uses Cloudflare's Vitest environment, `bindings.DB` and `applyD1Migrations` before both cases. One covers authentication, two-account isolation, revision conflicts, 0041 rollback-guard CHECK rejection while a review exists, retrieval and deletion. The other rejects invalid and oversized input. The jobs report suite success, not ledger contents or a signed DB identity. The separate Marketplace API group passed 22 tests. These are historical CI readings, not locally executed SQL. They do not authenticate the original historical run.
++
++The controlling baseline requires all 52 names through 0052, account/session schema 0006, review schema 0041, `d1_migrations` and `_rollback_guard`. Current `vitest.config.ts` reads the whole directory: 57 files through 0057. Obtain an attested disposable DB, independently reconcile all current entries including the 52 baseline rows, and obtain explicit migration and rollback-guard authorization before running the existing suite. Preserve ledger, binding identity, setup log, both test outcomes and guard evidence. Staging authorization error 7403 is separate from test isolation and requires the Cloudflare owner. No local migration, SQL, rollback or staging retry was performed.
++
++## 4 · Historical review timeout — BLOCKED
++
++Rechecked accessible workspace files, investigation bundle, recovery manifest and controlled replacement material. No original `readiness/intake.zip`, raw original page/network recordings or original trace manifest surfaced. Original page and frame continuity, sign-in navigation, module abort, resulting missing Save and absence of a second request all remain **unverified**. Preserve the historical 20-second timeout, successful isolated/serial retries, separate PGN ENOENT and unsuccessful fresh-profile attempt as distinct events. The shared navigation explanation remains inconclusive.
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:8323c0e93aea1df56dbdb16090340592608a4316302a23767f69a904d968f9c3 -->
++
++The replacement manifest verified. Re-extracting the preserved December 14 trace into a fresh directory yielded 43 frames and four intercepted requests on one local page: POST save 200, POST stale save 409, GET 200, POST delete 200. The current December 15 account browser test also passed (9.2 s under the existing suite configuration). Test and Playwright limits were not raised. The new 15 s application request deadline concerns network waits, not the historical locator timeout. The evidence owner must supply the originals or independent QA and the acceptance owner must formally accept controlled replacement evidence. Neither action can retrospectively prove the original cause.
++
++## Remediation integration verification
++
++**Still BLOCKED (0/4).** The FEN rerun exercises the browser fallback only. No authorized hardware run, staff/guest verification, attested isolated D1 test or independent Gate 4 disposition occurred. The previous controlled trace remains candidate evidence and does not prove the original timeout cause.
++
++<!-- /coderabbit-ai-generated:v1 -->
+diff --git a/outputs/repository-status/PR59-INTEGRATION-REPORT.md b/outputs/repository-status/PR59-INTEGRATION-REPORT.md
+new file mode 100644
+index 0000000..2de899a
+--- /dev/null
++++ b/outputs/repository-status/PR59-INTEGRATION-REPORT.md
+@@ -0,0 +1,84 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# PR #59 · Integration report
++
++[GitHub PR #59](https://github.com/jurreaumax1354/max-portal/pull/59) · MERGED 2026-12-15 01:22:57 UTC. Fetch and GitHub metadata agree: `c3d93b8dc26cbc5b17f22924b1f17c525adc73be` is the current audited main and latest merge. First parent `52b6cc0f3c4394a2a9fd07853208e4d59d24474d`, second `96f98fca36915db0debbbb14bf06caf3845bd724`, tree `01c5d41524a455b0bc16849bd13dd4c2bc99431e`. The second parent directly descends from `83878f1a940789c306df338beb327396e73e975f` (base `09f606b7d018ab19eeccba0c1dae72ae16686f45`). Both commits are ancestors, not reconstructed equivalents. Earlier merge simulation produced this exact tree. The first-parent diff matches all 37 GitHub file paths (+3,662 / −217).
++
++## Scope and history
++
++Scanned 58 merged PR records, compared their merge commits against first parents, and checked first-parent Git history for chess paths including docs. These are the direct chess changes. General infrastructure changes without explicit chess paths are not counted as chess work.
++
++- Git history also contains `76d794f` titled “Merge pull request #3 from maxjurreau1350/main”, carrying the early Arena, account Worker and 0041 migration. It is **not** this repository’s GitHub #3 (`847b643`, Worker configuration). Subsequent direct commits added rules coverage, pressure, doctrine, camera and FEN fixes.
++- #1 `d419ed8` Arena, doctrine and test updates; #15 `ec1a3eb` browser test changes; #33 `ecad943` native board and Spatial HUD; #35 `6f02616` acceptance evidence; #40 `184c7ef` reconciliation; #42 `4f706a0` Battle Studio; #45 `e50bcff` multi-game intelligence; #59 `c3d93b8` integration and polish. See history.txt and merged.json in the evidence package.
++- 33 advertised heads including main, one open PR (#29, unrelated revert). The published task branch ends at `96f98fc`. Other retained chess lines: Spatial HUD `443c090`, investigation `4361218`, reconciliation `04220c1`, identity `863af8e`. Branch existence does not imply unmerged work. The new remediation branch is local. No authorization to merge or deploy it.
++
++## PR check rollup
++
++6 succeeded, 6 failed, 5 skipped, 1 cancelled. The failed GitHub build, typecheck and runtime run all report the dangling `focusOnReveal` name in MainLayout. It predates this PR and is fixed locally. The three external Workers Builds show failure without a confirmed root cause here. No independent approval appears in the returned GitHub review list.
++
++| Workflow | Check | Conclusion | Run |
++|---|---|---|---|
++| Cloudflare build, test and deploy | Build and test | FAILURE | 49437401810 |
++| Runtime demonstration E2E | runtime-e2e | FAILURE | 49437401902 |
++| Workspace typecheck | typecheck | FAILURE | 49437401812 |
++| Cloudflare build, test and deploy | Build and test | SUCCESS | 49437378373 |
++| MAX-CORE checks | validate | SUCCESS | 49437401876 |
++| Marketplace & MAX-CHESS CI | verify | SUCCESS | 49437401815 |
++| OpenAPI checks | contract | SUCCESS | 49437401858 |
++| Workspace typecheck | typecheck | SUCCESS | 49437378240 |
++| Cloudflare build, test and deploy | Verify D1 migration rollback and reapplication | SKIPPED | 49437401810 |
++| Marketplace & MAX-CHESS CI | Deploy Staging Worker | SKIPPED | 49437401815 |
++| Cloudflare build, test and deploy | Verify D1 migration rollback and reapplication | SUCCESS | 49437378373 |
++| Cloudflare build, test and deploy | Deploy production Worker | SKIPPED | 49437401810 |
++| Cloudflare build, test and deploy | Deploy production Worker | SKIPPED | 49437378373 |
++| Marketplace & MAX-CHESS CI | Deploy Marketplace catalog to production | SKIPPED | 49437401815 |
++| External | Workers Builds: marketplace | FAILURE | — |
++| External | Workers Builds: marketplace-worker-staging2 | FAILURE | — |
++| External | Workers Builds: max-portal | FAILURE | — |
++| External | CodeRabbit | CANCELLED | — |
++
++## Main after merge
++
++The six Actions runs on main are distinct. OpenAPI and MAX-CORE succeeded. Runtime demonstration (49437726703), workspace typecheck (49437726619) and Cloudflare build (49437726736) failed at TS2304. Marketplace (49437726600) passed verify, failed the staging migration step with Cloudflare 7403, then skipped production catalog delivery. No successful release is established. See main-ci.json and logs/ci-*.log. The integration job ran two Worker tests; no independent DB attestation was supplied.
++
++## PR files
++
++| Path | Lines |
++|---|---|
++| `apps/marketplace/package.json` | +2 / −0 |
++| `apps/marketplace/src/chess/BattleStudio.tsx` | +21 / −7 |
++| `apps/marketplace/src/chess/BattleTimeline.tsx` | +49 / −5 |
++| `apps/marketplace/src/chess/ChessScene.tsx` | +148 / −58 |
++| `apps/marketplace/src/chess/Competitive.tsx` | +157 / −0 |
++| `apps/marketplace/src/chess/MaxChess.tsx` | +52 / −67 |
++| `apps/marketplace/src/chess/OpponentStudy.tsx` | +171 / −0 |
++| `apps/marketplace/src/chess/PlayerDevelopment.tsx` | +196 / −35 |
++| `apps/marketplace/src/chess/RenderDesk.tsx` | +272 / −0 |
++| `apps/marketplace/src/chess/SquareBoard.tsx` | +143 / −0 |
++| `apps/marketplace/src/chess/StudyImport.tsx` | +69 / −0 |
++| `apps/marketplace/src/chess/ValidationLab.tsx` | +25 / −9 |
++| `apps/marketplace/src/chess/__tests__/director.test.ts` | +83 / −0 |
++| `apps/marketplace/src/chess/__tests__/events.test.ts` | +93 / −0 |
++| `apps/marketplace/src/chess/__tests__/identity.test.ts` | +47 / −0 |
++| `apps/marketplace/src/chess/__tests__/journey.test.ts` | +199 / −0 |
++| `apps/marketplace/src/chess/__tests__/opponent.test.ts` | +64 / −0 |
++| `apps/marketplace/src/chess/archetypes.ts` | +16 / −0 |
++| `apps/marketplace/src/chess/arena.css` | +65 / −0 |
++| `apps/marketplace/src/chess/competitive.css` | +42 / −0 |
++| `apps/marketplace/src/chess/development.css` | +51 / −0 |
++| `apps/marketplace/src/chess/development.ts` | +92 / −27 |
++| `apps/marketplace/src/chess/director.ts` | +126 / −0 |
++| `apps/marketplace/src/chess/events.ts` | +152 / −0 |
++| `apps/marketplace/src/chess/journey.css` | +274 / −0 |
++| `apps/marketplace/src/chess/opponent.css` | +24 / −0 |
++| `apps/marketplace/src/chess/study.ts` | +21 / −0 |
++| `apps/marketplace/src/components/MarketplaceWorld.tsx` | +7 / −6 |
++| `apps/marketplace/src/main.tsx` | +3 / −1 |
++| `apps/marketplace/vite.config.ts` | +15 / −0 |
++| `apps/pages/src/spatial/ChessPosition.tsx` | +13 / −2 |
++| `apps/pages/vite.config.ts` | +15 / −0 |
++| `docs/architecture/MAX-CHESS-ANALYSIS.md` | +66 / −0 |
++| `docs/architecture/MAX-CHESS-PHASE-2.md` | +18 / −0 |
++| `package-lock.json` | +626 / −0 |
++| `tests/playwright/marketplace/max-chess-final.spec.ts` | +140 / −0 |
++| `tests/playwright/marketplace/max-chess-journey.spec.ts` | +105 / −0 |
+diff --git a/outputs/repository-status/RELEASE-READINESS.md b/outputs/repository-status/RELEASE-READINESS.md
+new file mode 100644
+index 0000000..33952dc
+--- /dev/null
++++ b/outputs/repository-status/RELEASE-READINESS.md
+@@ -0,0 +1,33 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# Release readiness · MAX-CHESS
++
++**BLOCKED — EXTERNAL ACCEPTANCE OR AUTHORIZATION REQUIRED.** PR #59 is on main. Local corrections have not been published. No successful production deployment, human sign-off or release authorization is established.
++
++1. **Maintainer:** review `4bb0def` and its tests, authorize publication separately, and require green hosted workspace, build, runtime and Marketplace checks on the resulting revision. Local builds repaired TS2304; they cannot change the historical failed checks.
++2. **Release/Cloudflare owner:** obtain diagnostics for the three failed provider builds and reconcile staging account, binding and permission evidence for code 7403. Confirm target build, routing, guest policy and release provenance before any separately authorized deployment.
++3. **Hardware and accessibility QA:** run the guarded WebGL2 case on real hardware. Exercise camera, touch, context restoration and movement. Check physical mobile layouts, spoken output and contrast over gradients. Keep the accessible fallback.
++4. **Identity owner:** supply sanctioned actors, fresh guest and lifecycle scope. Verify staff/customer separation and cross-origin sharing independently. No staff identity is inferred from a dev fixture.
++5. **DB owner:** attest isolated D1, reconcile baseline and current ledgers, and explicitly authorize the existing migration and guard test before execution. Do not infer staging readiness from hosted tests.
++6. **Independent QA and acceptance owner:** review original or replacement account evidence, issue a disposition per gate, and record acceptance in the controlling register only after each criterion is met.
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:693a04ed04beaa050376f2ca309779345b288fe8415e779eae408de03c626165 -->
++
++The product is a local chess game and descriptive review workspace. It does not promise engine-ranked play, measured psychological traits, a persistent cross-account archive or proven training effects. Partial features in the matrix describe these limits and remaining verification work.
++
++## Remediation integration verification
++
++| Blocker | Accountable owner and required evidence |
++| --- | --- |
++| Cloudflare 7403 | Cloudflare account and CI secret owners: verify the intended account, Worker and D1 binding, permission scopes and environment mapping; provide an approved staging run with the authorization failure resolved. |
++| Native WebGL2 | Hardware QA: non-skipped native case on an approved physical GPU with driver/browser diagnostics, capture, camera and context recovery evidence. |
++| Physical mobile | Device QA: device and browser identity, touch/orientation traces and screenshots on a physical handset. |
++| Production staff and guest | Deployment and identity owners: attest intended build and host, authorize two staff actors and a fresh guest, and obtain independently reviewed role, session and origin evidence plus explicit release authorization. |
++| Worker/D1 | DB owner and independent QA: attest isolated binding, schema and ledger through 0057 (including the 52-entry baseline and rollback guard), obtain separate migration/test authorization and preserve suite and guard evidence. |
++| Historical timeout | Evidence owner supplies original trace and checksums, or independent QA reviews the controlled replacement and acceptance owner records a disposition. |
++
++Archived PR #59 checks and merge CI are included in the package. An authorized publisher should open a fresh remediation PR, capture the new head SHA and CI results, and return its URL. Before any merge, confirm the push-to-main Cloudflare jobs will not trigger unauthorized migrations or deployment.
++
++<!-- /coderabbit-ai-generated:v1 -->
+diff --git a/outputs/repository-status/TEST-RESULTS.md b/outputs/repository-status/TEST-RESULTS.md
+new file mode 100644
+index 0000000..49dd628
+--- /dev/null
++++ b/outputs/repository-status/TEST-RESULTS.md
+@@ -0,0 +1,61 @@
++<!-- coderabbit-ai-generated:v1 -->
++
++# MAX-CHESS · Test results, 15 December 2026 UTC
++
++Repository root `jurreaumax1354/max-portal`. Ubuntu 26.04.1, Node 24.21.0, npm 11.19.0, Vitest 5.0.5, Playwright 1.65.2, cloud Chromium 158, chess.js 1.4.0, Three 0.187.0, Vite 8.3.5. Baseline `c3d93b8`; local fixes committed as `4bb0def`. Logs show the checked-out parent plus working edits at execution. The audit archive includes logs, scripts, visual results, source hashes, CI extracts and account trace. Set `out` to the unpacked evidence directory and use a fresh output path for each rerun. Run from the repository root with locked dependencies. These results do not prove deployed behavior.
++
++## Local results
++
++| Check / log | Exit | Result |
++|---|---:|---|
++| units, units-final, units-release | 0 each | Successive suites 64, 69, **70** passed; 11 final files, 0 failed/skipped. Do not add overlapping runs. |
++| Portal client tests, reused | 0 | 83 passed across 10 files in the earlier check on the exact merged tree. API and tests unchanged. |
++| builds, marketplace-release | 0 each | Both applications passed TypeScript and production build; Marketplace built again after the final account cleanup. |
++| typecheck | 0 | All five workspace scripts. Final Marketplace tsc covered the later cleanup. |
++| focus | 0 | 1 Portal keyboard scenario passed; existing Pages Vite dev fixture only. |
++| browser | 1 | 30 passed, 1 native skipped, 1 failed in the new FEN test before navigation. |
++| fen | 0 | 1 passed after using the configured absolute URL. Across attempts 31 distinct Marketplace passes, one native skip. |
++| account | 0 | Repeated existing mocked save/reload/conflict/retrieve/export/delete test on final code, 6.4 s under 20 s, no retries. Included in 31. |
++| replacement, extract-current | 0 each | December 14 and 15 traces: 43 and 41 frames respectively, matching four intercepted requests each. |
++| smoke, smoke-release | 0 each | Local built assets in Preview, synthetic 401 guest, chess move to Render and Portal sign-in, no page errors. |
++| visual | 0 | Scoped axe WCAG 2.0/2.1 A/AA at 1440×1000, 390×844, 320×1000. No detected violations, document overflow or sampled controls below 24px. 22/23/23 rules passed. |
++| history, checkpoints | 0 each | PR paths, ancestry, three bundles, prior output and replacement hashes, protected source comparison and whitespace. |
++
++The 70 cases include 17 chess rules, 14 mounted journey/contract checks including axe, 4 spatial, 3 battle, 4 development, 6 director, 5 events, 3 identity, 6 doctrine, 3 opponent and 5 temporal. Nine new Vitest cases cover promotion and undo for all four types, delayed load/save, route exit, abort and invalid acknowledgements. One new browser case checks the actual downloaded FEN of a previous frame. Render, comparison, practice, recovery, account review and Spatial HUD specs ran through the existing shared browser fixture. The full run used the repository's 30-second default, with the historical 20-second account check run separately. Assertions and configured limits were preserved.
++
++Axe left 152/146/146 nodes for contrast review, including gradients. Prior 21 CSS color-pair calculations are reused for unchanged styles. Visual inspection at 320px shows wrapped controls and legible move markers. No physical mobile, screen-reader or native GPU pass. No claim of a speedup: the largest production JS chunks are 352.59 kB Marketplace and 415.26 kB Pages before gzip. MaxChess is 140.97 kB and ChessPosition 45.42 kB, separately loaded. No warning suppression or production chunk warning. Marketplace world also imports Three. A single lockfile entry each for React, React DOM, chess.js and Three does not prove all emitted bytes unique.
++
++## Commands
++
++```sh
++npm run dev:marketplace
++npm run dev:pages
++# In another shell, with both local Vite entries ready on 5174 and 5173:
++npm run test -w @max/marketplace -- --maxWorkers=2 --reporter=verbose
++node_modules/.bin/vitest run --config apps/pages/vite.config.ts apps/pages/src/api/__tests__ --maxWorkers=2 --reporter=verbose
++env NODE_ENV=production npm run build -w @max/marketplace -w @portal/pages
++env NODE_ENV=production npm run build -w @max/marketplace
++npm run typecheck
++export PLAYWRIGHT_SHARED_CDP="$(coderabbit-agent-browser get cdp-url)"
++node_modules/.bin/playwright test -c "$out/portal.config.cjs" -g 'opens and collapses the mobile companion' --output="$out/focus"
++node_modules/.bin/playwright test -c playwright.marketplace.config.ts --workers=1 --trace=on --output="$out/browser"
++node_modules/.bin/playwright test -c playwright.marketplace.config.ts -g 'FEN export follows' --workers=1 --trace=on --output="$out/fen"
++export PLAYWRIGHT_JSON_OUTPUT_NAME="$out/current/report.json"
++node_modules/.bin/playwright test -c playwright.marketplace.config.ts max-chess.spec.ts:108 --timeout=20000 --workers=1 --trace=on --retries=0 --reporter=list,json --output="$out/current/results"
++python3 "$WORKSPACE_ROOT/output/closure/gate4/extract-account.py" "$out/current"
++node "$WORKSPACE_ROOT/output/final/dist-smoke.cjs"
++node "$WORKSPACE_ROOT/output/final/audit.cjs" "$out/visual"
++git diff --check origin/main HEAD
++```
++
++<!-- coderabbit-ai-generated:v1 -->
++
++<!-- coderabbit-ai-generated-section:v1:5771bde0607c743d4bbba014cac6e9fe1add931e460048d123fa045a263d3f04 -->
++
++The two Vite commands are services, checked by HTTP 200 and cloud Preview navigation. Browser scripts and extractor are copied into the evidence package for portability. The Portal UI-only config selects one existing spec, avoiding the default migration launcher. See the logs for expanded arguments and timestamps. Hosted GitHub CI results were read using `gh run view RUN_ID --log`; the PR and main verify jobs each show 61 Marketplace, 2 Worker and 22 related API/journey passes. The local Worker/D1 and default migration-launching Portal suites were not run; no authorization for database changes. See PR59-INTEGRATION-REPORT.md for failures and skips.
++
++## Remediation integration verification
++
++On the recovered task checkout at `05665f4`, reran `npm run test -w @max/marketplace -- --maxWorkers=2 --reporter=verbose` (exit 0; 70 passed, including all nine added cases), `env NODE_ENV=production npm run build -w @max/marketplace -w @portal/pages` (exit 0; both tsc and production builds), and `node_modules/.bin/playwright test -c playwright.marketplace.config.ts max-chess-final.spec.ts -g 'FEN export follows' --workers=1 --trace=on` using shared cloud Preview CDP (exit 0; 1 passed). Only these checks were repeated. No local database/migration suite ran; hosted history is recorded separately.
++
++<!-- /coderabbit-ai-generated:v1 -->
+diff --git a/tests/playwright/marketplace/max-chess-final.spec.ts b/tests/playwright/marketplace/max-chess-final.spec.ts
+index ea45fdf..a43966e 100644
+--- a/tests/playwright/marketplace/max-chess-final.spec.ts
++++ b/tests/playwright/marketplace/max-chess-final.spec.ts
+@@ -138,3 +138,21 @@ test("arrow keys inspect the pressure map and the existing HUD without moving th
+     await hud.close();
+   }
+ });
++
++test("FEN export follows the displayed replay frame and leaves the live game intact", async ({ page, baseURL }) => {
++  await page.goto(new URL("/max-chess", baseURL).href);
++  await page.getByRole("button", { name: "2D", exact: true }).click();
++  await page.getByLabel("e2 white p").click();
++  await page.getByLabel("e4 empty").click();
++  await page.getByRole("button", { name: "Replay from start" }).click();
++  const pending = page.waitForEvent("download");
++  await page.getByRole("button", { name: "Export FEN" }).click();
++  const download = await pending;
++  expect(download.suggestedFilename()).toBe("max-chess-position.fen");
++  const stream = await download.createReadStream();
++  const chunks: Buffer[] = [];
++  for await (const chunk of stream) chunks.push(chunk);
++  expect(Buffer.concat(chunks).toString()).toBe("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
++  await page.getByRole("button", { name: "Return to live board" }).click();
++  await expect(page.getByLabel("e4 white p")).toBeVisible();
++});
