@@ -1,0 +1,44 @@
+{
+  "listedTasks": [
+    {
+      "id": "22634617-d164-43a6-9b50-bce17729041d",
+      "requestedBy": "jurreaumax1354",
+      "updatedAt": "2026-12-14T22:42:39.865000Z",
+      "branch": "coderabbit/marketplace-readiness-audit/22634617",
+      "deliveryStatus": "none"
+    },
+    {
+      "id": "2a801b75-6098-4e09-bec2-28af5fc754de",
+      "requestedBy": "jurreaumax1354",
+      "updatedAt": "2026-12-14T23:03:53.542000Z",
+      "branch": "coderabbit/portable-ecosystem-contracts/2a801b75",
+      "deliveryStatus": "none"
+    },
+    {
+      "id": "4d98d6d7-48b8-4679-9b71-dbe9f92bad00",
+      "requestedBy": "jurreaumax1354",
+      "updatedAt": "2026-12-14T23:06:42.993000Z",
+      "branch": "coderabbit/reconcile-dual-build-provenance/4d98d6d7",
+      "deliveryStatus": "failed"
+    },
+    {
+      "id": "3421c6b4-bd2e-48da-be3b-bc5d9118ffca",
+      "requestedBy": "jurreaumax1354",
+      "updatedAt": "2026-12-14T23:07:09.880000Z",
+      "branch": "coderabbit/phase-two-gate-readiness-docs/3421c6b4",
+      "deliveryStatus": "failed"
+    }
+  ],
+  "master": {
+    "id": "cc75706a-5191-414a-b77c-fea8e34b23a8",
+    "title": "Implement evidence-linked competitive battle intelligence for MAX-CHESS",
+    "sequence": 918,
+    "deliveryState": "failed",
+    "publishedCommit": null
+  },
+  "searchesWithNoMatches": [
+    "exact master task ID in task listing (direct read succeeded)",
+    "independent reconstruction",
+    "competitive battle"
+  ]
+}

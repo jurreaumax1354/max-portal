@@ -1,0 +1,54 @@
+{
+  "scanned_git_stores": 138,
+  "checks": [
+    {
+      "target": "Marketplace 002",
+      "query": "289a716",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 289a716\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "Foundation WP-F02 implementation",
+      "query": "b81894b532c7e67fc227bca197b2b2f7b76b7af8",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: b81894b532c7e67fc227bca197b2b2f7b76b7af8\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "Foundation WP-F02 report",
+      "query": "42f6ccf3a2798a6bd1f30b578d55649069fc0dd2",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 42f6ccf3a2798a6bd1f30b578d55649069fc0dd2\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "MAX-CHESS original master",
+      "query": "79ebe7ab6dccfa73bd68fe04e1abfb3cdf7032d7",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 79ebe7ab6dccfa73bd68fe04e1abfb3cdf7032d7\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "MAX-CHESS independent reconstruction",
+      "query": "64cea07f470ad8c7372bcbfc63bcbaa687ee2ddf",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 64cea07f470ad8c7372bcbfc63bcbaa687ee2ddf\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "MAX-CHESS integrated reconstruction",
+      "query": "541d0f0",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 541d0f0\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    },
+    {
+      "target": "MAX-CHESS product finalization",
+      "query": "96f98fca36915db0debbbb14bf06caf3845bd724",
+      "hits": [],
+      "gh_exit": 1,
+      "gh_result": "{\"message\":\"No commit found for SHA: 96f98fca36915db0debbbb14bf06caf3845bd724\",\"documentation_url\":\"https://docs.github.com/rest/commits/commits#get-a-commit\",\"status\":\"422\"}"
+    }
+  ]
+}

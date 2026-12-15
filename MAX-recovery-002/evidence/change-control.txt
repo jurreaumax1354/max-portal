@@ -1,0 +1,1 @@
+Anchor remained clean, with unchanged refs. Source releases and integration were outside recovery scope.
