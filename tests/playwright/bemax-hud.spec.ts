@@ -128,3 +128,19 @@ test("keeps Governor queue failures distinct from an empty queue or learning app
   await expect(decisions.getByRole("link", {name:"Supervise projects"})).toHaveAttribute("href", "/portal/mission-control#projects");
   await expect(decisions.getByRole("button")).toHaveCount(0);
 });
+
+test("host preflight keeps rejected and malformed reads separate from execution evidence", async ({ page, baseURL }) => {
+  let denied = true;
+  await page.route("**/api/icvs", route => route.fulfill(denied
+    ? { status: 403, json: { error: "private-host-error" } }
+    : { json: [{ id: "one", name: "Local", state: "RUNNING", updatedAt: 1 }] }));
+  await page.route("**/api/provenance", route => route.fulfill({ json: [{ id: "bad", payload: "private-event" }] }));
+  await page.goto(new URL("/beemax", baseURL).href);
+  const ops = page.getByRole("complementary", { name: "Evidence, ICVs and runtime" });
+  const panel = ops.getByRole("region", { name: "Host preflight" });
+  await expect(panel).toContainText("Authorization rejected");
+  denied = false;
+  await ops.getByRole("alert").filter({ hasText: "Authorization rejected" }).getByRole("button").click();
+  await expect(panel).toContainText("Provenance unavailable");
+  await expect(ops).not.toContainText(/private-host-error|private-event|fully verified/);
+});

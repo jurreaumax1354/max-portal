@@ -99,7 +99,22 @@ it('does not certify pending replay',()=>{
 });
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:413ee73d838444ec8e125869725b9a87229ce76ddc66c66bd72d9b8d7464f5c9 -->
+
+## Cumulative challenge addendum · RUNTIME-INTEGRATION-003 · 15 December 2026
+
+This supplements the original revision table and retains every historical failure and gate below. Governor appointment: **open**. Independent human reviewer/signature: **open**. Findings, retest and Governor acceptance: **open**.
+
+1. [RECONCILE-001](MAX-COGNITIVE-RECONCILE-001.md) `41ac690a8abe10fba1a7c12c8a0ded4d3694d504`: repeat the two original counterexamples. Compare receipt mapping, source, content and ownership across replay, qualification and retrieval, including valid historical singleton receipts. Submit pending/rejected callbacks to synchronous verification; challenge awaited replay with delayed mismatch and confirm no later event runs.
+2. [RECONCILE-002](MAX-COGNITIVE-RECONCILE-002.md) and [RUNTIME-001](MAX-COGNITIVE-RUNTIME-INTEGRATION-001.md) `3784164554616274d9e47b261a1cb6c79c74f25a`: inspect the custody copies and [test plan](MAX-COGNITIVE-RUNTIME-INTEGRATION-001-TEST-PLAN.md). No verified FULL-BUILD-003/004/005 originals. Obtain originals or explicit Governor disposition. Do not infer acceptance from overlap.
+3. [RUNTIME-002](MAX-COGNITIVE-RUNTIME-INTEGRATION-002.md) `8c8897d36ac2a40a686b3408de1533e51dd21bd5`: challenge owner, session, project and ICV; revoke before storage, during sync and inside factory. Compare independently replayed, saved and restored state. Repeat STOPPED recovery of uncertain work; require unchanged ledgers and no extra calls.
+4. [RUNTIME-003](MAX-COGNITIVE-RUNTIME-INTEGRATION-003.md) `82dd984258ad6e2db8ae791254cec8ae91229096`, integrated tree `67945d3f25f92365f8ac53cf8379a7b32024e48f`: independently repeat the linked 18 scenarios. Challenge missing history after execution, stale capability, unavailable storage, interrupted authorization, forged health flags and conflicting witness receipts. Local engineering evidence: 83 selected + 68 MAX-CORE + 14 Chromium passed, five workspace typechecks, three builds and RBAC passed. Inspect linked limitations and earlier failed attempts. Neither local tests nor matching digests establish externally witnessed operation. Record independent expected outcomes before inspection, differences, severity, owner and closure evidence. No change to P5/P7 gates.
+
 ## Decision record — open
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 Governor appointment, named reviewer, relevant credentials, independence and conflict declaration, access confirmation, dates, signed revision scope, independently labelled results, findings, retests and Governor disposition: **outstanding**. Require a qualified human independent of the authors. Engineering tests and automated review cannot sign this record.
 

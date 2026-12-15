@@ -1,6 +1,6 @@
 import { runtimeList, runtimeSummary, provenanceList } from "../../pages/src/api/runtime-readiness";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { sha256 } from "../src/access";
 import worker from "../src/index";
@@ -153,7 +153,7 @@ describe("BEEMAX gateway boundary", () => {
 });
 
 describe("host-bound kernel services", () => {
-  it("scopes restored reads to the issuing session, project and active ICV", async () => {
+  async function projectFixture() {
     const { signStaffJwt } = await import("../src/staff-jwt");
     const { gatewayServices } = await import("../src/gateway");
     const { gateway } = await import("../../../services/api-gateway/src/index");
@@ -166,7 +166,7 @@ describe("host-bound kernel services", () => {
     await local.DB.batch([
       local.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
         .bind(sessionId, ownerId, now, now + 60000),
-      local.DB.prepare(`INSERT INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at)
+      local.DB.prepare(`INSERT OR IGNORE INTO icv_registry(id,name,role,domain,status,supervisor,updated_by,created_at,updated_at)
         VALUES(?,?,'analysis','global','inactive','governor','governor',?,?)`).bind(icvId, icvId, stamp, stamp),
       local.DB.prepare("UPDATE icv_registry SET status='active' WHERE id=?").bind(icvId),
     ]);
@@ -179,6 +179,226 @@ describe("host-bound kernel services", () => {
     }, local);
     expect(created.status).toBe(201);
     const { id: projectId } = await created.json() as { id: string };
+    const event = { id: "one", entityId: projectId, source: icvId, type: "count", version: "1", timestamp: 1,
+      payload: 1, dependencies: [] };
+    const req = new Request("https://portal.test/api/icvs", { headers });
+    return { local, req, headers, scope: { ownerId, sessionId, projectId, icvId }, event,
+      Kernel, ProvenanceRecorder, gateway, gatewayServices, captureRuntimeSnapshot, restoreRuntimeSnapshot };
+  }
+
+  async function checkpointFixture() {
+    const { local, req, scope, event, Kernel, ProvenanceRecorder } = await projectFixture();
+    const { recoveredGatewayServices } = await import("../src/gateway");
+    const { saveHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
+    const { D1SyncStore, DurableObjectSync, MemoryStorage, SyncStorage } = await import("../../../max-core/index");
+    await local.DB.prepare((env as unknown as { MAX_CORE_SCHEMA: string }).MAX_CORE_SCHEMA).run();
+    const store = () => new SyncStorage(new MemoryStorage(),
+      new DurableObjectSync(new D1SyncStore(local.DB, scope.projectId)), crypto.randomUUID());
+    const initialize = vi.fn(async () => {});
+    const execute = vi.fn(async () => {});
+    const create = (initial: unknown) => {
+      let value = initial;
+      return { id: scope.icvId, name: "Analysis", initialize, execute, async shutdown() {},
+        snapshotState: () => value, restoreState: (state: unknown) => { value = state; } };
+    };
+    const journal = new ProvenanceRecorder();
+    journal.record({ ...event, payload: 4 });
+    journal.record({ ...event, id: "two", dependencies: [event.id], timestamp: 2, payload: 3 });
+    const save = (value: unknown) => {
+      const source = new Kernel();
+      source.icvs.register(create(value));
+      return saveHostCheckpoint(store(), scope, source, journal);
+    };
+    const receipt = await save({ count: 2, total: 7 });
+    const factory = vi.fn(() => create(null));
+    const factories = { icvs: new Map([[scope.icvId, factory]]), objects: new Map() };
+    type State = { total: number; count: number };
+    // Only event inputs are available here. Neither the snapshot nor its result is the oracle.
+    const replay = vi.fn(async (state: State = { total: 0, count: 0 }, item: { payload: unknown }) => {
+      if (typeof item.payload !== "number") throw new Error("missing input");
+      return { total: state.total + item.payload, count: state.count + 1 };
+    });
+    const recover = (storage = store(), digest = receipt) =>
+      recoveredGatewayServices<State>(req, local, scope, storage, digest, factories, replay);
+    const ledger = async () => Promise.all([
+      local.DB.prepare("SELECT * FROM project_icv_operations WHERE project_id=? ORDER BY step_id"),
+      local.DB.prepare("SELECT * FROM orchestration_steps WHERE project_id=? ORDER BY id"),
+      local.DB.prepare("SELECT * FROM orchestration_events WHERE project_id=? ORDER BY id"),
+      local.DB.prepare("SELECT * FROM max_core_records WHERE scope=? ORDER BY key"),
+    ].map(async query => (await query.bind(scope.projectId).all()).results));
+    const revoke = () => local.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?")
+      .bind(Date.now(), scope.sessionId).run();
+    return { local, req, scope, save, store, factory, create, initialize, execute, replay, recover, ledger, revoke };
+  }
+
+  it.each(["expired", "revoked"])("denies a %s session before any checkpoint access", async reason => {
+    const f = await checkpointFixture();
+    const storage = f.store();
+    const calls = ["recover", "get", "set", "remove", "sync"] as const;
+    const spies = calls.map(method => vi.spyOn(storage, method));
+    if (reason === "expired") await f.local.DB.prepare("UPDATE staff_sessions SET expires_at=? WHERE id=?")
+      .bind(Date.now() - 1, f.scope.sessionId).run();
+    else await f.revoke();
+    await expect(f.recover(storage)).rejects.toMatchObject({ status: 404 });
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+    expect(f.replay).not.toHaveBeenCalled();
+    expect(f.factory).not.toHaveBeenCalled();
+  });
+
+  it("rechecks authority between storage synchronization and checkpoint lookup", async () => {
+    const f = await checkpointFixture();
+    const storage = f.store();
+    const get = vi.spyOn(storage, "get");
+    const sync = storage.recover.bind(storage);
+    vi.spyOn(storage, "recover").mockImplementationOnce(async () => {
+      await sync();
+      await f.revoke();
+    });
+    await expect(f.recover(storage)).rejects.toMatchObject({ status: 404 });
+    expect(get).not.toHaveBeenCalled();
+    expect(f.replay).not.toHaveBeenCalled();
+  });
+
+  it("compares replay with both the witnessed and reconstructed terminal state", async () => {
+    const f = await checkpointFixture();
+    await f.recover();
+    for (const bad of [{ total: 8, count: 2 }, { total: 7 }, null]) {
+      await expect(f.recover(f.store(), await f.save(bad))).rejects.toThrow("terminal state");
+    }
+    f.factory.mockImplementationOnce(() => ({ ...f.create({ count: 2, total: 8 }), restoreState() {} }));
+    await expect(f.recover()).rejects.toThrow("terminal state");
+  });
+
+  async function startProject(f: Awaited<ReturnType<typeof checkpointFixture>>,
+    infer: () => Promise<{ providerId: string; output: { text: string } }>) {
+    // Use the signed Governor start and real assignment/claim path. Only inference is a fixture.
+    const { handleProjectICV } = await import("../src/project-icv-gateway");
+
+    const runtime = { ...f.local, PROJECT_ICV_EXECUTOR_ENABLED: "true" };
+    const dispatch = vi.fn(async (url: string, init: RequestInit) => {
+      const ctx = createExecutionContext();
+      const response = await handleProjectICV(new Request(url, init), runtime, ctx, infer);
+      await waitOnExecutionContext(ctx);
+      return response;
+    });
+    const headers = new Headers(f.req.headers);
+    headers.set("Content-Type", "application/json");
+    headers.set("Idempotency-Key", crypto.randomUUID());
+    const start = await request(`/api/projects/${f.scope.projectId}/start`, { method: "POST", headers, body: "{}" },
+      { ...runtime, PROJECT_ICV_EXECUTOR: { fetch: dispatch } as unknown as Fetcher });
+    expect(start.status).toBe(202);
+    return dispatch;
+  }
+
+  it("refuses unavailable storage before replay or reconstruction", async () => {
+    const f = await checkpointFixture();
+    const store = f.store();
+    vi.spyOn(store, "recover").mockRejectedValueOnce(new Error("offline"));
+    const get = vi.spyOn(store, "get");
+    await expect(f.recover(store)).rejects.toThrow("offline");
+    expect(get).not.toHaveBeenCalled();
+    expect(f.replay).not.toHaveBeenCalled();
+    expect(f.factory).not.toHaveBeenCalled();
+  });
+
+  it("rechecks capability membership before an existing handle or restart can read", async ({ onTestFinished }) => {
+    const f = await checkpointFixture();
+    const reads = await f.recover();
+    onTestFinished(async () => {
+      await f.local.DB.prepare("UPDATE icv_registry SET role='analysis' WHERE id=?").bind(f.scope.icvId).run();
+    });
+    await f.local.DB.prepare("UPDATE icv_registry SET role='changed' WHERE id=?").bind(f.scope.icvId).run();
+    await expect(reads.icvs!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(reads.provenanceEvents!.list()).rejects.toMatchObject({ status: 404 });
+    const store = f.store();
+    const recover = vi.spyOn(store, "recover");
+    await expect(f.recover(store)).rejects.toMatchObject({ status: 404 });
+    expect(recover).not.toHaveBeenCalled();
+  });
+
+  it("carries one Governor-authorized draft through witnessed bytes and two fresh stopped reads", async () => {
+    const f = await checkpointFixture();
+    const { Kernel, ProvenanceRecorder } = await import("../../../max-core/index");
+    const { saveHostCheckpoint } = await import("../../../services/api-gateway/src/services/host-checkpoint");
+    const { recoveredGatewayServices } = await import("../src/gateway");
+    const infer = vi.fn(async () => ({ providerId: "workers-ai", output: { text: "Local draft" } }));
+    const dispatch = await startProject(f, infer);
+    const [operations, steps] = await f.ledger();
+    expect(operations).toMatchObject([{ status: "completed" }]);
+    expect(steps).toMatchObject([{ status: "review" }]);
+    const draft = JSON.parse(String(operations![0]!.response));
+    expect(draft).toMatchObject({ projectId: f.scope.projectId, icvId: f.scope.icvId,
+      payload: { text: "Local draft", requiresReview: true } });
+    const source = new Kernel();
+    source.icvs.register(f.create({ pending: draft.stepId, total: draft.payload.text.length }));
+    const journal = new ProvenanceRecorder();
+    await expect(saveHostCheckpoint(f.store(), f.scope, source, journal)).rejects.toThrow(/Incomplete/);
+    journal.record({ id: draft.stepId, source: draft.icvId, entityId: draft.projectId, type: "draft",
+      timestamp: 1, version: "1", dependencies: [], payload: draft.payload.text });
+    const receipt = await saveHostCheckpoint(f.store(), f.scope, source, journal);
+    const before = await f.ledger();
+    for (let i = 0; i < 2; i++) {
+      const reads = await recoveredGatewayServices(f.req, f.local, f.scope, f.store(), receipt,
+        { icvs: new Map([[f.scope.icvId, f.factory]]), objects: new Map() }, async (_, event) => {
+          if (event.type !== "draft" || typeof event.payload !== "string") throw new Error("Invalid draft");
+          return { pending: event.id, total: event.payload.length };
+        });
+      expect(runtimeList(await reads.icvs!.list())).toMatchObject([{ id: draft.icvId, state: "STOPPED" }]);
+      expect(provenanceList(await reads.provenanceEvents!.list())).toEqual([
+        { id: draft.stepId, type: "draft", entityId: draft.projectId },
+      ]);
+      await expect(reads.icvs!.start(draft.icvId)).rejects.toMatchObject({ status: 404 });
+      expect(await f.ledger()).toEqual(before);
+    }
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(infer).toHaveBeenCalledOnce();
+    expect(f.initialize).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("restores twice without changing an uncertain operation, journal or checkpoint", async () => {
+    const f = await checkpointFixture();
+    const infer = vi.fn(async () => { throw new Error("unknown provider outcome"); });
+    const dispatch = await startProject(f, infer);
+    const before = await f.ledger();
+    expect(before[0]).toMatchObject([{ status: "uncertain" }]);
+    for (let i = 0; i < 2; i++) {
+      const reads = await f.recover();
+      expect(await reads.icvs!.list()).toMatchObject([{ state: "STOPPED" }]);
+      await expect(reads.icvs!.start(f.scope.icvId)).rejects.toMatchObject({ status: 404 });
+      expect(await f.ledger()).toEqual(before);
+    }
+    expect(f.factory).toHaveBeenCalledTimes(2);
+    expect(f.replay).toHaveBeenCalledTimes(4);
+    expect(dispatch).toHaveBeenCalledOnce();
+    expect(infer).toHaveBeenCalledOnce();
+    expect(f.initialize).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("honours revocation during factory reconstruction and on subsequent access", async () => {
+    const f = await checkpointFixture();
+    const before = await f.ledger();
+    const prior = await f.recover();
+    let revoked: ReturnType<typeof f.revoke> | undefined;
+    f.factory.mockImplementationOnce(() => {
+      revoked = f.revoke();
+      return f.create(null);
+    });
+    await expect(f.recover()).rejects.toMatchObject({ status: 404 });
+    expect((await revoked)?.meta.changes).toBe(1);
+    await expect(prior.icvs!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(prior.provenanceEvents!.list()).rejects.toMatchObject({ status: 404 });
+    await expect(f.recover()).rejects.toMatchObject({ status: 404 });
+    expect(f.factory).toHaveBeenCalledTimes(2);
+    expect(f.initialize).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(await f.ledger()).toEqual(before);
+  });
+
+  it("scopes restored reads to the issuing session, project and active ICV", async () => {
+    const { local, req, headers, scope: { ownerId, sessionId, projectId, icvId }, event,
+      Kernel, ProvenanceRecorder, gateway, gatewayServices, captureRuntimeSnapshot, restoreRuntimeSnapshot } = await projectFixture();
     const source = new Kernel();
     const factory = (id: string) => () => ({ id, name: id, async initialize() { throw new Error("unexpected start"); },
       async execute() { throw new Error("unexpected execution"); }, async shutdown() {} });
@@ -186,14 +406,11 @@ describe("host-bound kernel services", () => {
     for (const create of icvs.values()) source.icvs.register(create());
     const kernel = await restoreRuntimeSnapshot(captureRuntimeSnapshot(source), { icvs, objects: new Map() });
     const recorder = new ProvenanceRecorder();
-    const event = { id: "one", entityId: projectId, source: icvId, type: "count", version: "1", timestamp: 1,
-      payload: 1, dependencies: [] };
     recorder.record(event);
     recorder.record({ ...event, id: "foreign", entityId: "another" });
     recorder.record({ ...event, id: "private", source: "other" });
     recorder.record({ ...event, id: "mixed", dependencies: ["private"] });
     const host = { ownerId, sessionId, projectId, icvId, kernel, recorder };
-    const req = new Request("https://portal.test/api/icvs", { headers });
     const services = gatewayServices(req, local, host);
     const read = (path: string, selected = services) => gateway.fetch(new Request(new URL(path, req.url), { headers }), { services: selected });
     expect(await (await read("/api/runtime/icvs")).json()).toEqual([expect.objectContaining({ id: icvId, state: "STOPPED" })]);
