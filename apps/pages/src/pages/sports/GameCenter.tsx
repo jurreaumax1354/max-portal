@@ -1,4 +1,5 @@
-import DossierReview, { type DossierData } from "./DossierReview";
+import Research from "./Research";
+import DossierReview, { type DossierView } from "./DossierReview";
 import GeometryReview, { type GeometryReviewData } from "./GeometryReview";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -6,10 +7,12 @@ import { useLiveGames, usePlayers, useTeams } from "../../hooks/useSports";
 import { AsyncState } from "../../components/AsyncState";
 import LeagueFilterBar, { type LeagueFilterValue } from "./LeagueFilterBar";
 
-export default function GameCenter({ research, dossier }: { research?: GeometryReviewData; dossier?: DossierData } = {}) {
+export default function GameCenter({ research, dossier }: { research?: GeometryReviewData; dossier?: DossierView } = {}) {
+  const [investigate, open] = useState(false);
+  if (investigate) return <><button onClick={() => open(false)}>Return to games</button><Research /></>;
   if (dossier) return <DossierReview data={dossier} />;
   if (research) return <GeometryReview data={research} />;
-  return <Catalog />;
+  return <><button onClick={() => open(true)}>Open investigations</button><Catalog /></>;
 }
 
 function Roster({team, league, name}: {team: string; league: string; name: string}) {

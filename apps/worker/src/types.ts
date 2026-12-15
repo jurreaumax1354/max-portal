@@ -22,6 +22,7 @@ export interface Env {
   PAYMENTS?: Fetcher;
   DOWNLOADS?: Fetcher;
   DOWNLOADS_SECRET?: string;
+  SPORTS_TWIN_LIBRARY?: Fetcher;
   SPORTS_API?: Fetcher;
   SPORTS_TELEMETRY_TOKEN?: string;
   MARKETPLACE_ORIGIN?: string;

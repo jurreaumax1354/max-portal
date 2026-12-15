@@ -1,3 +1,4 @@
+import { sportsReview } from "./routes/sports-review.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { runScheduledSportsJob } from "./scheduled.js";
 import { captureIntelligence } from "./universe-api.js";
@@ -112,6 +113,11 @@ export default {
         ctx.waitUntil(auditSecurityDenial(env, request, access.status, denialBody.correlationId, denialBody.code).catch(() => console.error("Security audit write failed")));
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
+      }
+      if (path.startsWith("/api/sports/research/")) {
+        const response = await sportsReview(request, env.DB, access, env.SPORTS_TWIN_LIBRARY);
+        headers.forEach((value, key) => response.headers.set(key, value));
+        return response;
       }
       if (isGatewayPath(path) && !(path === "/api/sports/games" && request.method === "GET")) {
         const response = await gatewayApi(request, env);
