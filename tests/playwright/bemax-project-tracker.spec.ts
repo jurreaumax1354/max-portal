@@ -166,7 +166,9 @@ test("BE-MAX and Mission Control agree on the same proposal without granting exe
     if (path === "/api/registry/icvs/research-icv") return route.fulfill({ json: {
       id: "research-icv", role: "research", status: active ? "active" : "suspended",
     } });
-    if (path === "/api/projects") return route.fulfill({ json: { items: [project], nextCursor: null, hasMore: false } });
+    if (path === "/api/projects") return route.fulfill({ json: { items: [
+      { ...project, id: "foreign", actor: "other", name: "Foreign project" }, project,
+    ], nextCursor: null, hasMore: false } });
     if (path === `/api/projects/${project.id}`) return route.fulfill({ json: project });
     return route.continue();
   });
@@ -177,6 +179,7 @@ test("BE-MAX and Mission Control agree on the same proposal without granting exe
     await expect(proposal).toContainText(active ? "Assignment assigned" : "not active");
     await expect(proposal).toContainText("project_created · observed");
     await expect(proposal.locator("button, a, input, form, [role=button]")).toHaveCount(0);
+    await expect(page.getByText("Foreign project", { exact: false })).toHaveCount(0);
     return proposal.innerText();
   };
   for (active of [true, false]) {

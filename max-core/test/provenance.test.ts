@@ -56,3 +56,22 @@ it("invalidates dependent replay after source loss without replaying another ent
   expect(check([{ ...event("prior"), entityId: "first" }, ...entries])).toEqual({ valid: false, seen: [] });
   expect(check(entries)).toEqual({ valid: true, seen: ["outcome"] });
 });
+
+it("does not certify pending comparisons or advance past a delayed mismatch", async () => {
+  const recorder = new ProvenanceRecorder();
+  recorder.record(event("first"));
+  recorder.record(event("second", ["first"]));
+  const visited: string[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const result = recorder.verify("entity", async (_, entry) => {
+    visited.push(entry.id);
+    await pending;
+    throw new Error("delayed mismatch");
+  });
+  expect(result).toMatchObject({ valid: false, reason: expect.stringContaining("Asynchronous") });
+  release();
+  await pending;
+  expect(visited).toEqual(["first"]);
+  expect(recorder.verify<number>("entity", (sum = 0) => sum + 1).valid).toBe(true);
+});

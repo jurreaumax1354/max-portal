@@ -17,7 +17,8 @@ export class MemoryRetrievalService {
       if (!records) return [];
       const { selected } = selectFindings(query, records, Math.max(1, Math.min(limit ?? 50, 100)));
       return selected.flatMap((r) =>
-        r.node && r.evidence.status !== "conflicting" && r.evidence.status !== "candidate" ? [r.node] : [],
+        r.node && !(r.node.type === "evidence" && r.evidence.status !== "verified") &&
+          r.evidence.status !== "conflicting" && r.evidence.status !== "candidate" ? [r.node] : [],
       );
     }
     return this.retrieve(query, ownerId, limit);

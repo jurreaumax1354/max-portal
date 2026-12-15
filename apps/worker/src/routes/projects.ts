@@ -1,4 +1,4 @@
-import { approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
+import { registeredDependency, approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
 import { factoryGrant } from "../factory-authority.js";
 import { sha256, staffIdentity } from "../access.js";
 import { readObject } from "../customer-auth.js";
@@ -198,7 +198,20 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         await env.DB.batch([
           factoryGrant(env.DB, productId, identity.id, identity.sessionId),
           env.DB.prepare("INSERT INTO products(id,name,description,division_id,stage) VALUES (?,?,?,'max-games','Idea')").bind(productId,name,description),
-          env.DB.prepare("INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at) VALUES(?,?,?,?,?,?)").bind(projectId,productId,identity.id,key,hash,now),
+          // A lost approval must roll back the product and grant in this same batch.
+          env.DB.prepare(`INSERT INTO project_factory_handoffs(project_id,product_id,actor,request_key,request_hash,created_at)
+            VALUES((SELECT p.id FROM orchestration_projects p
+              JOIN orchestration_reviews v ON v.project_id=p.id AND v.step_id IS NULL AND v.actor=p.actor
+              WHERE p.id=? AND v.decision='approved' AND length(trim(v.reason))>0
+                AND (SELECT count(*) FROM orchestration_reviews x WHERE x.project_id=p.id AND x.step_id IS NULL)=1
+                AND (SELECT count(*)=1 AND (j.actor,j.correlation_id,j.created_at,json_extract(j.details,'$.reviewId'),
+                  json_extract(j.details,'$.decision'),json_extract(j.details,'$.reason'))
+                  IS (p.actor,p.correlation_id,v.reviewed_at,v.id,v.decision,v.reason)
+                  FROM orchestration_events j WHERE j.project_id=p.id AND j.step_id IS NULL AND j.event_type='review_recorded')
+                AND julianday(v.reviewed_at) BETWEEN (SELECT max(julianday(reviewed_at)) FROM orchestration_reviews
+                  WHERE project_id=p.id AND step_id IS NOT NULL) AND julianday('now')
+                AND NOT EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})
+            ),?,?,?,?,?)`).bind(projectId,productId,identity.id,key,hash,now),
           env.DB.prepare("INSERT INTO activity(id,product_id,title,department) VALUES(?,?,?,'STRAT')").bind(crypto.randomUUID(),productId,`${name} entered the intake queue from a reviewed project`),
           env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
             SELECT ?,id,NULL,'factory_handoff',?,correlation_id,json_object('productId',?),? FROM orchestration_projects WHERE id=?`)
@@ -279,7 +292,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         SELECT s.id FROM orchestration_steps s WHERE s.id=? AND ${readyDependencies}),` : "";
       const evidence = stepId
         ? `EXISTS (SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND dep.id=? AND ${storedEvidence}
-            ${checkParents ? "AND dep.id IN (SELECT id FROM eligible)" : ""})`
+            ${checkParents ? `AND ${registeredDependency} AND dep.id IN (SELECT id FROM eligible)` : ""})`
         : `EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id) AND NOT EXISTS (
             SELECT 1 FROM orchestration_steps dep WHERE dep.project_id=p.id AND NOT ${approvedEvidence})`;
       const statements = [env.DB.prepare(`WITH ${guard} authorized AS MATERIALIZED (

@@ -1,3 +1,4 @@
+import { publicWebUrl } from "../../../../../services/security/public-web-url.js";
 import { liveWriter, SessionEnded } from "../../session-write.js";
 import { MemoryGraph } from "../memory-graph/graph.js";
 import { MemoryConsolidator } from "../memory-consolidation/consolidator.js";
@@ -20,14 +21,41 @@ function aliasCounts(mapping: Record<string, string>) {
   return counts;
 }
 
+function nonempty(value: unknown): value is string {
+  return typeof value === "string" && !!value.trim();
+}
+
 // Multiple extracted candidates can consolidate to one node, but the set of
 // durable targets must agree in both directions before a reply can be reused.
-function consistentReceipt(receipt: Receipt): boolean {
+function consistentReceipt(receipt: Receipt, webSearch: boolean): boolean {
+  if (!Array.isArray(receipt.memoriesUsed) || !receipt.memoriesUsed.every(nonempty) ||
+      !Number.isFinite(receipt.confidence) || receipt.confidence < 0 || receipt.confidence > 1) return false;
+  if (receipt.webSources !== undefined && (!webSearch || !Array.isArray(receipt.webSources) ||
+      !receipt.webSources.every(source => source && nonempty(source.id) && nonempty(source.title) &&
+        typeof source.snippet === "string" && publicWebUrl(source.url)))) return false;
   const { memoriesCreated, memoryIdMap } = receipt;
   if (!Array.isArray(memoriesCreated) || !memoryIdMap || typeof memoryIdMap !== "object" || Array.isArray(memoryIdMap)) return false;
+  if (!Object.keys(memoryIdMap).every(nonempty)) return false;
   const targets = new Set(Object.values(memoryIdMap));
   return new Set(memoriesCreated).size === memoriesCreated.length && targets.size === memoriesCreated.length &&
-    memoriesCreated.every(id => typeof id === "string" && id.length > 0 && targets.has(id));
+    memoriesCreated.every(id => nonempty(id) && targets.has(id));
+}
+
+// Both replay and evidence reads must account for every retained statement, including duplicates.
+export function validateTurnReceipt(receipt: Receipt, owner: string, conversationId: string, id: string,
+  content: string, timestamp: string, webSearch: boolean) {
+  if (!consistentReceipt(receipt, webSearch)) throw new TurnConflict("Saved turn receipt is incomplete");
+  const expected = new MemoryConsolidator(owner).consolidate([{ id, conversationId, role: "user", content, timestamp }]);
+  // Candidate IDs are ephemeral. Compare alias counts per retained statement,
+  // so removing a target and its aliases together cannot hide a partial receipt.
+  const retained = aliasCounts(expected.candidateToRetained);
+  const targets = aliasCounts(receipt.memoryIdMap);
+  const { memoriesCreated } = receipt;
+  if (expected.memories.length !== memoriesCreated.length || expected.memories.some((memory, i) =>
+    retained.get(memory.id) !== targets.get(memoriesCreated[i]!))) {
+    throw new TurnConflict("Saved turn receipt is incomplete");
+  }
+  return expected;
 }
 
 /** A user message is the turn anchor; its assistant message records the committed receipt. */
@@ -69,19 +97,10 @@ export class ChatTurn {
     } catch {
       throw new TurnConflict("Saved turn receipt is incomplete");
     }
-    if (!receipt || row.content === null || !row.completedAt || !consistentReceipt(receipt)) {
+    if (!receipt || row.content === null || !row.completedAt) {
       throw new TurnConflict("Saved turn receipt is incomplete");
     }
-    // Candidate IDs are ephemeral. Compare alias counts per retained statement,
-    // so removing a target and its aliases together cannot hide a partial receipt.
-    const expected = this.consolidate(row.completedAt);
-    const retained = aliasCounts(expected.candidateToRetained);
-    const targets = aliasCounts(receipt.memoryIdMap);
-    const { memoriesCreated } = receipt;
-    if (expected.memories.length !== memoriesCreated.length || expected.memories.some((memory, i) =>
-      retained.get(memory.id) !== targets.get(memoriesCreated[i]!))) {
-      throw new TurnConflict("Saved turn receipt is incomplete");
-    }
+    const expected = validateTurnReceipt(receipt, this.owner, this.conversation, this.id, this.message, row.completedAt, this.webSearch);
     const graph = new MemoryGraph(this.db);
     if (!await graph.hasTurnNodes(receipt.memoriesCreated, this.owner, this.conversation, this.id, expected.memories)) {
       throw new TurnConflict("Saved turn references missing memory");
@@ -124,6 +143,7 @@ export class ChatTurn {
       ...(result.webSources ? { webSources: result.webSources } : {}),
     };
 
+    if (!consistentReceipt(receipt, this.webSearch)) throw new TurnConflict("Invalid turn attribution");
     const graph = new MemoryGraph(this.db);
     try {
       const [write] = await this.db.batch([

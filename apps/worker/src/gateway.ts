@@ -1,3 +1,4 @@
+import { recoverHostCheckpoint } from "../../../services/api-gateway/src/services/host-checkpoint.js";
 import { scopedKernelReads } from "../../../services/api-gateway/src/services/kernel.js";
 import { scopedProvenanceReads } from "../../../services/api-gateway/src/services/provenance.js";
 import { GatewayError } from "../../../services/api-gateway/src/routes/shared.js";
@@ -29,9 +30,9 @@ type ProjectHost = {
   recorder: ProvenanceRecorder;
 };
 
-function hostReads(request: Request, env: Env, host: ProjectHost) {
-  const { ownerId, sessionId, projectId, icvId, kernel, recorder } = host;
-  const authorize = async () => {
+type HostIdentity = Omit<ProjectHost, "kernel" | "recorder">;
+function hostAuthority(request: Request, env: Env, { ownerId, sessionId, projectId, icvId }: HostIdentity) {
+  return async () => {
     const identity = await staffIdentity(request, env);
     if (!sessionId || identity?.role !== "Governor" || identity.id !== ownerId || identity.sessionId !== sessionId)
       throw new GatewayError(404, "Resource not found");
@@ -39,14 +40,32 @@ function hostReads(request: Request, env: Env, host: ProjectHost) {
     const allowed = await env.DB.prepare(`SELECT 1 FROM orchestration_projects p
       JOIN staff_sessions u ON u.id=p.session_id AND u.user_id=p.actor
       JOIN orchestration_steps s ON s.project_id=p.id
+      JOIN workflows w ON w.workflow_id=s.workflow_id AND w.created_by=p.actor AND w.correlation_id=p.correlation_id
+      LEFT JOIN icv_assignments a ON a.id=s.assignment_id
       JOIN icv_registry i ON i.id=s.icv_id AND i.role=s.capability
       JOIN capability_registry c ON c.capability_name=s.capability AND c.default_icv_id=i.id
       WHERE p.id=? AND p.actor=? AND p.session_id=? AND p.status!='cancelled'
         AND u.role='Governor' AND u.revoked_at IS NULL AND u.expires_at>?
-        AND i.id=? AND i.status='active' LIMIT 1`)
+        AND i.id=? AND i.status='active'
+        AND ((s.status='pending' AND s.attempts=0 AND a.id IS NULL) OR
+          (a.icv_id=s.icv_id AND a.workflow_id=w.workflow_id AND a.assigned_by=p.actor)) LIMIT 1`)
       .bind(projectId, ownerId, sessionId, Date.now(), icvId).first();
     if (!allowed) throw new GatewayError(404, "Resource not found");
   };
+}
+
+// Internal host composition only. Never take scope or the witnessed receipt from route parameters.
+export async function recoveredGatewayServices<T>(request: Request, env: Env, identity: HostIdentity,
+  storage: Parameters<typeof recoverHostCheckpoint>[0], receipt: string,
+  factories: Parameters<typeof recoverHostCheckpoint>[3], replay: Parameters<typeof recoverHostCheckpoint<T>>[4]) {
+  const scope = { ...identity };
+  const restored = await recoverHostCheckpoint(storage, scope, receipt, factories, replay, hostAuthority(request, env, scope));
+  return gatewayServices(request, env, { ...scope, ...restored });
+}
+
+function hostReads(request: Request, env: Env, host: ProjectHost) {
+  const { kernel, recorder, projectId, icvId } = host;
+  const authorize = hostAuthority(request, env, host);
   return {
     ...scopedKernelReads(kernel, icvId, authorize),
     ...scopedProvenanceReads(recorder, projectId, icvId, authorize),
