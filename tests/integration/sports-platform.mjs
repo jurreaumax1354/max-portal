@@ -22,8 +22,10 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `
+import {sportsApi} from './apps/worker/src/routes/sports';
 import {seedPlatform} from './apps/worker/test/sports-platform.fixture';import {sportsReview} from './apps/worker/src/routes/sports-review';
 export default {async fetch(req,env){if(new URL(req.url).pathname==='/initialize'){await seedPlatform(env.DB,'${origin}');return new Response('ready')}
+if(req.method==='GET' && ['/api/sports/games','/api/sports/teams','/api/sports/players'].includes(new URL(req.url).pathname))return sportsApi(req,env);
 return sportsReview(req,env.DB,{role:'Governor',id:'researcher'},env.FILMS)}}`,
   },
   bundle: true,
@@ -56,8 +58,7 @@ async function start(dir) {
                   )
                     return new Response(null, { status: 403 });
                   const file = join(
-                    process.env.WORKSPACE_ROOT,
-                    "output",
+                    process.env.SPORTS_FILM_DIR ?? join(process.env.WORKSPACE_ROOT, "output"),
                     path.slice(1),
                   );
                   const [digest, version, sequence, hash] = (
@@ -201,7 +202,7 @@ if (!serve) {
     stdin: {
       resolveDir: process.cwd(),
       loader: "tsx",
-      contents: `import {createRoot} from 'react-dom/client';import Research from './apps/pages/src/pages/sports/Research';createRoot(document.getElementById('root')).render(<Research localFilms/>);`,
+      contents: `import {createRoot} from 'react-dom/client';import {MemoryRouter} from "react-router-dom";import GameCenter from "./apps/pages/src/pages/sports/GameCenter";createRoot(document.getElementById('root')).render(<MemoryRouter><GameCenter/></MemoryRouter>);`,
     },
     jsx: "automatic",
     define: { "import.meta.env": "{}", "process.env.NODE_ENV": '"production"' },
@@ -217,7 +218,7 @@ if (!serve) {
       if (path === "/") {
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         return res.end(
-          '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>MAX-SPORTS · Investigation</title><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>',
+          '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>MAX-SPORTS · Investigation</title><style>body{margin:0}</style><link rel="stylesheet" href="/app.css"><small>Synthetic catalog · isolated local research</small><div id="root"></div><script src="/app.js"></script>',
         );
       }
       if (["/app.js", "/app.css"].includes(path)) {
@@ -230,9 +231,7 @@ if (!serve) {
         );
       }
       if (
-        !/^\/api\/sports\/research\/(catalog|review|monitor|save|film)$/.test(
-          path,
-        ) ||
+        !/^\/api\/sports\/(games|teams|players|research\/(catalog|review|monitor|save|film))$/.test(path) ||
         (req.headers.origin && req.headers.origin !== origin)
       ) {
         res.writeHead(403);
@@ -245,11 +244,11 @@ if (!serve) {
       }
       const r = await worker.dispatchFetch(origin + req.url, {
         method: req.method,
-        headers: { Origin: origin },
+        headers: { Origin: origin, ...(req.headers.range && { Range: req.headers.range }) },
         body: body || undefined,
       });
       res.writeHead(r.status, {
-        "Content-Type": r.headers.get("Content-Type"),
+        ...Object.fromEntries(r.headers),
         "Cache-Control": "no-store",
       });
       res.end(Buffer.from(await r.arrayBuffer()));

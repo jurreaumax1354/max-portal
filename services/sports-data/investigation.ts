@@ -52,6 +52,8 @@ export type ResearchGame = {
   excluded: { id: string; reason: string }[];
   panels: Assessment[];
   exposures: Exposure[];
+  dossierId?: string;
+  matchingPolicy?: string;
   geometry: {
     metric: string;
     change: string;

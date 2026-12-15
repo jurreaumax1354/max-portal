@@ -1,3 +1,4 @@
+import { buildDossier } from "../src/sports-dossier";
 import { applyD1Migrations, reset, env } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeEach, expect, it } from "vitest";
@@ -203,4 +204,127 @@ it("rejects an altered media payload and a grant revoked during retrieval", asyn
     }) as unknown as Fetcher;
   expect((await sportsReview(req, db, actor, lib(false))).status).toBe(409);
   expect((await sportsReview(req, db, actor, lib(true))).status).toBe(403);
+});
+
+it("projects the canonical NFL dossier without applying it to basketball", async () => {
+  const nfl = (await (await call("research16")).json<{ game: ResearchGame }>())
+    .game;
+  const dossier = await buildDossier(db, nfl.id, {
+    version: "nfl-panel-v1",
+    seed: 123,
+    trials: 1000,
+  });
+  expect(nfl.synthetic).toBe(true);
+  expect(nfl.dossierId).toBe(dossier.dossierId);
+  expect(nfl.matchingPolicy).toBe(dossier.matchingPolicy);
+  expect(nfl.geometry).toEqual(dossier.comparisons);
+  expect(nfl.panels).toEqual(
+    dossier.teams.map(({ team, version, ci, results }) => ({
+      team,
+      version,
+      ci,
+      results: Object.values(results),
+    })),
+  );
+  expect(dossier.prediction.decision).toBe("abstain");
+  const nba = (await (await call("court16")).json<{ game: ResearchGame }>())
+    .game;
+  expect(nba.panels.map((p) => p.version)).toEqual([
+    "nba-quarter-research-v1",
+    "nba-quarter-research-v1",
+  ]);
+  expect(nba.dossierId).toBeUndefined();
+  expect(nba.geometry).toEqual([]);
+});
+
+it("keeps concurrent saves idempotent, scoped and immutable", async () => {
+  const { game } = await (await call("court16")).json<{ game: ResearchGame }>();
+  const save = async (seed: number) =>
+    sportsReview(
+      new Request(
+        `${origin}/save?tenant=lab&grant=court16&snapshot=${game.id}`,
+        {
+          method: "POST",
+          headers: { Origin: origin },
+          body: JSON.stringify({
+            name: "same",
+            digest: game.digest,
+            state: { seed, questions: [], branch: "baseline" },
+          }),
+        },
+      ),
+      db,
+      actor,
+    );
+  const responses = await Promise.all([save(1), save(1), save(2)]);
+  expect(responses.map((r) => r.status)).toEqual([200, 200, 200]);
+  const { saved } = await (
+    await call("court16")
+  ).json<{ saved: { id: string }[] }>();
+  expect(saved).toHaveLength(2);
+  expect(
+    (await call("court16", "review", { ...actor, id: "other" })).status,
+  ).toBe(403);
+  await expect(
+    db.prepare("UPDATE sports_investigations SET digest='changed'").run(),
+  ).rejects.toThrow(/immutable/);
+  await expect(
+    db
+      .prepare(
+        "INSERT INTO sports_investigations VALUES ('x','unknown','x','x','{}','now')",
+      )
+      .run(),
+  ).rejects.toThrow(/FOREIGN KEY/);
+  expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual(
+    [],
+  );
+});
+
+it("serves only verified WebM bytes under an active matching grant", async () => {
+  const { game } = await (await call("court16")).json<{ game: ResearchGame }>();
+  const url = `${origin}/film?grant=court16&tenant=lab&snapshot=${game.id}&branch=baseline&digest=${game.digest}`;
+  const library: Pick<Fetcher, "fetch"> = {
+    async fetch(_, init) {
+      const headers = new Headers(init?.headers);
+      headers.set("Content-Type", "video/webm");
+      headers.set("Content-Length", "3");
+      headers.set(
+        "X-Content-SHA256",
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      );
+      return new Response("abc", { headers });
+    },
+  };
+  const get = (range: string, who = actor, link = url) =>
+    sportsReview(
+      new Request(link, { headers: { Range: range } }),
+      db,
+      who,
+      library,
+    );
+  expect((await sportsReview(new Request(url), db, actor)).status).toBe(404);
+  expect((await get("bytes=1-2", { ...actor, id: "other" })).status).toBe(403);
+  expect((await get("bytes=1-2", actor, url + "stale")).status).toBe(409);
+  for (const range of ["bytes=1-2", "bytes=1-", "bytes=-2", "bytes=1-20"]) {
+    const r = await get(range);
+    expect(r.status).toBe(206);
+    expect(r.headers.get("Content-Range")).toBe("bytes 1-2/3");
+    expect(r.headers.get("Content-Type")).toBe("video/webm");
+    expect(new Uint8Array(await r.arrayBuffer())).toEqual(new Uint8Array([98, 99]));
+  }
+  for (const range of [
+    "bytes=3-",
+    "bytes=2-1",
+    "bytes=-0",
+    "bytes=-",
+    "bytes=0-1,2-2",
+  ]) {
+    const r = await get(range);
+    expect(r.status).toBe(416);
+    expect(r.headers.get("Content-Range")).toBe("bytes */3");
+  }
+  await db
+    .prepare("UPDATE sports_review_grants SET expires=0 WHERE id='court16'")
+    .run();
+  expect((await get("bytes=0-")).status).toBe(403);
 });

@@ -32,12 +32,16 @@ export async function investigation(
     !s.excluded.some((x) => x.reason === "conflicting");
   const nfl =
     qualified && league === "NFL"
-      ? (await buildDossier(db, id)).gameCenter
+      ? await buildDossier(db, id, {
+          version: "nfl-panel-v1",
+          seed: 123,
+          trials: 1000,
+        })
       : null;
   const panels = !qualified
     ? []
     : nfl
-      ? nfl.panels.map((p) => ({
+      ? nfl.teams.map((p) => ({
           team: p.team,
           version: p.version,
           ci: p.ci,
@@ -108,8 +112,12 @@ export async function investigation(
     excluded: s.excluded,
     panels,
     exposures,
+    ...(nfl && {
+      dossierId: nfl.dossierId,
+      matchingPolicy: nfl.matchingPolicy,
+    }),
     geometry: nfl?.comparisons ?? [],
-    version: "investigation-v1",
+    version: nfl ? "investigation-v2" : "investigation-v1",
   } as const;
   measureJson("dependencies", body);
   return { ...body, digest: await sha256(canonical(body)) };

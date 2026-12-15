@@ -58,13 +58,10 @@ export function MainLayout() {
     if (from?.pathname !== pathname && navigationType !== "POP") window.scrollTo(0, 0);
   }, [pathname, hash, navigationType]);
 
-  const focusOnReveal = useRef(false);
+  // Focus on the opening commit, before keyboard users can move to a child.
   useLayoutEffect(() => {
-    if (visible && focusOnReveal.current) {
-      focusOnReveal.current = false;
-      panel.current?.focus();
-    }
-  }, [visible]);
+    if (panelPreference) panel.current?.focus();
+  }, [panelPreference]);
 
   function openCompanion() {
     focusOnReveal.current = true;
