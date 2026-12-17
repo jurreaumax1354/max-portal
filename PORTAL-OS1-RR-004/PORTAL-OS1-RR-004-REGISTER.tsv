@@ -1,0 +1,8 @@
+Stream	Owner (sole integrator RR004)	Depends on	Checkpoint	Gate	Local disposition (not independent acceptance)
+A Specialist writes	operations.ts + sports-review.ts	RR003 session and audit contracts	D1 conditional mutation and audit	isolated only	PASS scoped / PARTIAL other writes
+B Authorization	Worker fixture tests	RR003 write index + A	expiry/revocation/role denial	no granting	PASS 256 denials / PARTIAL downstream
+C Retry and interruption	BemaxHud and reload fixture	tab state + Worker ChatTurn	full reload before/after commit	no automatic dispatch	PASS both synthetic reloads
+D Decision expiry	policy draft only	RR003 transition semantics	no activation diff	Governor review	BLOCKED activation / draft ready
+E Historical provenance	fixture reconciliation tests	RR003 event schema + grant records	unattributed rows stay unknown	custodian required	PARTIAL historical actors unknown
+F Boundary	RR003 unmodified enclosure	C build + RR003 index	synthetic rejection sweep	all writes excluded	PASS 85 entries excluded
+G Integration	verification ledger	A-F converge on single Git tree	root/type/build/Chromium/patch	local only	PASS 1014 root, typechecks, build, strict reconstruction

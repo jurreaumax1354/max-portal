@@ -1,0 +1,653 @@
+diff --git a/apps/pages/src/components/bemax/BemaxHud.tsx b/apps/pages/src/components/bemax/BemaxHud.tsx
+index 0ac27c5c466b5e8ea3972ea037538668ecca4440..5b77b745013cb151a342becb985330147cab105e 100644
+--- a/apps/pages/src/components/bemax/BemaxHud.tsx
++++ b/apps/pages/src/components/bemax/BemaxHud.tsx
+@@ -15,7 +15,7 @@ import { createMaxLayerProject, createProject } from "../../api/projects";
+ import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
+ import { simulationCommand } from "../../bemax/routing/simulation-command";
+ import { createResearchWorkflow, ensureResearchIcv } from "../../api/workflows";
+-import { isRetryableApiError, type ApiError } from "../../api/client";
++import type { ApiError } from "../../api/client";
+ import { SportsGameForm } from "./SportsGameForm";
+ import { useGovernor } from "../../layouts/GovernorLayout";
+ import { BemaxMemoryPanel } from "./BemaxMemoryPanel";
+@@ -26,7 +26,7 @@ import { BemaxProjectTracker } from "./BemaxProjectTracker";
+ import { BemaxToolPanel, type BemaxToolStatus } from "./BemaxToolPanel";
+ import { ScenarioLab } from "../max-sim/ScenarioLab";
+ import "../max-sim/max-sim.css";
+-import { isBoolean, isString, useTabDraft } from "../../hooks/useTabDraft";
++import { isBoolean, isString, isStringMap, useTabDraft } from "../../hooks/useTabDraft";
+ 
+ import { Icon } from "../Icon";
+ import { portableContext, workspaceMessage, type WorkspaceContext } from "../../routes/workspace-context";
+@@ -82,7 +82,13 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
+   const [actionError, setActionError] = useState(false);
+   const initialization = useRef<Promise<{ conversation: BemaxConversation | undefined; conversations: BemaxConversation[]; history: BemaxConversationMessage[] }> | null>(null);
+   const conversationInFlight = useRef(false);
+-  const pendingChat = useRef<{ conversationId: string; message: string; webSearch: boolean; key: string } | null>(null);
++  const pendingChat = useRef<{ conversationId: string; message: string; webSearch: boolean; key: string; recovered: boolean } | null>(null);
++  // Only opaque retry keys and input fingerprints survive reload. A draft
++  // never grants authority, supplies a message or causes automatic dispatch.
++  const [turnKeys, setTurnKeys, turnStorageFailed] = useTabDraft<Record<string, string>>(
++    `staff:${actorId}`, "bemax-turn-keys", {}, isStringMap,
++  );
++  const chatInFlight = useRef(false);
+   const workflowInFlight = useRef(false);
+   const workflowRequestId = useRef("");
+   const directResearchRequest = useRef<{ name: string; key: string } | null>(null);
+@@ -267,31 +273,62 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
+       setActionError(true);
+       return;
+     }
++    if (chatInFlight.current) return;
++    chatInFlight.current = true;
++    setLoading(true);
++    let fingerprint: string;
++    try {
++      const input = JSON.stringify([actorId, conversationId, message, webSearch]);
++      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
++      fingerprint = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
++    } catch {
++      chatInFlight.current = false;
++      setLoading(false);
++      setError("Could not prepare a safe retry. Your message was not sent.");
++      return;
++    }
+     const previousChat = pendingChat.current;
+     const retry = previousChat?.conversationId === conversationId && previousChat.message === message && previousChat.webSearch === webSearch;
+-    const turnKey = retry ? previousChat.key : crypto.randomUUID();
+-    pendingChat.current = { conversationId, message, webSearch, key: turnKey };
+-    setLoading(true); setMemoryLoading(true); setMemoryError(""); setActiveTools("running");
+-    if (!retry) setMessages((previous) => [...previous, { role: "user", content: prompt }]);
++    const saved = turnKeys[fingerprint];
++    const recovered = retry ? previousChat.recovered : Boolean(saved && /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(saved));
++    const turnKey = retry ? previousChat.key : recovered ? saved : crypto.randomUUID();
++    pendingChat.current = { conversationId, message, webSearch, key: turnKey, recovered };
++    setTurnKeys(keys => ({ ...keys, [fingerprint]: turnKey }));
++    const forgetTurn = () => {
++      pendingChat.current = null;
++      setTurnKeys(keys => {
++        const remaining = { ...keys };
++        delete remaining[fingerprint];
++        return remaining;
++      });
++    };
++    setMemoryLoading(true); setMemoryError(""); setActiveTools("running");
++    if (!retry && !recovered) setMessages((previous) => [...previous, { role: "user", content: prompt }]);
+     const memoryRequest = searchMemory(prompt).then((items) => { setMemories(items); }).catch((cause: unknown) => {
+       setMemoryError(cause instanceof Error ? cause.message : "Memory retrieval failed.");
+     }).finally(() => setMemoryLoading(false));
+     try {
+       const result = await chatBemax(conversationId, message, webSearch, turnKey);
+-      pendingChat.current = null;
++      forgetTurn();
+       setResponse(result.response || "No response was returned.");
+       setConfidence(result.confidence);
+       setWebSources(result.webSources);
+       setActiveTools("completed");
+-      setMessages((previous) => [...previous, { role: "assistant", content: result.response || "No response was returned.", webSources: result.webSources }]);
++      if (recovered) {
++        // The acknowledged turn may already be in the restored transcript.
++        try { setMessages(restoreMessages(await getConversationMessages(conversationId))); }
++        catch { setHistoryError("Reply received. Reopen the conversation to refresh history."); }
++      } else {
++        setMessages((previous) => [...previous, { role: "assistant", content: result.response || "No response was returned.", webSources: result.webSources }]);
++      }
+       void refreshConversations();
+       await memoryRequest;
+     } catch (cause) {
+-      if (!isRetryableApiError(cause)) pendingChat.current = null;
++      if ((cause as ApiError)?.status === 400) forgetTurn();
+       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
+       setActiveTools("failed");
+-    } finally { setLoading(false); }
+-  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations]);
++    } finally { chatInFlight.current = false; setLoading(false); }
++  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations, turnKeys, setTurnKeys]);
+ 
+   const confirmSports = useCallback(async () => {
+     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
+@@ -392,6 +429,8 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
+             </button></li>)}</ul>
+         </details>
+       </div>
++      {turnStorageFailed && <p role="alert">Chat retry recovery is unavailable after reload.</p>}
++      {!loading && Object.keys(turnKeys).length > 0 && <p role="status">A chat reply is unconfirmed. Check recent conversations before resending the same question with the same settings.</p>}
+       <BemaxPromptInput key={conversationId} conversationId={conversationId} onSubmit={handlePrompt} loading={loading || conversationBusy} />
+       {role !== "Read Only" && <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>}
+       <div className="bemax-hud__body" ref={scrollBody}>
+diff --git a/apps/worker/src/operations.ts b/apps/worker/src/operations.ts
+index bb9f9fd866da413ef5252d46bb504431696e0669..70879b40288e02a8cbecf9dd157f17d5c2c5c4d5 100644
+--- a/apps/worker/src/operations.ts
++++ b/apps/worker/src/operations.ts
+@@ -152,15 +152,28 @@ export async function operationalApi(
+       const name = typeof body.name === "string" ? body.name.trim() : "";
+       if (name.length < 2 || name.length > 80)
+         return json({ error: "Division name must be 2–80 characters" }, 400);
++      if (!issuer.sessionId || !issuer.id.trim())
++        return json({ error: "An issued Governor session is required" }, 403);
+       const id = crypto.randomUUID();
+-      const result = await db
+-        .prepare(
+-          "INSERT INTO divisions (id,name) VALUES (?,?) ON CONFLICT(name) DO NOTHING",
+-        )
+-        .bind(id, name)
+-        .run();
+-      if (!result.meta.changes)
++      // The unique name remains the retry boundary. Only the winning insert
++      // writes an event, and a failed audit rolls the division back.
++      const [result, , authority] = await db.batch([
++        db.prepare(`INSERT INTO divisions (id,name)
++          SELECT ?,? FROM staff_sessions WHERE id=? AND user_id=? AND role='Governor'
++            AND revoked_at IS NULL AND expires_at>(julianday('now')-2440587.5)*86400000
++          ON CONFLICT(name) DO NOTHING`).bind(id, name, issuer.sessionId, issuer.id),
++        db.prepare(`INSERT INTO security_audit(id,event_type,actor,role,resource,details,created_at)
++          SELECT ?, 'division_created', ?, 'Governor', ?,
++            json_object('sessionId', ?, 'outcome', 'created'), strftime('%Y-%m-%dT%H:%M:%fZ','now')
++          WHERE changes()=1`).bind("division-created-" + id, issuer.id, id, issuer.sessionId),
++        db.prepare(`SELECT id FROM staff_sessions WHERE id=? AND user_id=? AND role='Governor'
++          AND revoked_at IS NULL AND expires_at>(julianday('now')-2440587.5)*86400000`)
++          .bind(issuer.sessionId, issuer.id),
++      ]);
++      if (!result.meta.changes) {
++        if (!authority.results.length) return json({ error: "Governor session unavailable" }, 403);
+         return json({ error: "Division already exists" }, 409);
++      }
+       return json({ id, name, color: "#6c62db" }, 201);
+     }
+     const name = typeof body.name === "string" ? body.name.trim() : "";
+diff --git a/apps/worker/src/routes/sports-review.ts b/apps/worker/src/routes/sports-review.ts
+index 657cb65ab3877e7afe22d176955076fe1d6f5227..0df596e30bc1ef65bffc3d6890aa8b117425f831 100644
+--- a/apps/worker/src/routes/sports-review.ts
++++ b/apps/worker/src/routes/sports-review.ts
+@@ -5,7 +5,7 @@ import { canonical } from "../sports-pregame.js";
+ export async function sportsReview(
+   request: Request,
+   db: D1Database,
+-  actor: { id: string; role: string } | null,
++  actor: { id: string; role: string; sessionId?: string } | null,
+   library?: Pick<Fetcher, "fetch">,
+ ) {
+   const url = new URL(request.url),
+@@ -220,20 +220,32 @@ export async function sportsReview(
+         questions,
+       }),
+       id = await sha256(canonical([g.id, input.name, game.digest, state]));
+-    await db
+-      .prepare(
+-        `INSERT INTO sports_investigations(id,grant_id,name,digest,state) SELECT ?,id,?,?,? FROM sports_review_grants WHERE id=? AND revoked=0 AND expires>? ON CONFLICT(id) DO NOTHING`,
+-      )
+-      .bind(id, input.name, game.digest, state, g.id, Date.now())
+-      .run();
+-    if (
+-      !(await db
+-        .prepare("SELECT id FROM sports_investigations WHERE id=?")
+-        .bind(id)
+-        .first())
+-    )
+-      return reply({ error: "Grant expired" }, 403);
+-    return reply({ id });
++    // An existing immutable row is not proof of continuing entitlement.
++    // Fence both the insert and the retry receipt in the same transaction.
++    const live = `SELECT id FROM sports_review_grants WHERE id=? AND subject=?
++      AND origin=? AND tenant=? AND snapshot=? AND revoked=0
++      AND expires>(julianday('now')-2440587.5)*86400000
++      AND (? IS NULL OR EXISTS (SELECT 1 FROM staff_sessions WHERE id=? AND user_id=?
++        AND role='Governor' AND revoked_at IS NULL AND expires_at>(julianday('now')-2440587.5)*86400000))`;
++    const session = actor.sessionId ?? null;
++    const scope = [g.id, actor.id, origin, tenant, g.snapshot, session, session, actor.id];
++    const [, , audit] = await db.batch<{ status: number }>([
++      db.prepare(`INSERT INTO sports_investigations(id,grant_id,name,digest,state)
++        SELECT ?,id,?,?,? FROM (${live}) WHERE true ON CONFLICT(id) DO NOTHING`)
++        .bind(id, input.name, game.digest, state, ...scope),
++      db.prepare(`INSERT INTO security_audit(id,event_type,actor,role,resource,details,created_at)
++        SELECT ?, 'investigation_saved', ?, 'Governor', ?,
++          json_object('grantId', ?, 'sessionId', ?, 'outcome', 'saved'), strftime('%Y-%m-%dT%H:%M:%fZ','now')
++        WHERE changes()=1`).bind("investigation-saved-" + id, actor.id, id, g.id, session),
++      db.prepare(`INSERT INTO sports_review_audit(actor,grant_id,action,status)
++        SELECT ?,?,'save',CASE WHEN EXISTS(SELECT 1 FROM sports_investigations
++          WHERE id=? AND grant_id IN (${live})) THEN 200 ELSE 403 END RETURNING status`)
++        .bind(actor.id, g.id, id, ...scope),
++    ]);
++    const status = audit.results[0]?.status === 200 ? 200 : 403;
++    return Response.json(status === 200 ? { id } : { error: "Grant expired or revoked" },
++      { status, headers: { "Cache-Control": "private, no-store" } });
++
+   }
+   return reply({ error: "Unsupported operation" }, 405);
+ }
+diff --git a/apps/worker/src/security-audit.ts b/apps/worker/src/security-audit.ts
+index 259cca73824da6bdc22df2ccd79f89a9e8fa0182..8846612bc3c8c97d4d64a384c96941d34d629376 100644
+--- a/apps/worker/src/security-audit.ts
++++ b/apps/worker/src/security-audit.ts
+@@ -51,7 +51,7 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
+   }
+   await env.DB.batch(statements);
+ }
+-export const visibleAudit = "(actor=? OR (COALESCE(resource,'')!='staff.session' AND event_type NOT IN ('factory_authorized','factory_decision_authorized','legacy_approval_decided')))";
++export const visibleAudit = "(actor=? OR (COALESCE(resource,'')!='staff.session' AND event_type NOT IN ('factory_authorized','factory_decision_authorized','legacy_approval_decided','division_created','investigation_saved')))";
+ export async function getSecuritySummary(env: Env, viewer: string) {
+   const now = Date.now();
+   const day = new Date(now - 86400000).toISOString();
+diff --git a/apps/worker/test/specialist-qualification.test.ts b/apps/worker/test/specialist-qualification.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5503d1fefc199cbbcfdb18720328ebb89481be8d
+--- /dev/null
++++ b/apps/worker/test/specialist-qualification.test.ts
+@@ -0,0 +1,261 @@
++import {
++  applyD1Migrations,
++  createExecutionContext,
++  env,
++  waitOnExecutionContext,
++} from "cloudflare:test";
++import type { D1Migration } from "@cloudflare/vitest-plugin";
++import { beforeAll, it, expect } from "vitest";
++import type { Env } from "../src/types";
++import { signStaffJwt } from "../src/staff-jwt";
++import worker from "../src/index";
++
++const local = {
++  ...env,
++  STAFF_JWT_SECRET: crypto.randomUUID(),
++} as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
++const db = local.DB;
++beforeAll(() => applyD1Migrations(db, local.TEST_MIGRATIONS));
++async function session() {
++  const id = crypto.randomUUID();
++  await db
++    .prepare(
++      "INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,'governor','Governor',?,?)",
++    )
++    .bind(id, Date.now(), Date.now() + 120000)
++    .run();
++  return {
++    id,
++    token: await signStaffJwt(local, {
++      userId: "governor",
++      role: "Governor",
++      sessionId: id,
++      tokenId: crypto.randomUUID(),
++    }),
++  };
++}
++async function post(token: string, name: string, bindings: Env = local) {
++  const ctx = createExecutionContext();
++  const res = await worker.fetch(
++    new Request("https://portal.test/api/divisions", {
++      method: "POST",
++      headers: {
++        Authorization: "Bearer " + token,
++        "Content-Type": "application/json",
++      },
++      body: JSON.stringify({ name }),
++    }),
++    bindings,
++    ctx,
++  );
++  await waitOnExecutionContext(ctx);
++  return res;
++}
++
++it("records one division and issuer across a lost reply, concurrent retry and later retry", async () => {
++  const g = await session(),
++    name = crypto.randomUUID();
++  const responses = await Promise.all([
++    post(g.token, name),
++    post(g.token, name),
++  ]);
++  expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
++  expect((await post(g.token, " " + name + " ")).status).toBe(409);
++  const rows = await db
++    .prepare(
++      "SELECT d.id,a.actor,a.role,a.details,a.created_at FROM divisions d LEFT JOIN security_audit a ON a.resource=d.id AND a.event_type='division_created' WHERE d.name=?",
++    )
++    .bind(name)
++    .all<{ details: string }>();
++  expect(rows.results).toHaveLength(1);
++  expect(rows.results[0]).toMatchObject({
++    actor: "governor",
++    role: "Governor",
++    created_at: expect.any(String),
++  });
++  expect(JSON.parse(rows.results[0]!.details)).toEqual({
++    sessionId: g.id,
++    outcome: "created",
++  });
++});
++it("requires an issued session and checks it again at division commit", async () => {
++  const g = await session(),
++    name = crypto.randomUUID();
++  expect((await post(local.GOVERNOR_API_TOKEN!, name)).status).toBe(403);
++  expect((await post(g.token, "x")).status).toBe(400);
++  const guarded = new Proxy(db, {
++    get(target, key) {
++      if (key === "batch")
++        return async (statements: D1PreparedStatement[]) => {
++          await target
++            .prepare("UPDATE staff_sessions SET revoked_at=1 WHERE id=?")
++            .bind(g.id)
++            .run();
++          return target.batch(statements);
++        };
++      const v = Reflect.get(target, key);
++      return typeof v === "function" ? v.bind(target) : v;
++    },
++  });
++  expect((await post(g.token, name, { ...local, DB: guarded })).status).toBe(
++    403,
++  );
++  expect(
++    await db
++      .prepare("SELECT id FROM divisions WHERE name=?")
++      .bind(name)
++      .first(),
++  ).toBeNull();
++});
++
++it("does not fabricate provenance or overwrite a historical terminal decision", async () => {
++  const g = await session(),
++    id = crypto.randomUUID();
++  await db.batch([
++    db
++      .prepare("INSERT INTO products(id,name,stage) VALUES(?,?,'Ready')")
++      .bind(id, id),
++    db
++      .prepare(
++        "INSERT INTO approvals(id,product_id,action,priority,risk,status,decided_at) VALUES(?,?,'Publish','High','Low','rejected','2020-01-01')",
++      )
++      .bind(id, id),
++  ]);
++  const ctx = createExecutionContext();
++  const res = await worker.fetch(
++    new Request("https://portal.test/api/approvals/" + id + "/approve", {
++      method: "POST",
++      headers: { Authorization: "Bearer " + g.token },
++    }),
++    local,
++    ctx,
++  );
++  await waitOnExecutionContext(ctx);
++  expect(res.status).toBe(409);
++  expect(
++    await db
++      .prepare(
++        "SELECT a.status,a.decided_at,e.actor FROM approvals a LEFT JOIN security_audit e ON e.id='legacy-decision-'||a.id WHERE a.id=?",
++      )
++      .bind(id)
++      .first(),
++  ).toEqual({ status: "rejected", decided_at: "2020-01-01", actor: null });
++});
++
++// Active HTTP mutation templates from RR003, excluding the separate credential exchange.
++const writes = [
++  ["PATCH", "/api/proof-worlds/synthetic"],
++  ["POST", "/api/approvals/synthetic/approve"],
++  ["POST", "/api/approvals/synthetic/override"],
++  ["POST", "/api/approvals/synthetic/reject"],
++  ["POST", "/api/assignments"],
++  ["POST", "/api/assignments/synthetic/accept"],
++  ["POST", "/api/bemax/chat"],
++  ["POST", "/api/bemax/commands/execute"],
++  ["POST", "/api/bemax/commands/preview"],
++  ["POST", "/api/bemax/conversations"],
++  ["POST", "/api/bemax/tools/execute"],
++  ["POST", "/api/divisions"],
++  ["POST", "/api/marketplace/owner-submissions"],
++  ["POST", "/api/marketplace/owner-submissions/synthetic/approve"],
++  ["POST", "/api/marketplace/owner-submissions/synthetic/reject"],
++  ["POST", "/api/marketplace/owner-submissions/synthetic/withdraw"],
++  ["POST", "/api/marketplace/submissions/synthetic/approve"],
++  ["POST", "/api/marketplace/submissions/synthetic/reject"],
++  ["POST", "/api/marketplace/submissions/synthetic/withdraw"],
++  ["POST", "/api/projects"],
++  ["POST", "/api/projects/synthetic/cancel"],
++  ["POST", "/api/projects/synthetic/factory-handoff"],
++  ["POST", "/api/projects/synthetic/review"],
++  ["POST", "/api/projects/synthetic/start"],
++  ["POST", "/api/projects/synthetic/steps/synthetic/retry"],
++  ["POST", "/api/projects/synthetic/steps/synthetic/review"],
++  ["POST", "/api/proof-worlds"],
++  ["POST", "/api/proof-worlds/synthetic/agent"],
++  ["POST", "/api/registry/icvs"],
++  ["POST", "/api/registry/icvs/research-icv/activate"],
++  ["POST", "/api/router"],
++  ["POST", "/api/runtime/assignments/synthetic/execute"],
++  ["POST", "/api/runtime/workflows/synthetic/complete"],
++  ["POST", "/api/runtime/workflows/synthetic/resolve"],
++  ["POST", "/api/runtime/workflows/synthetic/start"],
++  ["POST", "/api/security/alerts/synthetic/acknowledge"],
++  ["POST", "/api/security/alerts/synthetic/archive"],
++  ["POST", "/api/security/alerts/synthetic/assign"],
++  ["POST", "/api/security/alerts/synthetic/investigate"],
++  ["POST", "/api/security/alerts/synthetic/resolve"],
++  ["POST", "/api/sports/games"],
++  ["POST", "/api/sports/observations"],
++  ["POST", "/api/sports/predict"],
++  ["POST", "/api/sports/research/save"],
++  ["POST", "/api/sports/simulate"],
++  ["POST", "/api/uss/providers/synthetic/health"],
++  ["POST", "/api/uss/records"],
++  ["POST", "/api/uss/records/synthetic/approve?version=1"],
++  ["POST", "/api/uss/records/synthetic/override?version=1"],
++  ["POST", "/api/uss/records/synthetic/recover?version=1"],
++  ["POST", "/api/uss/records/synthetic/reject?version=1"],
++  ["POST", "/api/uss/records/synthetic/replay?version=1"],
++  ["POST", "/api/uss/records/synthetic/review?version=1"],
++  ["POST", "/api/uss/recoveries/synthetic/approve"],
++  ["POST", "/api/uss/recoveries/synthetic/execute"],
++  ["POST", "/api/uss/recoveries/synthetic/override"],
++  ["POST", "/api/uss/recoveries/synthetic/reject"],
++  ["POST", "/api/uss/recoveries/synthetic/review"],
++  ["POST", "/api/workflows"],
++  ["POST", "/api/workflows/archive/synthetic"],
++  ["POST", "/api/workflows/cancel/synthetic"],
++  ["POST", "/api/workflows/create"],
++  ["POST", "/api/workflows/queue/synthetic"],
++  ["POST", "/api/workflows/requeue/synthetic"],
++] as const;
++it("rejects unauthenticated, Operator, expired and revoked writes before specialist dispatch", async () => {
++  const expired = await session(),
++    revoked = await session();
++  await db.batch([
++    db
++      .prepare("UPDATE staff_sessions SET expires_at=0 WHERE id=?")
++      .bind(expired.id),
++    db
++      .prepare("UPDATE staff_sessions SET revoked_at=1 WHERE id=?")
++      .bind(revoked.id),
++  ]);
++  for (const [token, status] of [
++    ["", 401],
++    ["synthetic-operator-token", 403],
++    [expired.token, 401],
++    [revoked.token, 401],
++  ] as const) {
++    for (const [method, path] of writes) {
++      const ctx = createExecutionContext();
++      const res = await worker.fetch(
++        new Request("https://portal.test" + path, {
++          method,
++          headers: token ? { Authorization: "Bearer " + token } : {},
++        }),
++        local,
++        ctx,
++      );
++      await waitOnExecutionContext(ctx);
++      expect(res.status, path).toBe(status);
++    }
++  }
++}, 60000);
++
++it("rolls back a division if its audit cannot commit and allows a fresh retry", async () => {
++  const g = await session(), name = crypto.randomUUID();
++  const failing = new Proxy(db, {
++    get(target, key) {
++      if (key === "batch")
++        return (statements: D1PreparedStatement[]) => {
++          const fail = target.prepare("INSERT INTO security_audit(event_type) VALUES(NULL)");
++          return target.batch([statements[0]!, fail, ...statements.slice(2)]);
++        };
++      const value = Reflect.get(target, key);
++      return typeof value === "function" ? value.bind(target) : value;
++    },
++  });
++  expect((await post(g.token, name, { ...local, DB: failing })).status).toBeGreaterThanOrEqual(500);
++  expect(await db.prepare("SELECT id FROM divisions WHERE name=?").bind(name).first()).toBeNull();
++  expect((await post(g.token, name)).status).toBe(201);
++});
+diff --git a/apps/worker/test/sports-platform.test.ts b/apps/worker/test/sports-platform.test.ts
+index 27004fc5ca0669e0eea293211596669132f00666..b6bff1f83dd90840c3f351260a2127c9a84d8d7c 100644
+--- a/apps/worker/test/sports-platform.test.ts
++++ b/apps/worker/test/sports-platform.test.ts
+@@ -328,3 +328,32 @@ it("serves only verified WebM bytes under an active matching grant", async () =>
+     .run();
+   expect((await get("bytes=0-")).status).toBe(403);
+ });
++
++it.each(["grant", "session"])("refuses a saved investigation retry after %s withdrawal", async (kind) => {
++  const { game } = await (await call("court16")).json<{ game: ResearchGame }>();
++  const sessionId = crypto.randomUUID();
++  await db.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
++    .bind(sessionId, actor.id, Date.now(), Date.now()+60000).run();
++  const request = () => new Request(
++    `${origin}/save?tenant=lab&grant=court16&snapshot=${game.id}`, {
++      method: "POST", headers: { Origin: origin },
++      body: JSON.stringify({ name:"Retry", digest:game.digest, state:{seed:11,questions:[],branch:"baseline"} }),
++    });
++  const save = (req:Request) => sportsReview(req,db,{...actor,sessionId});
++  expect((await save(request())).status).toBe(200);
++  expect((await save(request())).status).toBe(200);
++  // Withdraw authority after the initial grant read.
++  const retry = request();
++  const read = retry.text.bind(retry);
++  retry.text = async () => {
++    if (kind === "grant") await db.prepare("UPDATE sports_review_grants SET revoked=1 WHERE id='court16'").run();
++    else await db.prepare("UPDATE staff_sessions SET revoked_at=1 WHERE id=?").bind(sessionId).run();
++    return read();
++  };
++  expect((await save(retry)).status).toBe(403);
++  expect(await db.prepare("SELECT COUNT(*) AS n FROM sports_investigations WHERE grant_id='court16'").first("n")).toBe(1);
++  const events=await db.prepare("SELECT actor,json_extract(details,'$.sessionId') AS session FROM security_audit WHERE event_type='investigation_saved'").all();
++  expect(events.results).toEqual([{actor:actor.id,session:sessionId}]);
++  const attempts=await db.prepare("SELECT status FROM sports_review_audit WHERE action='save' ORDER BY id").all();
++  expect(attempts.results.map(r=>r.status)).toEqual([200,200,403]);
++});
+diff --git a/tests/fixtures/portal-reload-browser.mjs b/tests/fixtures/portal-reload-browser.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..97d5cd74ae6380a399ddb53aa23fd84a998bc824
+--- /dev/null
++++ b/tests/fixtures/portal-reload-browser.mjs
+@@ -0,0 +1,112 @@
++// Run against the login-enabled local build only. All API replies are synthetic.
++import { chromium, expect } from "@playwright/test";
++import assert from "node:assert/strict";
++const browser = await chromium.connectOverCDP(
++  process.env.PLAYWRIGHT_SHARED_CDP,
++);
++const base = "http://127.0.0.1:5183";
++try {
++  for (const committed of [true, false]) {
++    const page = await browser.contexts()[0].newPage();
++    try {
++      await page.setViewportSize({ width: 1440, height: 850 });
++      const title = "Synthetic conversation";
++      const id = crypto.randomUUID();
++      const prompt = "Describe this sample";
++      const keys = [],
++        history = [],
++        receipts = new Map();
++      let login = 0;
++      await page.route("**/*", (route) => {
++        const req = route.request(),
++          url = new URL(req.url());
++        if (url.origin !== base) return route.abort();
++        const path = url.pathname;
++        if (!path.startsWith("/api/")) return route.continue();
++        const reply = (json, status = 200) => route.fulfill({ status, json });
++        if (path === "/api/auth/login")
++          return reply({
++            accessToken: "local-" + ++login,
++            refreshToken: "test-only",
++            expiresIn: 900,
++            sessionId: "local-" + login,
++          });
++        if (path === "/api/session")
++          return reply({ id: "operator-fixture", role: "Governor" });
++        if (path === "/api/bemax/conversations")
++          return reply([{ id, title, updatedAt: "2026-01-01" }]);
++        if (path === "/api/bemax/conversations/" + id + "/messages")
++          return reply(history);
++        if (path === "/api/bemax/memory") return reply([]);
++        if (path === "/api/bemax/chat") {
++          const key = req.headers()["idempotency-key"];
++          keys.push(key);
++          if (committed || keys.length > 1) {
++            if (!receipts.has(key)) {
++              receipts.set(key, {
++                response: "Saved answer",
++                confidence: 1,
++                memoriesUsed: [],
++              });
++              history.push(
++                { id: "u-" + key, role: "user", content: prompt },
++                { id: "a-" + key, role: "assistant", content: "Saved answer" },
++              );
++            }
++          }
++          if (keys.length === 1)
++            return reply({ error: "Interrupted synthetic reply" }, 503);
++          return reply(receipts.get(key));
++        }
++        return reply({ error: "Excluded" }, 403);
++      });
++      const hud = page.getByRole("region", { name: "BEEMAX command surface" });
++      const signIn = async () => {
++        await page.getByLabel("Access credential").fill("fixture");
++        await page.getByRole("button", { name: "Sign in" }).click();
++        await expect(hud.getByText("Conversation ready")).toBeVisible();
++      };
++      const send = async () => {
++        await hud.getByLabel("Ask BEEMAX").fill(prompt);
++        await hud.getByRole("button", { name: "Send", exact: true }).click();
++      };
++      await page.goto(base + "/portal/bemax");
++      await signIn();
++      await send();
++      await expect(hud.getByText("Interrupted synthetic reply")).toBeVisible();
++      await page.reload();
++      await signIn();
++      assert.equal(login, 2);
++      assert.equal(keys.length, 1);
++      assert.equal(
++        (await page.evaluate(() => JSON.stringify(sessionStorage))).includes(
++          prompt,
++        ),
++        false,
++      );
++      await expect(hud.getByRole("log").getByText("Saved answer")).toHaveCount(
++        committed ? 1 : 0,
++      );
++      await send();
++      await expect(
++        hud
++          .getByRole("region", { name: "BEEMAX response" })
++          .getByText("Saved answer"),
++      ).toBeVisible();
++      assert.equal(keys.length, 2);
++      assert.ok(keys[0] && keys[0] === keys[1], "Reload changed the retry key");
++      assert.equal(receipts.size, 1);
++      for (const text of [prompt, "Saved answer"])
++        await expect(hud.getByRole("log").getByText(text)).toHaveCount(1);
++      console.log(
++        "PASS: interrupted " +
++          (committed ? "after" : "before") +
++          " synthetic commit, full reload, fresh login, no redispatch, same-key explicit retry, one receipt",
++      );
++    } finally {
++      await page.close();
++    }
++  }
++} finally {
++  await browser.close();
++}

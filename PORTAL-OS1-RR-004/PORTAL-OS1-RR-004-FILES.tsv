@@ -1,0 +1,7 @@
+M	apps/pages/src/components/bemax/BemaxHud.tsx
+M	apps/worker/src/operations.ts
+M	apps/worker/src/routes/sports-review.ts
+M	apps/worker/src/security-audit.ts
+A	apps/worker/test/specialist-qualification.test.ts
+M	apps/worker/test/sports-platform.test.ts
+A	tests/fixtures/portal-reload-browser.mjs
