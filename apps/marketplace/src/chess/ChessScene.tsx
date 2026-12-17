@@ -411,6 +411,11 @@ export default function ChessScene(props: BoardProps) {
           piece.position.lerpVectors(from, to, eased);
           piece.position.y += 4 * lift * t * (1 - t);
         }
+        // Expose the rendered move progress for browser verification and diagnostics.
+        const moving = motion.shifts[0]?.piece;
+        if (moving) renderer.domElement.dataset.moveFrame = JSON.stringify({
+          progress: t, square: moving.userData.square, position: moving.position.toArray(),
+        });
         for (const ghost of captured.children) {
           const scale = Math.max(.001, 1 - THREE.MathUtils.smoothstep(t, .15, .84));
           ghost.scale.setScalar(scale);

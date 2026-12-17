@@ -22,7 +22,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("Stripe test checkout", () => {
   it("reuses a session and verifies payment and refund evidence", async () => {
-    let refunded = 0;
+    let refunded = 0, mismatch = false, unavailable = false;
     const upstream = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
         const form = new URLSearchParams(String(init.body));
@@ -31,14 +31,25 @@ describe("Stripe test checkout", () => {
         expect(form.get("success_url")).toBe(input.returnUrl);
         return Response.json({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123", livemode: false });
       }
-      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1299, currency: "usd", status: "complete", payment_status: "paid", payment_intent: { livemode: false, status: "succeeded", latest_charge: { livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", amount_refunded: refunded } } });
+      if (unavailable) return new Response(null, { status: 503 });
+      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1299, currency: "usd", status: "complete", payment_status: "paid", payment_intent: { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: mismatch || refunded === 1299, amount_refunded: refunded } } });
     });
     vi.stubGlobal("fetch", upstream);
     expect(await (await checkout()).json()).toMatchObject({ id: "cs_test_123" });
     expect(await (await checkout()).json()).toMatchObject({ id: "cs_test_123" });
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(await (await check()).json()).toEqual({ orderId, amount: 1299, currency: "USD", status: "paid", testMode: true });
-    refunded = 100;
+    for (refunded of [100, 100, 400]) {
+      expect(await (await check()).json()).toMatchObject({ amount: 1299, status: "paid" });
+    }
+    mismatch = true;
+    expect((await check()).status).toBe(503);
+    mismatch = false;
+    for (refunded of [-1, 1.5, 1300]) expect((await check()).status).toBe(503);
+    refunded = 1299;
+    unavailable = true;
+    expect((await check()).status).toBe(503);
+    unavailable = false;
     expect(await (await check()).json()).toMatchObject({ status: "refunded" });
   });
 
@@ -73,13 +84,13 @@ describe("Stripe test checkout", () => {
       bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES (?, 'subject', 'Customer')").bind(user),
       bindings.DB.prepare("INSERT INTO customer_sessions VALUES (?,?,?)").bind(await sha256(token), user, Date.now() + 60000),
     ]);
-    let createdOrder = "", paid = false;
+    let createdOrder = "", paid = false, refunded = 0;
     vi.stubGlobal("fetch", vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
         createdOrder = new URLSearchParams(String(init.body)).get("client_reference_id")!;
         return Response.json({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123", livemode: false });
       }
-      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: createdOrder, metadata: { orderId: createdOrder }, amount_total: 1299, currency: "usd", status: paid ? "complete" : "open", payment_status: paid ? "paid" : "unpaid", payment_intent: paid ? { livemode: false, status: "succeeded", latest_charge: { livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", amount_refunded: 0 } } : null });
+      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: createdOrder, metadata: { orderId: createdOrder }, amount_total: 1299, currency: "usd", status: paid ? "complete" : "open", payment_status: paid ? "paid" : "unpaid", payment_intent: paid ? { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: refunded === 1299, amount_refunded: refunded } } : null });
     }));
     const payments = { fetch: (url: string, init?: RequestInit) => worker.fetch(new Request(url, init), config) } as unknown as Fetcher;
     const marketEnv = { ...bindings, MARKETPLACE_ORIGIN: "https://market.test", ALLOWED_ORIGINS: "https://market.test", ENVIRONMENT: "staging", PAYMENTS: payments };
@@ -89,6 +100,10 @@ describe("Stripe test checkout", () => {
     expect(await (await market("/api/library")).json()).toEqual([]);
     paid = true;
     expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: "paid" });
-    expect(await (await market("/api/library")).json()).toHaveLength(1);
+    for (refunded of [0, 100, 100, 400, 1299, 1299]) {
+      const full = refunded === 1299;
+      expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: full ? "refunded" : "paid" });
+      expect(await (await market("/api/library")).json()).toHaveLength(full ? 0 : 1);
+    }
   });
 });

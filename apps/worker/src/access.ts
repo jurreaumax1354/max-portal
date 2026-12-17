@@ -58,13 +58,13 @@ export async function staffCredentialIdentity(
   if (!header.startsWith("Bearer ") || header.length > 4096) return null;
   const token = header.slice(7);
   // Repository bootstrap credentials are public and must never authenticate remotely.
-  const allowBootstrap = isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  const allowBootstrap = env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
   const isBootstrap = BOOTSTRAP_TOKENS.some((entry) => token === entry.token);
   if (isBootstrap && !allowBootstrap) return null;
 
   if (
     token === DEV_BYPASS_TOKEN &&
-    isLocalDevelopmentRequest(request) &&
+    env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) &&
     !env.GOVERNOR_API_TOKEN &&
     !env.STAFF_CREDENTIALS
   ) {
@@ -119,7 +119,7 @@ export function staffStillConfigured(id: string, role: StaffRole, request: Reque
     const configured: unknown = JSON.parse(env.STAFF_CREDENTIALS ?? "[]");
     if (Array.isArray(configured) && configured.length <= 100 && configured.some((entry) => entry && entry.id === id && entry.role === role && typeof entry.tokenSha256 === "string" && /^[a-f0-9]{64}$/.test(entry.tokenSha256))) return true;
   } catch { /* Invalid configuration does not authorize a session. */ }
-  const local = isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  const local = env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
   return local && ((id === "dev-bypass" && role === "Governor" && !env.GOVERNOR_API_TOKEN && !env.STAFF_CREDENTIALS) || BOOTSTRAP_TOKENS.some((entry) => entry.id === id && entry.role === role));
 }
 export async function protectPortal(

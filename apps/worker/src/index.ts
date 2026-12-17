@@ -1,3 +1,5 @@
+import { commandPath, missionControl } from "./mission-control";
+import { evidencePath, financialEvidence } from "./financial-evidence";
 import { sportsReview } from "./routes/sports-review.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { runScheduledSportsJob } from "./scheduled.js";
@@ -114,6 +116,8 @@ export default {
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
       }
+      if (path === commandPath && env.ENVIRONMENT === "local-evidence") return missionControl(request, env);
+      if (path === evidencePath && env.ENVIRONMENT === "local-evidence") return financialEvidence(request, env);
       if (path.startsWith("/api/sports/research/")) {
         const response = await sportsReview(request, env.DB, access, env.SPORTS_TWIN_LIBRARY);
         headers.forEach((value, key) => response.headers.set(key, value));

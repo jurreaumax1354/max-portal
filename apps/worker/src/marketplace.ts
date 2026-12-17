@@ -36,7 +36,10 @@ async function owned(env: Env, customerId: string, releaseId: string) {
     .first();
 }
 
-export async function settleOrder(env: Env, userId: string, order: Order) {
+export async function settleOrder(env: Env, userId: string, order: Order, purpose: "poll" | "delivery" = "poll") {
+  const delivery = purpose === "delivery";
+  if (delivery && order.status === "paid" && order.price_minor > 0 && (!order.provider_ref || !env.PAYMENTS))
+    throw new Error("Missing payment verification");
   if (
     !env.PAYMENTS ||
     !order.provider_ref ||
@@ -49,7 +52,10 @@ export async function settleOrder(env: Env, userId: string, order: Order) {
   );
   await env.DB.prepare("UPDATE marketplace_orders SET checked_at=? WHERE id=?")
     .bind(Date.now(), order.id).run();
-  if (!res.ok) return order;
+  if (!res.ok) {
+    if (delivery) throw new Error("Payment verification unavailable");
+    return order;
+  }
   const evidence = await res.json() as {
     orderId?: unknown; amount?: unknown; currency?: unknown; status?: unknown; testMode?: unknown;
   };
@@ -57,9 +63,11 @@ export async function settleOrder(env: Env, userId: string, order: Order) {
     (evidence.testMode === true && env.ENVIRONMENT !== "staging") ||
     evidence.orderId !== order.id || evidence.amount !== order.price_minor ||
     evidence.currency !== order.currency ||
-    !["pending", "paid", "failed", "refunded"].includes(String(evidence.status))
+    typeof evidence.status !== "string" || !["pending", "paid", "failed", "refunded"].includes(evidence.status)
   ) throw new Error("Payment evidence mismatch");
-  const next = String(evidence.status);
+  const next = evidence.status;
+  if (delivery && order.status === "paid" && next !== "paid" && next !== "refunded")
+    throw new Error("Payment verification inconclusive");
   if (next === "pending" || (order.status === "paid" && next !== "refunded")) return order;
   await env.DB.batch([
     env.DB.prepare("UPDATE marketplace_orders SET status=? WHERE id=? AND customer_id=? AND (status='pending' OR (status='paid' AND ?='refunded'))")
@@ -70,6 +78,14 @@ export async function settleOrder(env: Env, userId: string, order: Order) {
   const stored = await env.DB.prepare("SELECT status FROM marketplace_orders WHERE id=?")
     .bind(order.id).first<{ status: string }>();
   return { ...order, status: stored?.status ?? order.status };
+}
+
+// Recheck at the delivery boundary even if the customer never reopened the order.
+export async function refreshDeliveryPayment(env: Env, customerId: string, releaseId: string) {
+  const order = await env.DB.prepare(
+    "SELECT * FROM marketplace_orders WHERE customer_id=? AND release_id=? AND status='paid'",
+  ).bind(customerId, releaseId).first<Order>();
+  return order && (await settleOrder(env, customerId, order, "delivery")).status === "paid";
 }
 
 export async function marketplaceApi(request: Request, env: Env): Promise<Response> {
@@ -187,7 +203,7 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     }
     const order = await env.DB.prepare("SELECT * FROM marketplace_orders WHERE customer_id=? AND release_id=?")
       .bind(user.id, release.id).first<Order>();
-    if (order?.provider_ref) await settleOrder(env, user.id, order);
+    if (order) await settleOrder(env, user.id, order, path === "/api/downloads" ? "delivery" : "poll");
     if (!(await owned(env, user.id, release.id))) return json({ error: "This product is not in your library" }, 403);
     if (path === "/api/reviews") {
       if (!Number.isInteger(body.rating) || Number(body.rating) < 1 || Number(body.rating) > 5 || typeof body.body !== "string" || body.body.trim().length < 5 || body.body.length > 2000)

@@ -15,7 +15,7 @@ import StudyImport from "./StudyImport";
 import { replayAt } from "./study";
 import SquareBoard from "./SquareBoard";
 
-export default function MaxChess() {
+export default function MaxChess({ worldDistrict = false }: { worldDistrict?: boolean }) {
   useEffect(() => {
     if (location.hash === "#validation") document.getElementById("validation")?.scrollIntoView();
   }, []);
@@ -198,7 +198,7 @@ export default function MaxChess() {
             <option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option>
           </select></label>
           <div className="chess-actions"><a href="#studio" onClick={() => setManualSeek(value => value + 1)}>Analyze this position</a><a href="#import-review">Prepare a review</a></div>
-          <SharePosition key={source} snapshot={snapshot} />
+          {!worldDistrict && <SharePosition key={source} snapshot={snapshot} />}
         </aside>
       </section>
 

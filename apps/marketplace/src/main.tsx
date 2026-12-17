@@ -1,3 +1,4 @@
+import { commerceReturn } from "./world/commerce/catalog";
 import { lazy, Suspense, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -7,6 +8,7 @@ import {
   Route,
   Routes,
   useMatch,
+  useLocation,
   useParams,
   useNavigate,
   useSearchParams,
@@ -16,11 +18,14 @@ import { request, post, price, type Item } from "./api";
 import { UnifiedHUD } from "./components/UnifiedHUD";
 import { SellerSubmissions } from "./components/SellerSubmissions";
 import { ArtStudio } from "./components/ArtStudio";
-import { MarketplaceWorld } from "./components/MarketplaceWorld";
+
 import "./style.css";
+import "./components/marketplace-world.css";
 import { isString, useTabDraft } from "../../pages/src/hooks/useTabDraft";
 
 const MaxChess = lazy(() => import("./chess/MaxChess"));
+const MarketplaceWorld = lazy(() => import("./components/MarketplaceWorld").then(module => ({ default: module.MarketplaceWorld })));
+const WorldExperience = lazy(() => import("./world/WorldExperience"));
 
 const categories = [
   ["games", "Games", "Play something extraordinary", "◈"],
@@ -210,6 +215,7 @@ function Catalog({ category = "products" }: { category?: string }) {
 
 function Product() {
   const { slug } = useParams();
+  const returnToWorld = commerceReturn(useLocation().state?.worldReturn, slug);
   const load = useCallback(
     (signal: AbortSignal) =>
       request<Item & { reviews: { name: string; rating: number; body: string }[] }>(
@@ -243,6 +249,7 @@ function Product() {
 
   return (
     <>
+      {returnToWorld && <Link className="button" to={returnToWorld}>Return to product inspection</Link>}
       <Status {...state} />
       {state.data && (
         <>
@@ -618,12 +625,13 @@ function Creator() {
 function MarketplaceExperience() {
   const navigate = useNavigate();
   const chessRoute = useMatch("/max-chess");
+  const immersiveRoute = useMatch("/world/*");
   const [worldOpen, setWorldOpen] = useState(() => window.location.pathname === "/");
   function openDestination(path: string) { navigate(path); setWorldOpen(false); window.scrollTo(0, 0); }
   return <>
-    <MarketplaceWorld staticBackdrop={!!chessRoute && !worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} />
-    <div className={`marketplace-shell ${worldOpen ? "world-open" : ""}`}>
-      {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
+    {!immersiveRoute && <Suspense fallback={null}><MarketplaceWorld staticBackdrop={!!chessRoute && !worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} /></Suspense>}
+    <div className={`marketplace-shell ${!immersiveRoute && worldOpen ? "world-open" : ""}`}>
+      {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner" role="region" aria-label="Preview notice">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
       <a className="skip" href="#main" onClick={() => setWorldOpen(false)}>
         Skip to content
       </a>
@@ -632,16 +640,17 @@ function MarketplaceExperience() {
           MAX<span>DISCOVER YOUR NEXT</span>
         </Link>
         <nav aria-label="Main navigation">
-          {categories.map(([slug, title]) => (
+          {categories.filter(([slug]) => !immersiveRoute || slug !== "art").map(([slug, title]) => (
             <NavLink key={slug} to={`/${slug}`}>
               {title}
             </NavLink>
           ))}
           <NavLink to="/hud">HUD</NavLink>
-          <NavLink to="/art/studio">Art Studio</NavLink>
+          {!immersiveRoute && <NavLink to="/art/studio">Art Studio</NavLink>}
           <NavLink to="/max-chess">MAX-CHESS</NavLink>
+          <NavLink to="/world">MAX World</NavLink>
         </nav>
-        <button className="world-return" type="button" onClick={() => { setWorldOpen(value => !value); window.scrollTo(0, 0); }}>{worldOpen ? "Return to page" : "Explore 3D world"}</button>
+        {!immersiveRoute && <button className="world-return" type="button" onClick={() => { setWorldOpen(value => !value); window.scrollTo(0, 0); }}>{worldOpen ? "Return to page" : "Explore 3D world"}</button>}
         <div className="account-nav">
           <Link to="/sell">Sell</Link>
           <Link to="/library">Library</Link>
@@ -660,6 +669,7 @@ function MarketplaceExperience() {
               element={<Catalog category={slug} />}
             />
           ))}
+          <Route path="world/*" element={<Suspense fallback={<p role="status">Loading world…</p>}><WorldExperience /></Suspense>} />
           <Route path="hud" element={<UnifiedHUD />} />
           <Route path="art/studio" element={<ArtStudio />} />
           <Route path="max-chess" element={<Suspense fallback={<p role="status">Loading MAX-CHESS…</p>}><MaxChess /></Suspense>} />
