@@ -1,0 +1,18 @@
+.mission-control { overflow-wrap: anywhere; min-width: 0; }
+.mission-control summary { cursor: pointer; padding-block: .55rem; font-weight: 600; }
+.mission-control fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .8rem;
+  align-items: end;
+  border: 0;
+  padding: 1rem 0;
+  min-width: 0;
+}
+.mission-control fieldset label { display: grid; gap: .35rem; flex: 1 1 15rem; min-width: 0; }
+.mission-control :is(input, select) { max-width: 100%; min-width: 0; }
+.mission-control article { border-top: 1px solid var(--portal-border); margin-top: 1rem; }
+.mission-control td:first-child { white-space: normal; min-width: 16rem; }
+.mission-control td p { max-width: 65ch; }
+.mission-control .table-wrap { max-height: 24rem; }
+.mission-control thead th { position: sticky; top: 0; background: var(--portal-surface, #121b29); }

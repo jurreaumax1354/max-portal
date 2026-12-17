@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { api } from "../api/client";
 import type { MarketplaceOperations as Data } from "../api/universe";
 import { useApi } from "../hooks/useApi";
@@ -7,6 +7,9 @@ import { AsyncState } from "../components/AsyncState";
 import { SellerReview } from "../components/SellerReview";
 import { OwnerUpload } from "../components/OwnerUpload";
 import { useGovernor } from "../layouts/GovernorLayout";
+const Command = import.meta.env.VITE_MMOS_LOCAL_EVIDENCE === "true" ? lazy(() => import("../components/MissionControl")) : null;
+const Register = import.meta.env.VITE_MMOS_LOCAL_EVIDENCE === "true" ? lazy(() => import("../components/FinancialEvidence")) : null;
+const Drill = import.meta.env.DEV ? lazy(() => import("../components/OperatingDrill")) : null;
 const load = (signal?: AbortSignal) =>
   api<Data>("/api/marketplace/operations", { signal });
 
@@ -40,11 +43,14 @@ export default function MarketplaceOperations() {
           <Link to="/portal/publishing">Publishing queue ↗</Link>
         </div>
       </div>
+      {Command && role === "Governor" && actorId !== "dev-bypass" && <Suspense fallback={<p>Loading command…</p>}><Command key={actorId} /></Suspense>}
       {role === "Governor" && <OwnerUpload key={actorId} actorId={actorId} onComplete={() => setSubmissionRevision(value => value + 1)} />}
       {role === "Governor" && <section className="panel">
         <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide submissions" : "Review submissions"}</button>
         {showSubmissions && <SellerReview key={submissionRevision} />}
       </section>}
+      {Drill && role === "Governor" && <Suspense fallback={<p>Loading exercise…</p>}><Drill key={actorId} /></Suspense>}
+      {Register && role === "Governor" && actorId !== "dev-bypass" && <Suspense fallback={<p>Loading register…</p>}><Register key={actorId} /></Suspense>}
       <AsyncState {...state} retry={state.reload} />
       {state.data && (
         <>
@@ -110,7 +116,7 @@ export default function MarketplaceOperations() {
                     {r.productId} · {r.currency}
                   </span>
                   <strong>
-                    {r.paidMinor} settled · {r.refundedMinor} refunded
+                    {r.paidMinor} paid order face value · {r.refundedMinor} face value of orders marked refunded (actual refunds and settlement unknown)
                   </strong>
                 </div>
               ))}

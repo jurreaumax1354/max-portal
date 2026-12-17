@@ -1,3 +1,5 @@
+import { refundPosition } from "../../../icvs/mmos/refunds";
+
 interface Env {
   DB: D1Database;
   STRIPE_SECRET_KEY: string;
@@ -73,22 +75,41 @@ async function checkout(request: Request, env: Env) {
   return json({ id: session.id, url: session.url, testMode: true });
 }
 
+type ExpectedSession = Pick<PaymentRow, "order_id" | "amount" | "currency" | "session_id">;
+
+function verifySession(row: ExpectedSession, session: Record<string, unknown>) {
+  if (!row.session_id || session.id !== row.session_id || session.livemode !== false ||
+      session.client_reference_id !== row.order_id || !record(session.metadata) ||
+      session.metadata.orderId !== row.order_id || session.amount_total !== row.amount ||
+      session.currency !== row.currency.toLowerCase()) throw new Error("Payment evidence mismatch");
+}
+
+// Internal reconciliation snapshot. Keep the checkout HTTP contract unchanged.
+export function verifiedCapture(row: ExpectedSession, session: Record<string, unknown>) {
+  verifySession(row, session);
+  const intent = session.payment_intent;
+  const charge = record(intent) ? intent.latest_charge : null;
+  if (session.payment_status !== "paid" ||
+      session.status !== "complete" || !record(intent) || intent.livemode !== false || intent.status !== "succeeded" ||
+    !record(charge) || charge.livemode !== false || charge.status !== "succeeded" || charge.paid !== true ||
+    charge.amount !== row.amount || charge.currency !== row.currency.toLowerCase() ||
+    typeof charge.id !== "string" || !charge.id.trim() || charge.captured !== true || charge.amount_captured !== row.amount ||
+    typeof charge.amount_refunded !== "number") throw new Error("Invalid charge evidence");
+  const position = refundPosition(row.amount, charge.amount_refunded);
+  if (charge.refunded !== (position.status === "refunded")) throw new Error("Refund status mismatch");
+  return Object.freeze({ ...position, orderId: row.order_id, currency: row.currency, captureId: charge.id });
+}
+
 async function payment(id: string, env: Env) {
   if (!/^cs_test_[A-Za-z0-9]+$/.test(id)) return json({ error: "Not found" }, 404);
   const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE session_id=?").bind(id).first<PaymentRow>();
   if (!row) return json({ error: "Not found" }, 404);
   const session = await stripe(env, `checkout/sessions/${encodeURIComponent(id)}?expand%5B%5D=payment_intent.latest_charge`);
-  if (session.id !== id || session.client_reference_id !== row.order_id || !record(session.metadata) || session.metadata.orderId !== row.order_id ||
-      session.amount_total !== row.amount || session.currency !== row.currency.toLowerCase()) throw new Error("Payment evidence mismatch");
   let status = session.status === "expired" ? "failed" : "pending";
   if (session.payment_status === "paid") {
-    const intent = session.payment_intent;
-    const charge = record(intent) ? intent.latest_charge : null;
-    if (!record(intent) || intent.livemode !== false || intent.status !== "succeeded" ||
-        !record(charge) || charge.livemode !== false || charge.status !== "succeeded" || charge.paid !== true ||
-        charge.amount !== row.amount || charge.currency !== row.currency.toLowerCase() ||
-        typeof charge.amount_refunded !== "number" || charge.amount_refunded < 0 || charge.amount_refunded > row.amount) throw new Error("Invalid charge evidence");
-    status = charge.amount_refunded > 0 ? "refunded" : "paid";
+    status = verifiedCapture(row, session).status;
+  } else {
+    verifySession(row, session);
   }
   return json({ orderId: row.order_id, amount: row.amount, currency: row.currency, status, testMode: true });
 }

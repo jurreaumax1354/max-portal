@@ -1,0 +1,10 @@
+.commerce-district :focus-visible { outline:2px solid #f1dc95; outline-offset:3px; }
+.commerce-district button { min-height:44px; }
+.commerce-actions,.commerce-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:14px 0; }
+.commerce-controls button[aria-pressed=true] { background:#d6e8ae; color:#142c23; }
+.commerce-products { list-style:none; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,195px),1fr)); gap:12px; }
+.commerce-products > li,.commerce-inspection { padding:16px; border:1px solid #759889; border-radius:14px; background:#223a31; overflow-wrap:anywhere; }
+.commerce-products button { max-width:100%; text-align:left; white-space:normal; }
+.commerce-products p { margin:8px 0 0; }
+.commerce-preview { display:block; max-width:100%; max-height:320px; object-fit:contain; }
+.commerce-no-media { padding:12px; border-left:2px solid #9fbbab; }

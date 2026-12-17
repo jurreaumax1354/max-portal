@@ -1,3 +1,4 @@
+import { refreshDeliveryPayment } from "./marketplace";
 import type { Env } from "./types";
 import { customer, readObject } from "./customer-auth";
 
@@ -123,7 +124,8 @@ async function logInvalidAttemptIfKnown(
   if (known) await logAudit(env, request, customerId, releaseId, "INVALID_SIGNATURE");
 }
 
-async function activeEntitlement(env: Env, customerId: string, releaseId: string) {
+export async function activeEntitlement(env: Env, customerId: string, releaseId: string) {
+  if (!(await refreshDeliveryPayment(env, customerId, releaseId))) return null;
   return env.DB.prepare(
     `SELECT 1
      FROM customer_library l
@@ -217,6 +219,11 @@ export async function resolveMarketplaceDownloadGrant(
   if (expiresAt > now + GRANT_TTL_SECONDS)
     return new Response("Invalid download expiry", { status: 403 });
 
+  // The signed URL proves issuance, not the identity of the current visitor.
+  const user = await customer(request, env);
+  if (user?.id !== customerId)
+    return new Response("Download access denied", { status: 403 });
+
   const release = await env.DB.prepare(
     `SELECT r.id, r.title, r.download_ref FROM marketplace_releases r
      WHERE r.id=? AND r.withdrawn_at IS NULL`,
@@ -232,6 +239,11 @@ export async function resolveMarketplaceDownloadGrant(
   if (!env.DOWNLOADS)
     return new Response("Download provider is unavailable", { status: 503 });
 
+  const remaining = expiresAt - Math.floor(Date.now() / 1000);
+  if (remaining <= 0) {
+    await logAudit(env, request, customerId, releaseId, "EXPIRED");
+    return new Response("Download link has expired", { status: 410 });
+  }
   const grant = await env.DOWNLOADS.fetch("https://downloads.internal/grant", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -239,7 +251,7 @@ export async function resolveMarketplaceDownloadGrant(
       customerId,
       releaseId,
       reference: release.download_ref,
-      expiresIn: 300,
+      expiresIn: Math.min(300, remaining),
     }),
     signal: AbortSignal.timeout(10_000),
   });

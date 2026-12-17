@@ -24,7 +24,7 @@ export default function Revenue() {
           <h1>
             Revenue<span className="title-dot">.</span>
           </h1>
-          <p>Verified marketplace orders and reported portfolio revenue.</p>
+          <p>Marketplace order status and reported portfolio revenue.</p>
         </div>
         <RefreshControl {...state} />
       </div>
@@ -32,7 +32,7 @@ export default function Revenue() {
       {state.data && (
         <>
           <section className="panel">
-            <h2>Marketplace payments</h2>
+            <h2>Marketplace order values</h2>
             {!state.data.currencies.length ? (
               <EmptyState>No marketplace orders recorded yet.</EmptyState>
             ) : (
@@ -41,8 +41,8 @@ export default function Revenue() {
                   <thead>
                     <tr>
                       <th>Currency</th>
-                      <th>Paid amount · minor units</th>
-                      <th>Refunded · minor units</th>
+                      <th>Paid order face value · minor units</th>
+                      <th>Face value of orders marked refunded · minor units</th>
                       <th>Paid orders</th>
                     </tr>
                   </thead>
@@ -60,17 +60,16 @@ export default function Revenue() {
               </div>
             )}
             <p className="muted">
-              All-time settled order amounts, excluding pending orders.
-              Currencies are kept separate. Figures update when orders are
-              reconciled with the payment provider.
+              These totals use original order prices. A partial refund can place
+              the full price in the refunded group. Actual refund amounts and
+              bank settlement are unavailable here.
             </p>
           </section>
           <section className="panel">
             <h2>Reported monthly portfolio revenue</h2>
             <strong>{money(state.data.reportedMonthlyUsd)}</strong>
             <p className="muted">
-              Existing reported USD inputs; separate from verified marketplace
-              payments.
+              Existing reported USD inputs; separate from marketplace order values.
             </p>
           </section>
         </>
