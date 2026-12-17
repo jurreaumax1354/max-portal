@@ -1,0 +1,57 @@
+Scope	File	Line	Source indicator
+reachable module	api/approvals.ts	8	{ method: "POST", headers: { Authorization: `Bearer ${token}` } },
+reachable module	api/approvals.ts	19	method: "POST",
+reachable module	api/bemax-commands.ts	4	export const runBemaxCommand = (command: string) => api<unknown>("/api/bemax/commands/preview", { method: "POST", body: JSON.stringify({ command }) });
+reachable module	api/bemax-commands.ts	5	export const previewBemaxCommand = (command: string) => api<BemaxCommandPreview>("/api/bemax/commands/preview", { method: "POST", body: JSON.stringify({ command }) });
+reachable module	api/bemax-commands.ts	6	export const executeBemaxCommand = (proposalId: string) => api<BemaxCommandExecution>("/api/bemax/commands/execute", { method: "POST", body: JSON.stringify({ proposalId, confirmation: true }), headers: { "Idempotency-Key": crypto.randomUUID() } });
+reachable module	api/bemax.ts	13	return api<BemaxConversation>("/api/bemax/conversations", { method: "POST", body: JSON.stringify({ title }) });
+reachable module	api/bemax.ts	22	return api<BemaxChatResponse>("/api/bemax/chat", { method: "POST", headers: { "Idempotency-Key": turnKey }, body: JSON.stringify({ conversationId, message, ...(webSearch ? { webSearch: true } : {}) }) });
+reachable module	api/bemax.ts	31	method: "POST", headers: { "Idempotency-Key": crypto.randomUUID() },
+reachable module	api/bemax.ts	39	return api<BemaxToolResult>("/api/bemax/tools/execute", { method: "POST", body: JSON.stringify({ toolId, input }) });
+reachable module	api/client.ts	44	const response = await fetch(`${API_URL}/api/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": session.pendingKey! }, body: JSON.stringify({ refreshToken: session.refreshToken }) });
+reachable module	api/client.ts	61	await api("/api/auth/revoke", { method: "POST", headers: { "Idempotency-Key": staffSession.revokeKey }, body: JSON.stringify({ sessionId: staffSession.sessionId }) });
+reachable module	api/operations.ts	34	method: "POST",
+outside active import graph	api/portalClient.ts	53	method: "POST",
+reachable module	api/projects.ts	22	return api<Project>("/api/projects", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(plan) });
+reachable module	api/projects.ts	24	export const startProject = (id:string,key:string) => api<Project>(`/api/projects/${encodeURIComponent(id)}/start`,{method:"POST",headers:{"Idempotency-Key":key},body:"{}"});
+reachable module	api/projects.ts	25	export const reviewProject = (id:string,stepId:string|null,reason:string,key:string,decision:"approved"|"rejected"="approved") => api<Project>(`/api/projects/${encodeURIComponent(id)}${stepId ? `/steps/${encodeURIComponent(stepId)}` : ""}/review`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({reason,decision})});
+reachable module	api/projects.ts	27	export const cancelProject = (id:string,reason:string,key:string) => api<Project>(`/api/projects/${encodeURIComponent(id)}/cancel`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({reason})});
+reachable module	api/projects.ts	29	export const retryProjectStep = (id:string,stepId:string,reason:string,key:string) => api<Project>(`/api/projects/${encodeURIComponent(id)}/steps/${encodeURIComponent(stepId)}/retry`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({reason})});
+reachable module	api/projects.ts	31	export const handoffProjectToFactory = (id:string,name:string,description:string,key:string) => api<{projectId:string;productId:string;replayed:boolean}>(`/api/projects/${encodeURIComponent(id)}/factory-handoff`,{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({name,description})});
+reachable module	api/projects.ts	33	export const createGamesProject = (name:string,key:string) => api<Project>("/api/projects",{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify(gamesProjectPlan(name))});
+reachable module	api/projects.ts	36	api<Project>("/api/projects",{method:"POST",headers:{"Idempotency-Key":key},body:JSON.stringify({template:MAX_LAYER,name,idea,format,conversationId})});
+reachable module	api/workflows.ts	19	export const createWorkflow = (name: string) => api<Workflow>("/api/workflows/create", { method: "POST", body: JSON.stringify({ name, module: "max-sport", workflow: "report-generation" }) });
+reachable module	api/workflows.ts	20	export const createResearchWorkflow = (name: string, requestId: string, autoExecute = false) => api<Workflow & { executionMode?: string }>("/api/workflows", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify({ name, module: "max-sport", type: "research", ...(autoExecute ? { autoExecute: true } : {}) }) });
+reachable module	api/workflows.ts	21	export const workflowAction = (id: string, action: "queue" | "requeue" | "cancel" | "archive", reason?: string) => api<{ success: boolean; workflowId: string; status: string }>(`/api/workflows/${action}/${encodeURIComponent(id)}`, { method: "POST", ...(action === "requeue" ? { body: JSON.stringify({ reason }) } : {}) });
+reachable module	api/workflows.ts	38	const runtimePost = <T>(path: string, key: string, body?: unknown) => api<T>(path, { method: "POST", headers: { "Idempotency-Key": key }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+reachable module	api/workflows.ts	58	try { record = await api<{ status: string }>("/api/registry/icvs", { method: "POST", body: JSON.stringify({ id: "research-icv", name: "Research ICV", role: "research", domain: "global", supervisor: "bemax", permissions: ["read"] }) }); }
+reachable module	api/workflows.ts	62	try { record = await api<{ status: string }>("/api/registry/icvs/research-icv/activate", { method: "POST" }); }
+reachable module	components/OwnerUpload.tsx	41	method: "POST", headers: { "Idempotency-Key": key },
+reachable module	components/SellerReview.tsx	21	await api(`${endpoint(item)}/${action}`, { method: "POST", body: JSON.stringify({ note: note[id] ?? "" }) });
+reachable module	components/SimulationRegistration.tsx	42	method: "POST",
+reachable module	components/SubstrateRecovery.tsx	36	await api(path, { method: "POST", body: JSON.stringify(body) });
+reachable module	components/bemax/SportsGameForm.tsx	34	method: "POST",
+reachable module	components/bemax/WorkflowRoutePreview.tsx	18	try { setResult(await api<RouteResult>("/api/router", { method: "POST", body: JSON.stringify({ message }) })); }
+reachable module	components/proof-world/ProofWorldPanel.tsx	36	const result = await api<WorldResponse>("/api/proof-worlds", { method: "POST", headers: { "Idempotency-Key": createKey }, body: JSON.stringify({ name: worldName, playerName }) });
+reachable module	components/proof-world/ProofWorldPanel.tsx	46	const result = await api<WorldResponse>(`/api/proof-worlds/${current.world.id}`, { method: "PATCH", body: JSON.stringify({ version: current.version, action }) });
+reachable module	components/proof-world/ProofWorldPanel.tsx	57	const result = await api<{ response: string; basedOnVersion: number }>(`/api/proof-worlds/${current.world.id}/agent`, { method: "POST", body: JSON.stringify({ version: current.version }) });
+reachable module	components/sports-observations/SportsObservations.tsx	41	method: "POST", headers: { "Idempotency-Key": requestKey },
+outside active import graph	hooks/useInstantSpace.ts	39	socket.send(JSON.stringify({ type: "auth", token: accessToken, peerId }));
+outside active import graph	hooks/useInstantSpace.ts	48	socket.send(JSON.stringify({ ...position, mode: modeRef.current }));
+outside active import graph	hooks/useInstantSpace.ts	92	socket.send(JSON.stringify({ ...position, mode: modeRef.current }));
+reachable module	layouts/GovernorLayout.tsx	56	const issued = await api<{ accessToken: string; refreshToken: string; sessionId: string; expiresIn: number }>("/api/auth/login", { method: "POST", body: JSON.stringify({ credential: token }) });
+reachable module	pages/Institute.tsx	110	{ method: "POST", body: JSON.stringify({ reason }) },
+reachable module	pages/Institute.tsx	352	method: "POST",
+reachable module	pages/Institute.tsx	507	{ method: "POST", body: "{}" },
+reachable module	pages/Settings.tsx	103	await mutate("/api/divisions", token, { name: divisionName });
+reachable module	pages/mission-control/components/SecurityOperations.tsx	19	await api(`/api/security/alerts/${encodeURIComponent(id)}/${operation}`, { method: "POST", body: JSON.stringify(body) });
+reachable module	pages/mission-control/components/SecurityOperations.tsx	94	try { await api("/api/auth/revoke",{method:"POST",headers:{"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({sessionId:id})}); sessions.reload(); }
+reachable module	pages/sports/PredictionStudio.tsx	20	await api("/api/sports/predict", { method: "POST", body: JSON.stringify({ gameId }) });
+reachable module	pages/sports/Research.tsx	217	method: "POST",
+reachable module	pages/sports/SimulationStudio.tsx	33	await api("/api/sports/simulate", { method: "POST", body: JSON.stringify({ gameId, runs, seed: replaySeed }) });
+outside active import graph	pages/sports/TwinStudio.tsx	543	method: "POST",
+outside active import graph	pages/sports/broadcast/Monitor.tsx	650	method: "POST",
+outside active import graph	pages/sports/broadcast/Notebook.tsx	141	method: "POST",
+outside active import graph	pages/sports/broadcast/Room.tsx	78	method: "POST",
+reachable module	spatial/SpatialWSManager.ts	57	socket.send(JSON.stringify({ type: "auth", token: this.token, peerId: this.peerId }));
+reachable module	spatial/SpatialWSManager.ts	98	this.ws.send(JSON.stringify(position));

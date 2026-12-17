@@ -1,0 +1,617 @@
+diff --git a/apps/worker/src/routes/api.ts b/apps/worker/src/routes/api.ts
+index 1bf2e47f3776f40413d3e8b0b95f9a056fdf2625..aed4ecf52a2f2f8a08817eb73c827a5c88f9f857 100644
+--- a/apps/worker/src/routes/api.ts
++++ b/apps/worker/src/routes/api.ts
+@@ -73,6 +73,9 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
+       return json({ error: "Method not allowed" }, 405);
+     const denied = await authorize(request, env);
+     if (denied) return denied;
++    const approver = await staffIdentity(request, env);
++    if (approver?.role !== "Governor" || !approver.id.trim() || !approver.sessionId)
++      return json({ error: "Governor session required" }, 403);
+     let note = "";
+     if (decision[2] === "override") {
+       try {
+@@ -112,8 +115,6 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
+     if (workflow) {
+       if (!env.FACTORY_ACTOR)
+         return json({ error: "Factory actor is unavailable" }, 503);
+-      const approver = await staffIdentity(request,env);
+-      if (approver?.role !== "Governor") return json({error:"Governor session required"},403);
+       return env.FACTORY_ACTOR.get(
+         env.FACTORY_ACTOR.idFromName(workflow.productId),
+       ).fetch("https://factory.internal/decision", {
+@@ -127,11 +128,27 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
+         }),
+       });
+     }
+-    const result = await env.DB.prepare(
+-      "UPDATE approvals SET status = ?, decision_note = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'",
+-    )
+-      .bind(status, note, id)
+-      .run();
++    // Keep the decision and its attribution in one D1 transaction. changes()
++    // links the audit insert to the immediately preceding conditional update.
++    const [result] = await env.DB.batch([
++      env.DB.prepare(`UPDATE approvals SET status=?, decision_note=?,
++          decided_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
++        WHERE id=? AND status='pending' AND decided_at IS NULL
++          AND NOT EXISTS (SELECT 1 FROM workflow_approvals WHERE approval_id=approvals.id)
++          AND EXISTS (SELECT 1 FROM products WHERE id=approvals.product_id
++            AND julianday(updated_at)<=julianday(approvals.created_at)
++            AND julianday(approvals.created_at)<=julianday('now'))
++          AND EXISTS (SELECT 1 FROM staff_sessions WHERE id=? AND user_id=?
++            AND role='Governor' AND revoked_at IS NULL
++            AND expires_at>(julianday('now')-2440587.5)*86400000)`)
++        .bind(status, note, id, approver.sessionId, approver.id),
++      env.DB.prepare(`INSERT INTO security_audit(id,event_type,actor,role,resource,details,created_at)
++        SELECT 'legacy-decision-'||id,'legacy_approval_decided',?,'Governor',id,
++          json_object('sessionId',?,'productId',product_id,'request',action,
++            'action',?,'previous','pending','outcome',status,'requestedAt',created_at),decided_at
++        FROM approvals WHERE id=? AND changes()=1`)
++        .bind(approver.id, approver.sessionId, decision[2], id),
++    ]);
+     if (result.meta.changes === 0) {
+       const exists = await env.DB.prepare(
+         "SELECT id FROM approvals WHERE id = ?",
+@@ -141,7 +158,7 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
+       return json(
+         {
+           error: exists
+-            ? "Approval has already been decided"
++            ? "Approval has already been decided or is no longer current"
+             : "Approval not found",
+         },
+         exists ? 409 : 404,
+diff --git a/apps/worker/src/routes/bemax-commands.ts b/apps/worker/src/routes/bemax-commands.ts
+index 30a172fe3beb524a94a7b046fe689a535e0aba25..0c5b828de24933f757e36318861259095711532a 100644
+--- a/apps/worker/src/routes/bemax-commands.ts
++++ b/apps/worker/src/routes/bemax-commands.ts
+@@ -105,7 +105,8 @@ async function currentSnapshot(request: Request, env: Env, intent: Intent): Prom
+     const rows = await response.json() as Array<{ id?: unknown; status?: unknown }>;
+     const approval = rows.find((row) => row.id === intent.input.id);
+     if (!approval) throw new Error("Approval is not pending or does not exist");
+-    return JSON.stringify({ id: approval.id, status: approval.status });
++    // Bind confirmation to the full queue entry without copying its content into the audit.
++    return JSON.stringify({ id: approval.id, status: approval.status, requestHash: await hash(JSON.stringify(approval)) });
+   }
+   return JSON.stringify({ kind: "new-resource", inputHash: await hash(JSON.stringify(intent.input)) });
+ }
+@@ -215,7 +216,8 @@ export async function bemaxCommandsApi(request: Request, env: Env, localHistory?
+     }
+     if (await currentSnapshot(request, env, intent) !== proposal.snapshot_json) return json({ error: "Target changed since preview; request a fresh preview" }, 409);
+   } catch (error) { return json({ error: error instanceof Error ? error.message : "Unable to revalidate target" }, 409); }
+-  const claim = await env.DB.prepare("UPDATE bemax_command_proposals SET status='executing',updated_at=? WHERE id=? AND actor_id=? AND status='pending'").bind(now(), proposal.id, identity.id).run();
++  const claimedAt = now();
++  const claim = await env.DB.prepare("UPDATE bemax_command_proposals SET status='executing',updated_at=? WHERE id=? AND actor_id=? AND status='pending' AND expires_at>?").bind(claimedAt, proposal.id, identity.id, claimedAt).run();
+   if (claim.meta.changes !== 1) return json({ error: "Proposal was already claimed" }, 409);
+   await audit(env, identity.id, proposal.id, intent.toolId, "confirmed", { snapshot: proposal.snapshot_json });
+   try {
+diff --git a/apps/worker/src/security-audit.ts b/apps/worker/src/security-audit.ts
+index 9b6cafb21694b3f567343851c23df17286c719bb..259cca73824da6bdc22df2ccd79f89a9e8fa0182 100644
+--- a/apps/worker/src/security-audit.ts
++++ b/apps/worker/src/security-audit.ts
+@@ -51,7 +51,7 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
+   }
+   await env.DB.batch(statements);
+ }
+-export const visibleAudit = "(actor=? OR (COALESCE(resource,'')!='staff.session' AND event_type NOT IN ('factory_authorized','factory_decision_authorized')))";
++export const visibleAudit = "(actor=? OR (COALESCE(resource,'')!='staff.session' AND event_type NOT IN ('factory_authorized','factory_decision_authorized','legacy_approval_decided')))";
+ export async function getSecuritySummary(env: Env, viewer: string) {
+   const now = Date.now();
+   const day = new Date(now - 86400000).toISOString();
+diff --git a/apps/worker/test/product-decisions.test.ts b/apps/worker/test/product-decisions.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..401cd93dedeae04d96b7cb8e480faf221ed9474b
+--- /dev/null
++++ b/apps/worker/test/product-decisions.test.ts
+@@ -0,0 +1,323 @@
++import {
++  applyD1Migrations,
++  createExecutionContext,
++  env,
++  waitOnExecutionContext,
++} from "cloudflare:test";
++import type { D1Migration } from "@cloudflare/vitest-plugin";
++import { beforeAll, expect, it } from "vitest";
++import worker from "../src/index";
++import { signStaffJwt } from "../src/staff-jwt";
++import type { Env } from "../src/types";
++
++const local = {
++  ...env,
++  STAFF_JWT_SECRET: crypto.randomUUID(),
++} as unknown as Env & { TEST_MIGRATIONS: D1Migration[] };
++const db = local.DB;
++beforeAll(() => applyD1Migrations(db, local.TEST_MIGRATIONS));
++
++async function fixture() {
++  const id = crypto.randomUUID();
++  await db.batch([
++    db
++      .prepare("INSERT INTO products(id,name,stage) VALUES(?,?,'Ready')")
++      .bind(id, id),
++    db
++      .prepare(
++        "INSERT INTO approvals(id,product_id,action,priority,risk) VALUES(?,?,'Publish','High','Low')",
++      )
++      .bind(id, id),
++  ]);
++  const row = () =>
++    db
++      .prepare(
++        `SELECT a.status,a.decided_at,a.decision_note,p.stage FROM approvals a
++    JOIN products p ON a.product_id=p.id WHERE a.id=?`,
++      )
++      .bind(id)
++      .first();
++  const events = async () =>
++    (
++      await db
++        .prepare(
++          "SELECT * FROM security_audit WHERE resource=? AND event_type='legacy_approval_decided'",
++        )
++        .bind(id)
++        .all<{
++          actor: string;
++          role: string;
++          details: string;
++          created_at: string;
++        }>()
++    ).results;
++  async function decide(
++    token: string,
++    action = "approve",
++    reason = "Synthetic override",
++    bindings: Env = local,
++  ) {
++    const ctx = createExecutionContext();
++    const response = await worker.fetch(
++      new Request(`https://portal.test/api/approvals/${id}/${action}`, {
++        method: "POST",
++        headers: {
++          "Content-Type": "application/json",
++          Authorization: "Bearer " + token,
++        },
++        body: JSON.stringify({ reason }),
++      }),
++      bindings,
++      ctx,
++    );
++    await waitOnExecutionContext(ctx);
++    return response.status;
++  }
++  return { id, row, events, decide };
++}
++
++async function governor(userId = "governor") {
++  const sessionId = crypto.randomUUID();
++  await db
++    .prepare(
++      "INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)",
++    )
++    .bind(sessionId, userId, Date.now(), Date.now() + 60000)
++    .run();
++  const token = await signStaffJwt(local, {
++    userId,
++    sessionId,
++    role: "Governor",
++    tokenId: crypto.randomUUID(),
++  });
++  return { sessionId, token, userId };
++}
++
++it.each([
++  ["approve", "approved"],
++  ["reject", "rejected"],
++  ["override", "overridden"],
++])("attributes %s exactly once without executing", async (action, status) => {
++  const f = await fixture(),
++    g = await governor("second-governor");
++  if (action === "override")
++    expect(await f.decide(g.token, action, "short")).toBe(400);
++  expect(await f.decide(g.token, action)).toBe(200);
++  expect(await f.decide(g.token, action)).toBe(409);
++  expect(
++    await f.decide(g.token, action === "approve" ? "reject" : "approve"),
++  ).toBe(409);
++  const events = await f.events();
++  expect(events).toHaveLength(1);
++  const [event] = events;
++  expect(event).toMatchObject({ actor: g.userId, role: "Governor" });
++  expect(JSON.parse(event!.details)).toMatchObject({
++    sessionId: g.sessionId,
++    productId: f.id,
++    action,
++    outcome: status,
++    previous: "pending",
++    request: "Publish",
++  });
++  expect(await f.row()).toEqual({
++    status,
++    stage: "Ready",
++    decided_at: event!.created_at,
++    decision_note: action === "override" ? "Synthetic override" : "",
++  });
++});
++
++it("records only the winning concurrent decision and its issuer", async () => {
++  const f = await fixture(),
++    a = await governor(),
++    b = await governor("second-governor");
++  const results = await Promise.all([
++    f.decide(a.token),
++    f.decide(b.token, "reject"),
++  ]);
++  const winner = results[0] === 200 ? a : b;
++  expect(results.sort()).toEqual([200, 409]);
++  const events = await f.events();
++  expect(events).toHaveLength(1);
++  expect(events[0]!.actor).toBe(winner.userId);
++  expect(JSON.parse(events[0]!.details)).toMatchObject({
++    sessionId: winner.sessionId,
++    outcome: winner === a ? "approved" : "rejected",
++  });
++});
++
++it("denies absent session, wrong role, withdrawn configuration and invalid session context", async () => {
++  const f = await fixture(),
++    g = await governor("second-governor");
++  expect(await f.decide(local.GOVERNOR_API_TOKEN!)).toBe(403);
++  expect(await f.decide("synthetic-operator-token")).toBe(403);
++  expect(
++    await f.decide(g.token, "reject", "", {
++      ...local,
++      STAFF_CREDENTIALS: "[]",
++    }),
++  ).toBe(401);
++  for (const update of [
++    "user_id='other'",
++    "user_id='second-governor',expires_at=0",
++    "expires_at=9999999999999,revoked_at=1",
++  ]) {
++    await db
++      .prepare("UPDATE staff_sessions SET " + update + " WHERE id=?")
++      .bind(g.sessionId)
++      .run();
++    expect(await f.decide(g.token)).toBe(401);
++  }
++  expect(await f.row()).toMatchObject({ status: "pending" });
++  expect(await f.events()).toEqual([]);
++});
++
++it("refuses a request superseded by a later product revision", async () => {
++  const f = await fixture(),
++    g = await governor();
++  await db
++    .prepare("UPDATE approvals SET created_at='2000-01-01' WHERE id=?")
++    .bind(f.id)
++    .run();
++  expect(await f.decide(g.token)).toBe(409);
++  expect(await f.row()).toMatchObject({ status: "pending" });
++  expect(await f.events()).toEqual([]);
++});
++
++it("rolls back the decision if the unique audit record cannot be written", async () => {
++  const f = await fixture(),
++    g = await governor();
++  await db
++    .prepare(
++      "INSERT INTO security_audit(id,event_type,created_at) VALUES(?,'fixture',CURRENT_TIMESTAMP)",
++    )
++    .bind("legacy-decision-" + f.id)
++    .run();
++  expect(await f.decide(g.token)).toBeGreaterThanOrEqual(400);
++  expect(await f.row()).toMatchObject({ status: "pending", decided_at: null });
++  expect(await f.events()).toEqual([]);
++});
++
++async function command(token: string, body: Record<string, unknown>) {
++  const ctx = createExecutionContext();
++  const path = "command" in body ? "preview" : "execute";
++  const res = await worker.fetch(
++    new Request("https://portal.test/api/bemax/commands/" + path, {
++      method: "POST",
++      headers: {
++        Authorization: "Bearer " + token,
++        "Content-Type": "application/json",
++        "Idempotency-Key": crypto.randomUUID(),
++      },
++      body: JSON.stringify(body),
++    }),
++    local,
++    ctx,
++  );
++  await waitOnExecutionContext(ctx);
++  return {
++    status: res.status,
++    body: (await res.json()) as { proposalId: string; replayed: boolean },
++  };
++}
++
++it("rechecks ownership, expires old proposals, and replays the same receipt without deciding twice", async () => {
++  const f = await fixture(),
++    a = await governor(),
++    b = await governor("second-governor");
++  const preview = () =>
++    command(a.token, { command: "reject approval " + f.id });
++  const old = await preview();
++  expect(old.status).toBe(201);
++  const confirm = { proposalId: old.body.proposalId, confirmation: true };
++  expect((await command(b.token, confirm)).status).toBe(404);
++  await db
++    .prepare(
++      "UPDATE bemax_command_proposals SET expires_at='2000-01-01' WHERE id=?",
++    )
++    .bind(confirm.proposalId)
++    .run();
++  expect((await command(a.token, confirm)).status).toBe(409);
++  expect(await f.events()).toEqual([]);
++  confirm.proposalId = (await preview()).body.proposalId;
++  expect(await command(a.token, confirm)).toMatchObject({
++    status: 200,
++    body: { replayed: false },
++  });
++  expect(await command(a.token, confirm)).toMatchObject({
++    status: 200,
++    body: { replayed: true },
++  });
++  expect(await f.events()).toHaveLength(1);
++  expect(await f.row()).toMatchObject({ status: "rejected", stage: "Ready" });
++});
++
++it("requires a new preview after the pending request changes", async () => {
++  const f = await fixture(),
++    g = await governor();
++  const preview = await command(g.token, {
++    command: "approve approval " + f.id,
++  });
++  expect(preview.status).toBe(201);
++  await db
++    .prepare("UPDATE approvals SET action='Different request' WHERE id=?")
++    .bind(f.id)
++    .run();
++  expect(
++    (
++      await command(g.token, {
++        proposalId: preview.body.proposalId,
++        confirmation: true,
++      })
++    ).status,
++  ).toBe(409);
++  expect(await f.row()).toMatchObject({ status: "pending" });
++  expect(await f.events()).toEqual([]);
++});
++
++it("fences revocation between identity resolution and the actual decision transaction", async () => {
++  const f = await fixture(),
++    g = await governor();
++  let revoked = false;
++  const fenced = new Proxy(db, {
++    get(target, key) {
++      if (key === "batch")
++        return async (statements: D1PreparedStatement[]) => {
++          revoked = true;
++          await target
++            .prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?")
++            .bind(Date.now(), g.sessionId)
++            .run();
++          return target.batch(statements);
++        };
++      const value = Reflect.get(target, key);
++      return typeof value === "function" ? value.bind(target) : value;
++    },
++  });
++  expect(await f.decide(g.token, "approve", "", { ...local, DB: fenced })).toBe(
++    409,
++  );
++  expect(revoked).toBe(true);
++  expect(await f.events()).toEqual([]);
++  expect(await f.row()).toMatchObject({ status: "pending" });
++});
++
++it("keeps decision session metadata out of another Governor's audit feed", async () => {
++  const f = await fixture(),
++    g = await governor(),
++    other = await governor("second-governor");
++  expect(await f.decide(g.token)).toBe(200);
++  for (const user of [g, other]) {
++    const ctx = createExecutionContext();
++    const res = await worker.fetch(
++      new Request("https://portal.test/api/security/audit?resource=" + f.id, {
++        headers: { Authorization: "Bearer " + user.token },
++      }),
++      local,
++      ctx,
++    );
++    await waitOnExecutionContext(ctx);
++    expect(res.status).toBe(200);
++    expect((await res.text()).includes(g.sessionId)).toBe(user === g);
++  }
++});
+diff --git a/tests/fixtures/portal-readonly-browser.mjs b/tests/fixtures/portal-readonly-browser.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..11dc9df286c8d4bd955540ce7b468af2de2d95c0
+--- /dev/null
++++ b/tests/fixtures/portal-readonly-browser.mjs
+@@ -0,0 +1,49 @@
++// Attach only to the shared test browser; do not intercept or supply API successes.
++import { chromium, expect } from "@playwright/test";
++import assert from "node:assert/strict";
++
++const browser = await chromium.connectOverCDP(
++  process.env.PLAYWRIGHT_SHARED_CDP,
++);
++const page = await browser.contexts()[0].newPage();
++const base = "http://127.0.0.1:5183";
++try {
++  const external = [];
++  await page.route("**/*", (route) => {
++    if (new URL(route.request().url()).origin === base) return route.continue();
++    external.push(route.request().resourceType());
++    return route.abort();
++  });
++  await page.setViewportSize({ width: 1440, height: 850 });
++  await page.goto(base + "/portal/bemax");
++  await expect(page.getByText("Synthetic rehearsal · Read only")).toBeVisible();
++  const hud = page.getByRole("region", { name: "BEEMAX command surface" });
++  await expect(hud.getByText("Conversation ready")).toBeVisible();
++  const draft = hud.getByLabel("Ask BEEMAX");
++  await draft.fill("Synthetic draft");
++  const nav = page.getByRole("navigation", { name: "Main navigation" });
++  for (const name of ["MAX-SIM", "MAX-GAMES", "Approvals"]) {
++    await nav.getByRole("link", { name, exact: true }).click();
++    await expect(draft).toHaveValue("Synthetic draft");
++  }
++  await expect(page.getByText(/No pending approvals/)).toBeVisible();
++  await expect(
++    page.getByRole("button", { name: "Approve request" }),
++  ).toHaveCount(0);
++  const codes = await page.evaluate(async () =>
++    Promise.all(
++      [
++        fetch("/api/approvals/synthetic/approve", { method: "POST" }),
++        fetch("/api/bemax/chat", { method: "POST" }),
++        fetch("/api/stream/token"),
++        fetch("/api/approvals"),
++      ].map(async (res) => (await res).status),
++    ),
++  );
++  assert.deepEqual(codes, [403, 403, 403, 200]);
++  assert.deepEqual(external, []);
++  console.log("PASS synthetic draft, empty queue, denial and read-back", codes);
++} finally {
++  await page.close();
++  await browser.close();
++}
+diff --git a/tests/fixtures/portal-readonly.mjs b/tests/fixtures/portal-readonly.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6701dbc3992cab69a2efc1a46c5ef72f816af5e0
+--- /dev/null
++++ b/tests/fixtures/portal-readonly.mjs
+@@ -0,0 +1,71 @@
++// Local rehearsal only. No Worker, proxy, persistence, credentials or provider bindings.
++import { createServer } from "node:http";
++import { readFileSync, readdirSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++const reads = new Map([
++  ["/api/approvals", []],
++  ["/api/projects", { items: [], hasMore: false, nextCursor: null }],
++  [
++    "/api/bemax/conversations",
++    [
++      {
++        id: "synthetic",
++        title: "Synthetic rehearsal",
++        updatedAt: "2026-01-01T00:00:00Z",
++      },
++    ],
++  ],
++  ["/api/bemax/conversations/synthetic/messages", []],
++]);
++
++export function rehearsal(directory) {
++  const assets = new Map();
++  const pages = new Set([
++    "/portal/bemax",
++    "/portal/approvals",
++    "/portal/max-sim",
++    "/portal/domains/max-games",
++  ]);
++  const html = readFileSync(directory + "/index.html", "utf8").replace(
++    "<body>",
++    "<body><strong>Synthetic rehearsal · Read only</strong>",
++  );
++  for (const file of readdirSync(directory + "/assets", {
++    withFileTypes: true,
++  })) {
++    if (file.isFile() && /^[\w.-]+\.(js|css)$/.test(file.name))
++      assets.set(
++        "/assets/" + file.name,
++        readFileSync(directory + "/assets/" + file.name),
++      );
++  }
++  const server = createServer((req, res) => {
++    res.setHeader("Cache-Control", "no-store");
++    res.setHeader(
++      "Content-Security-Policy",
++      "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'",
++    );
++    const send = (type, body) => {
++      res.writeHead(200, { "Content-Type": type });
++      res.end(body);
++    };
++    if (req.method === "GET" && !req.headers.upgrade) {
++      if (reads.has(req.url))
++        return send("application/json", JSON.stringify(reads.get(req.url)));
++      if (pages.has(req.url)) return send("text/html; charset=utf-8", html);
++      if (assets.has(req.url))
++        return send(
++          req.url.endsWith(".js") ? "text/javascript" : "text/css",
++          assets.get(req.url),
++        );
++    }
++    res.writeHead(403, { "Content-Type": "application/json" });
++    res.end('{"error":"Outside synthetic read-only rehearsal"}');
++  });
++  server.on("upgrade", (_req, socket) => socket.destroy());
++  return server;
++}
++
++if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
++  rehearsal(process.argv[2]).listen(5183, "127.0.0.1");
+diff --git a/tests/fixtures/portal-readonly.test.mjs b/tests/fixtures/portal-readonly.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b67da5415168d1900ab4c9ea429c91626ec49c7a
+--- /dev/null
++++ b/tests/fixtures/portal-readonly.test.mjs
+@@ -0,0 +1,48 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { once } from "node:events";
++import { rehearsal } from "./portal-readonly.mjs";
++
++test("no rehearsal writes, wildcard reads or upstream capabilities", async (t) => {
++  const server = rehearsal(process.env.REHEARSAL_DIST);
++  server.listen(0, "127.0.0.1");
++  await once(server, "listening");
++  t.after(() => server.close());
++  const base = "http://127.0.0.1:" + server.address().port;
++  for (const path of [
++    "/api/bemax/conversations",
++    "/api/bemax/conversations/synthetic/messages",
++    "/api/approvals",
++    "/api/projects",
++  ]) {
++    assert.equal((await fetch(base + path)).status, 200);
++    for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"])
++      assert.equal((await fetch(base + path, { method })).status, 403);
++  }
++  for (const path of [
++    "/api/stream/token",
++    "/api/bemax/conversations/other/messages",
++    "/api/projects?scope=all",
++    "/api/approvals/",
++    "/api/space/ws",
++    "/api/kernel/health",
++    "/api/providers",
++    "/api/security/export",
++    "/api/marketplace/submissions",
++    "/api/bemax/commands/execute",
++    "/api/uss/providers/fixture/health",
++    "/api/approvals/test/approve",
++  ]) {
++    for (const method of ["GET", "POST"])
++      assert.equal((await fetch(base + path, { method })).status, 403);
++  }
++  const socket = new WebSocket(base.replace("http:", "ws:") + "/api/space/ws");
++  await new Promise((resolve, reject) => {
++    socket.onerror = resolve;
++    socket.onopen = () => {
++      socket.close();
++      reject(Error("upgrade allowed"));
++    };
++  });
++  assert.deepEqual(await (await fetch(base + "/api/approvals")).json(), []);
++});

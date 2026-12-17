@@ -1,0 +1,7 @@
+M	apps/worker/src/routes/api.ts
+M	apps/worker/src/routes/bemax-commands.ts
+M	apps/worker/src/security-audit.ts
+A	apps/worker/test/product-decisions.test.ts
+A	tests/fixtures/portal-readonly-browser.mjs
+A	tests/fixtures/portal-readonly.mjs
+A	tests/fixtures/portal-readonly.test.mjs
