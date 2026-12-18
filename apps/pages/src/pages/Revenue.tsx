@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { useApi } from "../hooks/useApi";
 import { AsyncState, EmptyState } from "../components/AsyncState";
@@ -33,6 +34,11 @@ export default function Revenue() {
         <>
           <section className="panel">
             <h2>Marketplace order values</h2>
+            <p className="muted">
+              Snapshot taken <time dateTime={state.data.sampledAt}>
+                {new Date(state.data.sampledAt).toLocaleString()}
+              </time>.
+            </p>
             {!state.data.currencies.length ? (
               <EmptyState>No marketplace orders recorded yet.</EmptyState>
             ) : (
@@ -61,8 +67,15 @@ export default function Revenue() {
             )}
             <p className="muted">
               These totals use original order prices. A partial refund can place
-              the full price in the refunded group. Actual refund amounts and
-              bank settlement are unavailable here.
+              the full price in the refunded group. Review each currency separately.
+              Actual refund amounts and bank settlement are unavailable here.
+            </p>
+          </section>
+          <section className="panel">
+            <h2>Commercial follow-up</h2>
+            <p>
+              Review catalog and seller intake in <Link to="/portal/marketplace">Marketplace operations</Link>.
+              For revenue close, reconcile provider, payout and bank evidence before recording a settlement decision.
             </p>
           </section>
           <section className="panel">

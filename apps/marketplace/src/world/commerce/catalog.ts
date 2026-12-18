@@ -14,19 +14,22 @@ export type CommercePath = "/world/commerce" | "/world/showroom";
 export const isSlug = (value: unknown): value is string =>
   typeof value === "string" && /^[a-z0-9-]+$/.test(value);
 
+export const catalogSearch = (value: string | null) => (value ?? "").trim().slice(0, 100);
+
 export function readBrowse(params: URLSearchParams) {
   const collection = collections.find(([key]) => key === params.get("collection"))?.[0] ?? "products";
   const offset = Number(params.get("cursor") ?? 0);
   const cursor = Number.isInteger(offset) && offset >= 0 && offset <= 1_000_000 ? offset : 0;
   const selection = params.get("product");
-  return { collection, cursor, slug: isSlug(selection) ? selection : null };
+  return { collection, cursor, q: catalogSearch(params.get("q")), slug: isSlug(selection) ? selection : null };
 }
 
-export function browseQuery(collection: Collection, cursor: number, slug?: string) {
+export function browseQuery(collection: Collection, cursor: number, slug?: string, q = "") {
   const query = new URLSearchParams();
   if (collection !== "products") query.set("collection", collection);
   if (cursor !== 0) query.set("cursor", String(cursor));
   if (slug) query.set("product", slug);
+  if (q) query.set("q", q);
   return query.size ? `?${query}` : "";
 }
 
@@ -37,7 +40,7 @@ export function commerceReturn(value: unknown, product: string | undefined): str
   if (!match) return null;
   const browse = readBrowse(new URLSearchParams(match[2] ?? ""));
   if (browse.slug !== product) return null;
-  return `/${match[1]}${browseQuery(browse.collection, browse.cursor, browse.slug)}`;
+  return `/${match[1]}${browseQuery(browse.collection, browse.cursor, browse.slug, browse.q)}`;
 }
 
 const allowedTypes = new Set(["app", "framework", "game", "media", "sport", "sports", "course"]);
@@ -58,9 +61,9 @@ function asItem(value: unknown): Item | null {
   };
 }
 
-export async function catalogPage(collection: Collection, cursor: number, signal: AbortSignal) {
+export async function catalogPage(collection: Collection, cursor: number, q: string, signal: AbortSignal) {
   const response = await request<{ items?: unknown; nextCursor?: unknown }>(
-    `/api/${collection}?limit=24&cursor=${cursor}`, { signal },
+    `/api/${collection}?limit=24&cursor=${cursor}&q=${encodeURIComponent(q)}`, { signal },
   );
   if (!response || !Array.isArray(response.items)) throw new Error("Invalid catalog page");
   const items = response.items.map(asItem).filter((entry): entry is Item => entry !== null);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { api } from "../api/client";
 import { useApi } from "../hooks/useApi";
 import type { Entry, position } from "../../../../icvs/mmos/evidence";
@@ -32,25 +32,41 @@ const load = (signal: AbortSignal) =>
 
 export default function FinancialEvidence() {
   const [open, setOpen] = useState(false);
+  const registerId = useId();
   return (
     <section className="panel">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" aria-expanded={open} aria-controls={registerId} onClick={() => setOpen(!open)}>
         {open ? "Close financial evidence" : "Inspect financial evidence"}
       </button>
-      {open && <RegisterView />}
+      <div id={registerId} hidden={!open}>{open && <RegisterView />}</div>
     </section>
   );
 }
 
 function RegisterView() {
   const state = useApi(load);
-  if (state.loading || state.refreshing)
-    return <p role="status">Checking evidence…</p>;
-  if (!state.data || state.error)
-    return (
-      <p role="alert">Evidence unavailable. No financial position confirmed.</p>
-    );
-  const { orders, events, checkpoint, duties } = state.data;
+  const busy = state.loading || state.refreshing;
+  const retry = (
+    <button type="button" aria-disabled={busy} onClick={() => !busy && state.reload()}>
+      {state.error || busy ? "Retry evidence read" : "Refresh evidence"}
+    </button>
+  );
+  return (
+    <div>
+      {retry}
+      {busy ? (
+        <p role="status">Checking evidence…</p>
+      ) : !state.data || state.error ? (
+        <p role="alert">Evidence unavailable. No financial position confirmed.</p>
+      ) : (
+        <RegisterDetails register={state.data} />
+      )}
+    </div>
+  );
+}
+
+function RegisterDetails({ register }: { register: Register }) {
+  const { orders, events, checkpoint, duties, assurance } = register;
   return (
     <>
       <h2>Financial evidence register</h2>
@@ -68,12 +84,12 @@ function RegisterView() {
         and provider settlement remain unverified.
       </p>
       <p>
-        R2 · Read receipt: {state.data.assurance?.receipt.id ?? "Unknown"} ·
+        R2 · Read receipt: {assurance?.receipt.id ?? "Unknown"} ·
         Revision {checkpoint.seq}
       </p>
       {(["recovery", "allocation"] as const).map((kind) => {
         const records =
-          state.data!.assurance?.records.filter(
+          assurance?.records.filter(
             (row) =>
               row.event.kind === kind || row.event.kind === kind + "-denial",
           ) ?? [];
@@ -139,6 +155,7 @@ function RegisterView() {
           {totals ? (
             <div className="table-wrap">
               <table>
+                <caption>Financial position for {orderId} ({currency} minor units)</caption>
                 <thead>
                   <tr>
                     <th>Capture</th>

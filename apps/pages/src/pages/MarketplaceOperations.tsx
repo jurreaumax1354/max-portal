@@ -40,7 +40,8 @@ export default function MarketplaceOperations() {
         </div>
         <div>
           {storefrontUrl && <a href={storefrontUrl} target="_blank" rel="noopener noreferrer">Open Marketplace storefront ↗</a>}{" "}
-          <Link to="/portal/publishing">Publishing queue ↗</Link>
+          <Link to="/portal/publishing">Publishing queue ↗</Link>{" · "}
+          <Link to="/portal/departments?department=GROWTH">Growth department</Link>
         </div>
       </div>
       {Command && role === "Governor" && actorId !== "dev-bypass" && <Suspense fallback={<p>Loading command…</p>}><Command key={actorId} /></Suspense>}

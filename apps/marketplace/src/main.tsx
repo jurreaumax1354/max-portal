@@ -1,4 +1,4 @@
-import { commerceReturn } from "./world/commerce/catalog";
+import { browseQuery, catalogSearch, collections, commerceReturn, isSlug, readBrowse } from "./world/commerce/catalog";
 import { lazy, Suspense, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -14,10 +14,11 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { useApi } from "../../pages/src/hooks/useApi";
-import { request, post, price, type Item } from "./api";
+import { ApiError, request, post, price, type Item } from "./api";
 import { UnifiedHUD } from "./components/UnifiedHUD";
 import { SellerSubmissions } from "./components/SellerSubmissions";
 import { ArtStudio } from "./components/ArtStudio";
+import { ArtGallery } from "./components/ArtGallery";
 
 import "./style.css";
 import "./components/marketplace-world.css";
@@ -36,6 +37,53 @@ const categories = [
   ["institute", "Institute", "Keep your curiosity moving", "↗"],
 ];
 
+type CatalogOrigin = { category: string; query: string; cursor: number; slug: string };
+
+function productCatalogOrigin(value: unknown, slug: string | undefined): CatalogOrigin | null {
+  if (typeof value !== "object" || value === null || !isSlug(slug)) return null;
+  const { category, query, cursor, slug: sourceSlug } = value as Partial<CatalogOrigin>;
+  if (sourceSlug !== slug || typeof category !== "string" ||
+    (category !== "products" && !categories.some(([key]) => key === category)) ||
+    typeof query !== "string" || typeof cursor !== "number" ||
+    !Number.isInteger(cursor) || cursor < 0 || cursor > 1_000_000) return null;
+  return { category, query: catalogSearch(query), cursor, slug };
+}
+
+function catalogReturnPath({ category, query, cursor }: CatalogBrowse) {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (cursor) params.set("cursor", String(cursor));
+  return `${category === "products" ? "/" : `/${category}`}${params.size ? `?${params}` : ""}#catalog`;
+}
+
+type CatalogBrowse = Omit<CatalogOrigin, "slug"> & { slug?: string };
+type SignInReturn = { to: string; focus?: string };
+
+function signInReturn(value: unknown): SignInReturn | null {
+  if (!value || typeof value !== "object") return null;
+  const { to, focus } = value as Partial<SignInReturn>;
+  if (typeof to !== "string" || to.length > 1300) return null;
+  if (/^\/product\/[A-Za-z0-9_-]+$/.test(to)) return { to };
+  const match = /^\/([a-z]*)(\?[^#]*)?#catalog$/.exec(to);
+  if (!match || (match[1] && !categories.some(([key]) => key === match[1]))) return null;
+  const { q: query, cursor } = readBrowse(new URLSearchParams(match[2]));
+  return { to: catalogReturnPath({ category: match[1] || "products", query, cursor }),
+    focus: isSlug(focus) ? focus : undefined };
+}
+
+const signInStorage = "marketplace-signin-return";
+function readSignInAttempt(authState: string) {
+  try {
+    const raw = sessionStorage.getItem(signInStorage);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (saved?.state !== authState) return null;
+    sessionStorage.removeItem(signInStorage);
+    return { destination: signInReturn(saved.destination),
+      fresh: Number.isFinite(saved.expiresAt) && saved.expiresAt > Date.now() };
+  } catch { return null; }
+}
+
 function Status({ loading, error }: { loading?: boolean; error?: string }) {
   return error ? (
     <p className="notice error" role="alert">
@@ -48,9 +96,25 @@ function Status({ loading, error }: { loading?: boolean; error?: string }) {
   ) : null;
 }
 
-function Card({ item }: { item: Item }) {
+type InspectionOrigin = { creator: string; product: string; returnTo: string };
+function inspectionOrigin(value: unknown, creator: string | undefined): InspectionOrigin | null {
+  if (!value || typeof value !== "object" || !isSlug(creator)) return null;
+  const candidate = value as Partial<InspectionOrigin>;
+  if (candidate.creator !== creator || !isSlug(candidate.product)) return null;
+  const returnTo = commerceReturn(candidate.returnTo, candidate.product);
+  return returnTo ? { creator, product: candidate.product, returnTo } : null;
+}
+
+function Card({ item, origin, creatorInspection }: {
+  item: Item; origin?: Omit<CatalogOrigin, "slug">;
+  creatorInspection?: InspectionOrigin | null;
+}) {
   return (
-    <Link className={`product-card ${item.type}`} to={`/product/${item.slug}`}>
+    <Link className={`product-card ${item.type}`} to={`/product/${item.slug}`}
+      data-catalog-slug={origin || creatorInspection !== undefined ? item.slug : undefined}
+      state={origin ? { catalogOrigin: { ...origin, slug: item.slug } }
+        : creatorInspection !== undefined ? { creatorOrigin: { creator: item.creatorSlug, product: item.slug, inspection: creatorInspection } }
+        : undefined}>
       <div className="product-art">
         <span>{item.title.slice(0, 1)}</span>
         <small>{item.type}</small>
@@ -68,8 +132,12 @@ function Card({ item }: { item: Item }) {
 
 function Catalog({ category = "products" }: { category?: string }) {
   const [params, setParams] = useSearchParams();
-  const query = params.get("q") ?? "";
-  const cursor = params.get("cursor") ?? "0";
+  const { q: query, cursor } = readBrowse(params);
+  const location = useLocation();
+  const catalogSection = useRef<HTMLElement>(null);
+  const catalogHeading = useRef<HTMLHeadingElement>(null);
+  const focusedReturn = useRef<string | null>(null);
+  const returnSlug: unknown = location.state?.catalogFocus;
   const load = useCallback(
     (signal: AbortSignal) =>
       request<{ items: Item[]; nextCursor: number | null }>(
@@ -79,7 +147,17 @@ function Catalog({ category = "products" }: { category?: string }) {
     [category, query, cursor],
   );
   const state = useApi(load);
+  useEffect(() => {
+    if (!isSlug(returnSlug) || state.loading || focusedReturn.current === location.key) return;
+    focusedReturn.current = location.key;
+    const card = Array.from(catalogSection.current?.querySelectorAll<HTMLAnchorElement>("[data-catalog-slug]") ?? [])
+      .find(link => link.dataset.catalogSlug === returnSlug);
+    if (document.activeElement === document.body) (card ?? catalogHeading.current)?.focus();
+  }, [returnSlug, state.loading, location.key]);
   const current = categories.find((c) => c[0] === category);
+  const immersiveCollection = collections.find(([key]) => key === category)?.[0];
+  const immersivePath = immersiveCollection && "/world/commerce" +
+    browseQuery(immersiveCollection, cursor, undefined, query);
 
   return (
     <>
@@ -108,7 +186,10 @@ function Catalog({ category = "products" }: { category?: string }) {
           <div className="eyebrow">EXPLORE MAX</div>
           <h1>{current?.[1]}</h1>
           <p>{current?.[2]}.</p>
-          {category === "art" && <Link className="button primary" to="/art/studio">Open MAX-ART Studio ↗</Link>}
+          {category === "art" && <p>
+            <Link className="button primary" to="/art/studio">Open MAX-ART Studio ↗</Link>{" "}
+            <Link className="button" to="/art/gallery">Browse the art gallery</Link>
+          </p>}
         </section>
       )}
 
@@ -132,10 +213,10 @@ function Catalog({ category = "products" }: { category?: string }) {
         </Link>
       )}
 
-      <section id="catalog">
+      <section id="catalog" ref={catalogSection}>
         <div className="section-heading">
           <div className="eyebrow">MADE FOR WHAT COMES NEXT</div>
-          <h2>
+          <h2 ref={catalogHeading} tabIndex={-1}>
             {current
               ? `Explore ${current[1].toLowerCase()}`
               : "Explore the marketplace"}
@@ -143,7 +224,7 @@ function Catalog({ category = "products" }: { category?: string }) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const q = new FormData(e.currentTarget).get("q") as string;
+              const q = catalogSearch(String(new FormData(e.currentTarget).get("q") ?? ""));
               setParams(q ? { q } : {});
             }}
           >
@@ -163,6 +244,7 @@ function Catalog({ category = "products" }: { category?: string }) {
           </form>
         </div>
 
+        {immersivePath && <p><Link to={immersivePath}>Browse this collection in MAX World</Link></p>}
         <Status {...state} />
         {state.error && <button onClick={state.reload}>Try again</button>}
         {state.data && (
@@ -170,7 +252,7 @@ function Catalog({ category = "products" }: { category?: string }) {
             {state.data.items.length ? (
               <div className="products-grid">
                 {state.data.items.map((item) => (
-                  <Card key={item.id} item={item} />
+                  <Card key={item.id} item={item} origin={{ category, query, cursor }} />
                 ))}
               </div>
             ) : (
@@ -188,7 +270,7 @@ function Catalog({ category = "products" }: { category?: string }) {
             )}
 
             <div className="pagination">
-              {cursor !== "0" && (
+              {cursor !== 0 && (
                 <button onClick={() => setParams(query ? { q: query } : {})}>
                   Back to first page
                 </button>
@@ -215,7 +297,10 @@ function Catalog({ category = "products" }: { category?: string }) {
 
 function Product() {
   const { slug } = useParams();
-  const returnToWorld = commerceReturn(useLocation().state?.worldReturn, slug);
+  const location = useLocation();
+  const returnToWorld = commerceReturn(location.state?.worldReturn, slug);
+  const returnToCatalog = productCatalogOrigin(location.state?.catalogOrigin, slug);
+  const creatorOrigin = location.state?.creatorOrigin;
   const load = useCallback(
     (signal: AbortSignal) =>
       request<Item & { reviews: { name: string; rating: number; body: string }[] }>(
@@ -234,12 +319,19 @@ function Product() {
     setBusy(true);
     setMessage("");
     try {
-      const result = await post<{ status: string; url?: string }>(
+      const result = await post<{ id: string; status: string; url?: string }>(
         "/api/orders",
         { releaseId: state.data.id },
       );
-      if (result.url) window.location.assign(result.url);
-      else setMessage("Added to your library. Open your library to download.");
+      if (!result || typeof result.id !== "string" || !result.id.trim()) {
+        setMessage("Order unconfirmed. Check your orders before trying again.");
+      } else if (result.status === "paid" && !result.url) {
+        setMessage("Added to your library. Open your library to download.");
+      } else if (result.status === "pending" && typeof result.url === "string" && /^https:\/\//i.test(result.url)) {
+        window.location.assign(result.url);
+      } else {
+        setMessage("Payment unconfirmed. Check your orders before trying again.");
+      }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Purchase failed");
     } finally {
@@ -250,7 +342,17 @@ function Product() {
   return (
     <>
       {returnToWorld && <Link className="button" to={returnToWorld}>Return to product inspection</Link>}
+      {!returnToWorld && returnToCatalog && <Link className="button" to={catalogReturnPath(returnToCatalog)}
+        state={{ catalogFocus: returnToCatalog.slug }}>Return to catalog results</Link>}
+      {!returnToWorld && !returnToCatalog && !state.error && state.data && isSlug(slug) &&
+        creatorOrigin?.product === slug && isSlug(creatorOrigin?.creator) &&
+        creatorOrigin.creator === state.data.creatorSlug && <Link className="button"
+          to={`/creators/${creatorOrigin.creator}`}
+          state={{ creatorFocus: slug, inspectionOrigin: inspectionOrigin(creatorOrigin.inspection, creatorOrigin.creator) }}>
+          Return to creator releases
+        </Link>}
       <Status {...state} />
+      {state.error && <button type="button" onClick={state.reload}>Retry product details</button>}
       {state.data && (
         <>
           <section className="detail">
@@ -277,12 +379,13 @@ function Product() {
               </button>
               {state.data.previewOnly && <p>Sample preview only; this item cannot be purchased.</p>}
               <p>
-                <Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}>Sign in</Link> to purchase or download. {" "}
+                <Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}
+                  state={returnToCatalog ? { signInReturn: { to: catalogReturnPath(returnToCatalog), focus: returnToCatalog.slug } } : undefined}>Sign in</Link> to purchase or download. {" "}
                 <Link to="/library">Open library →</Link>
               </p>
               {message && (
                 <p className="notice" role="status">
-                  {message}
+                  {message} <Link to="/account">View orders</Link>
                 </p>
               )}
             </div>
@@ -351,40 +454,44 @@ function Account() {
   const state = useApi(accountLoad);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const completing = useRef(false);
+  const location = useLocation();
+  const destination = signInReturn(location.state?.signInReturn) ??
+    signInReturn({ to: params.get("returnTo") });
+  const code = params.get("code");
+  const authState = params.get("state");
+  const authError = params.has("error");
+  const completing = useRef<string | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    const code = params.get("code"),
-      authState = params.get("state");
-    if (!code || !authState || completing.current) return;
-    completing.current = true;
+    if ((!code && !authError) || !authState || completing.current === authState) return;
+    completing.current = authState;
+    const attempt = readSignInAttempt(authState);
+    if (authError) {
+      setMessage("Sign-in did not complete. You can try again.");
+      navigate("/account", { replace: true, state: { signInReturn: attempt?.destination } });
+      return;
+    }
     setBusy(true);
     post("/api/auth/complete", { code, state: authState })
       .then(() => {
-        const destination = sessionStorage.getItem("marketplace-signin-return");
-        sessionStorage.removeItem("marketplace-signin-return");
-        if (destination && /^\/product\/[A-Za-z0-9_-]+$/.test(destination)) {
-          navigate(destination, { replace: true });
-          return;
-        }
-        setParams({}, { replace: true });
-        state.reload();
+        if (attempt?.fresh && attempt.destination) navigate(attempt.destination.to, { replace: true, state: { catalogFocus: attempt.destination.focus } });
+        else { navigate("/account", { replace: true }); state.reload(); }
       })
-      .catch((e) => {
-        setMessage(e.message);
-        setParams({}, { replace: true });
+      .catch((e: unknown) => {
+        setMessage(e instanceof Error ? e.message : "Sign-in could not be completed.");
+        navigate("/account", { replace: true, state: { signInReturn: attempt?.destination } });
       })
       .finally(() => setBusy(false));
-  }, [params]);
+  }, [code, authState, authError, navigate, state.reload]);
 
   return (
     <section className="account panel">
       <div className="eyebrow">YOUR MAX WORLD</div>
       <h1>Account</h1>
       {busy && <p role="status">Connecting your account…</p>}
-      {state.data ? (
+      {state.data && !code && !authState && !authError ? (
         <>
           <h2>Hello, {state.data.name}</h2>
           <AccountProfile key={state.data.id} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
@@ -395,7 +502,7 @@ function Account() {
             onClick={async () => {
               try {
                 await post("/api/auth/logout");
-                state.reload();
+                window.location.replace("/account");
               } catch (e) {
                 setMessage(e instanceof Error ? e.message : "Sign-out failed");
               }
@@ -403,11 +510,13 @@ function Account() {
           >
             Sign out
           </button>
-          <Orders initialOrder={params.get("order")} />
+          <Orders key={state.data.id} orderRef={params.get("order")} onSelect={order => setParams(order ? { order } : {})} onExpired={state.reload} />
         </>
       ) : (
         <>
           <p>One account for your purchases, downloads and library.</p>
+          {destination?.to.endsWith("#catalog") && <Link to={destination.to}
+            state={{ catalogFocus: destination.focus }}>Return to catalog results</Link>}
           <button
             className="primary"
             disabled={busy}
@@ -415,10 +524,14 @@ function Account() {
               setBusy(true);
               setMessage("");
               try {
-                const destination = params.get("returnTo");
-                if (destination && /^\/product\/[A-Za-z0-9_-]+$/.test(destination)) sessionStorage.setItem("marketplace-signin-return", destination);
-                else sessionStorage.removeItem("marketplace-signin-return");
                 const result = await post<{ url: string }>("/api/auth/start");
+                const challenge = new URL(result.url, window.location.origin).searchParams.get("state");
+                // Browsing context is tab-local, one-use and bound to the sign-in challenge.
+                try {
+                  sessionStorage.removeItem(signInStorage);
+                  if (destination && challenge) sessionStorage.setItem(signInStorage,
+                    JSON.stringify({ state: challenge, expiresAt: Date.now() + 600_000, destination }));
+                } catch { /* A storage restriction must not prevent sign-in. */ }
                 window.location.assign(result.url);
               } catch (e) {
                 setMessage(
@@ -441,42 +554,58 @@ function Account() {
   );
 }
 
-function Orders({ initialOrder }: { initialOrder: string | null }) {
-  const state = useApi(ordersLoad);
-  const [message, setMessage] = useState("");
-
-  async function refresh(id: string) {
-    try {
-      const result = await request<{ status: string }>(
-        `/api/orders/${encodeURIComponent(id)}`,
-      );
-      setMessage(`Order status: ${result.status}`);
-      state.reload();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not check order");
+function Orders({ orderRef, onSelect, onExpired }: {
+  orderRef: string | null; onSelect(order: string | null): void; onExpired(): void;
+}) {
+  // The list endpoint is read-only. The individual order endpoint can reconcile payment.
+  const expired = useRef(onExpired);
+  expired.current = onExpired;
+  const load = useCallback(async (signal: AbortSignal) => {
+    try { return await ordersLoad(signal); }
+    catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403) && !signal.aborted) expired.current();
+      throw error;
     }
-  }
+  }, []);
+  const state = useApi(load);
+  const orders = state.error ? undefined : state.data;
+  const order = orders?.find(item => item.id === orderRef);
+  const status = (value: unknown) => typeof value === "string" &&
+    ["paid", "pending", "refunded", "failed", "cancelled"].includes(value) ? value : "Status unavailable";
+  const support = <p>If you still need help, contact Marketplace support through your usual support channel.
+    Share the order reference from your receipt, if available. Do not share payment or sign-in details.</p>;
 
-  useEffect(() => {
-    if (initialOrder) void refresh(initialOrder);
-  }, [initialOrder]);
-
-  return (
-    <>
-      <h2>Your orders</h2>
-      <Status {...state} />
-      {state.data?.length === 0 && <p>No orders yet.</p>}
-      {state.data?.map((o) => (
-        <div className="list-row" key={o.id}>
-          <span>
-            {o.title} · {o.status}
-          </span>
-          <button onClick={() => refresh(o.id)}>Check payment</button>
-        </div>
-      ))}
-      {message && <p role="status">{message}</p>}
-    </>
-  );
+  return <>
+    <h2>Your orders</h2>
+    <p>Search by reference in your latest 100 orders. Status reflects your order history.</p>
+    <form onSubmit={event => {
+      event.preventDefault();
+      const value = String(new FormData(event.currentTarget).get("order") ?? "").trim();
+      if (/^[A-Za-z0-9_-]{1,120}$/.test(value)) onSelect(value);
+    }}>
+      <label>Order reference <input name="order" required maxLength={120} pattern="[A-Za-z0-9_\-]+" /></label>{" "}
+      <button>Find order</button>
+    </form>
+    {state.loading && <p role="status">Loading order history…</p>}
+    {state.error && <><p role="alert">Order history is unavailable. (ORDERS_UNAVAILABLE)</p>{support}</>}
+    <button type="button" disabled={state.loading || state.refreshing} onClick={state.reload}>Reload order history</button>
+    {orderRef && <section aria-label="Order details">
+      <h3>Order details</h3>
+      {orders && (order ? <p role="status">{order.title || "Order"} · {status(order.status)}<br />
+        Order reference: {order.id}</p>
+        : <p role="status">Order not found in this account’s recent history. (ORDER_NOT_AVAILABLE)</p>)}
+      {orders && (!order || status(order.status) === "Status unavailable") && support}
+      <button type="button" onClick={() => onSelect(null)}>Clear order selection</button>
+    </section>}
+    {orders?.length === 0 && <p>No orders yet.</p>}
+    {orders?.map(o => <div className="list-row" key={o.id}>
+      <span>{o.title || "Order"} · {status(o.status)}<br /><small>Order reference: {o.id}</small>
+        {o.status === "pending" && <p>Payment is pending. Check your order history before starting another checkout.</p>}
+        {o.status === "paid" && <p><Link to="/library">Check library access</Link></p>}
+      </span>
+      <Link to={{ search: new URLSearchParams({ order: o.id }).toString() }}>View order details<span className="sr-only"> for {o.title || o.id}</span></Link>
+    </div>)}
+  </>;
 }
 
 function Library() {
@@ -591,45 +720,71 @@ function Downloads() {
 
 function Creator() {
   const { slug } = useParams();
-  const load = useCallback(
-    (signal: AbortSignal) =>
-      request<{ name: string; bio: string; items: Item[] }>(
-        `/api/creators/${encodeURIComponent(slug ?? "")}`,
-        { signal },
-      ),
-    [slug],
-  );
+  const location = useLocation();
+  const origin = inspectionOrigin(location.state?.inspectionOrigin, slug);
+  const releases = useRef<HTMLElement>(null);
+  const releaseHeading = useRef<HTMLHeadingElement>(null);
+  const load = useCallback(async (signal: AbortSignal) => {
+    if (!isSlug(slug)) throw new Error("Creator not found");
+    const profile = await request<{ name: string; slug: string; bio: string; items: Item[] }>(
+      `/api/creators/${encodeURIComponent(slug)}`, { signal },
+    );
+    if (profile?.slug !== slug || typeof profile.name !== "string" || !Array.isArray(profile.items)) {
+      throw new Error("Creator profile is unavailable");
+    }
+    return { ...profile, items: profile.items.filter(item =>
+      item?.creatorSlug === slug && isSlug(item.slug)) };
+  }, [slug]);
   const state = useApi(load);
+  const creator = state.error ? undefined : state.data;
+  const focusSlug: unknown = location.state?.creatorFocus;
+  useEffect(() => {
+    if (!creator || !isSlug(focusSlug) || document.activeElement !== document.body) return;
+    const card = Array.from(releases.current?.querySelectorAll<HTMLAnchorElement>("[data-catalog-slug]") ?? [])
+      .find(link => link.dataset.catalogSlug === focusSlug);
+    (card ?? releaseHeading.current)?.focus();
+  }, [creator, focusSlug]);
 
   return (
     <>
-      <Status {...state} />
-      {state.data && (
-        <>
-          <div className="page-title">
-            <div className="eyebrow">MAX CREATORS</div>
-            <h1>{state.data.name}</h1>
-            <p>{state.data.bio}</p>
-          </div>
-          <div className="products-grid">
-            {state.data.items.map((item) => (
-              <Card key={item.id} item={item} />
-            ))}
-          </div>
-        </>
-      )}
+      {origin ? <p><Link to={origin.returnTo}>Return to product inspection</Link></p>
+        : <p><Link to="/#catalog">Browse the Marketplace catalog</Link></p>}
+      {state.loading && <Status loading />}
+      {state.error && <>
+        <Status error="Creator profile is unavailable." />
+        <button type="button" onClick={state.reload}>Retry creator profile</button>
+      </>}
+      {creator && <>
+        <div className="page-title">
+          <div className="eyebrow">MAX CREATORS</div>
+          <h1>{creator.name}</h1>
+          {typeof creator.bio === "string" && creator.bio && <p>{creator.bio}</p>}
+        </div>
+        <section aria-labelledby="creator-releases" ref={releases}>
+          <h2 id="creator-releases" ref={releaseHeading} tabIndex={-1}>Marketplace releases</h2>
+          {creator.items.length > 0 ? <div className="products-grid">
+            {creator.items.map(item => <Card key={item.id} item={item} creatorInspection={origin} />)}
+          </div> : <p>No releases are available to browse.</p>}
+        </section>
+      </>}
     </>
   );
 }
 
 function MarketplaceExperience() {
   const navigate = useNavigate();
-  const chessRoute = useMatch("/max-chess");
   const immersiveRoute = useMatch("/world/*");
-  const [worldOpen, setWorldOpen] = useState(() => window.location.pathname === "/");
+  const [worldOpen, setWorldOpen] = useState(() => window.location.pathname === "/" && window.location.hash !== "#catalog");
+  const location = useLocation();
+  const category = location.pathname === "/" ? "products" :
+    categories.find(([key]) => location.pathname === `/${key}`)?.[0];
+  const browse = readBrowse(new URLSearchParams(location.search));
+  const accountState = category ? { signInReturn: {
+    to: catalogReturnPath({ category, query: browse.q, cursor: browse.cursor }),
+  } } : undefined;
   function openDestination(path: string) { navigate(path); setWorldOpen(false); window.scrollTo(0, 0); }
   return <>
-    {!immersiveRoute && <Suspense fallback={null}><MarketplaceWorld staticBackdrop={!!chessRoute && !worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} /></Suspense>}
+    {!immersiveRoute && <Suspense fallback={null}><MarketplaceWorld staticBackdrop={!worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} /></Suspense>}
     <div className={`marketplace-shell ${!immersiveRoute && worldOpen ? "world-open" : ""}`}>
       {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner" role="region" aria-label="Preview notice">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
       <a className="skip" href="#main" onClick={() => setWorldOpen(false)}>
@@ -654,7 +809,7 @@ function MarketplaceExperience() {
         <div className="account-nav">
           <Link to="/sell">Sell</Link>
           <Link to="/library">Library</Link>
-          <Link to="/account" className="account-link">
+          <Link to="/account" state={accountState} className="account-link">
             Account ↗
           </Link>
         </div>
@@ -672,6 +827,10 @@ function MarketplaceExperience() {
           <Route path="world/*" element={<Suspense fallback={<p role="status">Loading world…</p>}><WorldExperience /></Suspense>} />
           <Route path="hud" element={<UnifiedHUD />} />
           <Route path="art/studio" element={<ArtStudio />} />
+          <Route path="art/gallery" element={<section className="panel">
+            <Link to="/art#catalog">Browse the art catalog</Link>
+            <ArtGallery />
+          </section>} />
           <Route path="max-chess" element={<Suspense fallback={<p role="status">Loading MAX-CHESS…</p>}><MaxChess /></Suspense>} />
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />

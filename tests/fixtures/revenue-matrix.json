@@ -1,0 +1,55 @@
+{
+  "version": "max-revenue-matrix-local-v1",
+  "demand": [
+    {
+      "id": "learning-demand",
+      "category": "learning",
+      "market": "CA",
+      "segment": "small-studios",
+      "requestedUnits": 3,
+      "evidence": { "ref": "fixture-interviews", "observedAt": 1800000000000 }
+    },
+    {
+      "id": "missing-market",
+      "category": "learning",
+      "market": "GB",
+      "segment": "small-studios",
+      "requestedUnits": 3,
+      "evidence": { "ref": "fixture-requests", "observedAt": 1800000000000 }
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "workshop",
+      "category": "learning",
+      "market": "CA",
+      "availableUnits": 4,
+      "release": {
+        "operationId": "fixture-workshop",
+        "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "version": "v1",
+        "terms": "fixture-terms-v1"
+      },
+      "quote": { "priceMinor": 1200, "currency": "CAD", "expiresAt": 1800003600000 },
+      "evidence": { "ref": "fixture-capacity", "observedAt": 1800000000000 },
+      "rights": { "ref": "fixture-rights", "observedAt": 1800000000000 },
+      "qa": { "ref": "fixture-qa", "observedAt": 1800000000000 }
+    }
+  ],
+  "channels": [
+    {
+      "id": "storefront",
+      "market": "CA",
+      "capabilityId": "workshop",
+      "kind": "marketplace",
+      "review": { "ref": "fixture-channel-check", "observedAt": 1800000000000 }
+    },
+    {
+      "id": "distributor",
+      "market": "CA",
+      "capabilityId": "workshop",
+      "kind": "partner",
+      "review": { "ref": "fixture-partner-diligence", "observedAt": 1800000000000 }
+    }
+  ]
+}
