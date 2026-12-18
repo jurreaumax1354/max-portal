@@ -1,25 +1,36 @@
 import { api } from "../api/client";
-import { useState, useCallback } from "react";
-import { Link } from "react-router-dom";
+import { useCallback } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { getDepartments } from "../api/operations";
 import { useApi } from "../hooks/useApi";
 import { AsyncState, EmptyState } from "../components/AsyncState";
 import { RefreshControl } from "../components/RefreshControl";
-import { Icon } from "../components/Icon";
+const capabilityLinks: Record<string, readonly { to: string; label: string }[] | undefined> = {
+  OPS: [{ to: "/portal/publishing", label: "Publishing queue" }],
+  GROWTH: [{ to: "/portal/marketplace", label: "Marketplace analytics and operations" },
+    { to: "/portal/revenue", label: "Revenue dashboard" }],
+};
 export default function Departments() {
   const state = useApi(getDepartments, 15000);
-  const [active, setActive] = useState("GOV");
+  const [params, setParams] = useSearchParams();
+  const query = (params.get("q") ?? "").slice(0, 100);
+  const normalized = query.trim().toLowerCase();
+  const matches = state.data?.filter(d =>
+    `${d.id} ${d.name} ${d.description}`.toLowerCase().includes(normalized));
+  const selected = params.get("department") ?? "GOV";
+  const department = matches?.find(d => d.id === selected) ?? matches?.[0];
+  const active = department?.id;
   const loadHistory = useCallback(
     (signal: AbortSignal) =>
-      api<{ day: string; queued: number; running: number; blocked: number }[]>(
+      active ? api<{ day: string; queued: number; running: number; blocked: number }[]>(
         `/api/departments/${encodeURIComponent(active)}/history`,
         { signal },
-      ),
+      ) : Promise.resolve([]),
     [active],
   );
   const history = useApi(loadHistory, 60000);
 
-  const department = state.data?.find((d) => d.id === active);
+
   return (
     <>
       <div className="page-heading">
@@ -28,17 +39,31 @@ export default function Departments() {
           <h1>
             Departments<span className="title-dot">.</span>
           </h1>
-          <p>Eight teams. A connected operating system.</p>
+          <p>Find teams by name, code, or responsibility.</p>
         </div>
         <RefreshControl {...state} />
       </div>
       <AsyncState {...state} retry={state.reload} />
+      <label>Search departments{" "}
+        <input type="search" value={query} maxLength={100} onChange={event => {
+          const next = new URLSearchParams(params);
+          if (event.target.value) next.set("q", event.target.value);
+          else next.delete("q");
+          setParams(next, { replace: true });
+        }} />
+      </label>
+      {matches && <p role="status">{matches.length === 0 ? "No departments match this search." :
+        `${matches.length} department${matches.length === 1 ? "" : "s"} found.`}</p>}
       <div className="department-grid">
-        {state.data?.map((d) => (
+        {matches?.map((d) => (
           <button
             key={d.id}
             className={`department-card ${active === d.id ? "selected" : ""}`}
-            onClick={() => setActive(d.id)}
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.set("department", d.id);
+              setParams(next);
+            }}
             aria-pressed={active === d.id}
           >
             <span className="department-code">{d.id}</span>
@@ -62,6 +87,7 @@ export default function Departments() {
             <div>
               <div className="eyebrow">{department.id} WORKSPACE</div>
               <h2>{department.name}</h2>
+              <p>{department.description}</p>
               <p>{department.health}</p>
             </div>
             {department.kpis.pendingApprovals !== null && (
@@ -70,6 +96,9 @@ export default function Departments() {
               </Link>
             )}
           </div>
+          {capabilityLinks[department.id] && <nav aria-label={`${department.name} capabilities`}>
+            <ul>{capabilityLinks[department.id]?.map(link => <li key={link.to}><Link to={link.to}>{link.label}</Link></li>)}</ul>
+          </nav>}
           <div className="portfolio-summary">
             <div>
               <strong>{department.capacity ?? "—"}</strong>

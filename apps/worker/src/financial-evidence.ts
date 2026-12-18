@@ -99,6 +99,8 @@ async function reconstruct(rows: Row[]) {
   let digest = empty;
   const orders = new Map<string, Entry[]>();
   const events = [];
+  const eventIds = new Set<string>();
+  const sources = new Set<string>();
   for (const row of rows) {
     requireFact(row.seq === events.length + 1 && row.previous === digest);
     digest = await sha256(JSON.stringify([row.seq, digest, row.payload]));
@@ -106,6 +108,10 @@ async function reconstruct(rows: Row[]) {
     const entry: Entry = JSON.parse(row.payload);
     const history = orders.get(entry.event.orderId) ?? [];
     await validateEntry(entry, history);
+    // Restored rows may come from a store without the insertion constraints.
+    requireFact(!eventIds.has(entry.event.id) && !sources.has(entry.event.source));
+    eventIds.add(entry.event.id);
+    sources.add(entry.event.source);
     history.push(entry);
     orders.set(entry.event.orderId, history);
     events.push({ seq: row.seq, digest, ...entry });
