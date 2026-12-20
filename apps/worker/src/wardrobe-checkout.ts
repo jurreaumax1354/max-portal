@@ -1,3 +1,4 @@
+import { commercialClearance } from "../../../icvs/mmos/marketplace-hold";
 import type { Env } from "./types";
 import { customer, readObject } from "./customer-auth";
 
@@ -141,7 +142,7 @@ export async function handleWardrobeCheckout(request: Request, env: Env): Promis
   const statements = [
     env.DB.prepare(
       `INSERT INTO wardrobe_orders (id, customer_id, status, total_cents, shipping_address_json)
-       VALUES (?, ?, 'PAID', ?, ?)`,
+       SELECT ?, ?, 'PAID', ?, ? WHERE ${commercialClearance}`,
     ).bind(orderId, user.id, totalCents, JSON.stringify(shippingAddress)),
   ];
 
@@ -152,20 +153,21 @@ export async function handleWardrobeCheckout(request: Request, env: Env): Promis
     statements.push(
       env.DB.prepare(
         `INSERT INTO wardrobe_order_items (id, order_id, variant_id, quantity, unit_price_cents)
-         VALUES (?, ?, ?, CASE WHEN COALESCE((SELECT stock_quantity FROM wardrobe_variants WHERE id = ?), -1) >= ? THEN ? ELSE 0 END, ?)`,
-      ).bind(crypto.randomUUID(), orderId, item.variantId, item.variantId, item.quantity, item.quantity, item.priceCents),
+         SELECT ?, ?, ?, CASE WHEN COALESCE((SELECT stock_quantity FROM wardrobe_variants WHERE id = ?), -1) >= ? THEN ? ELSE 0 END, ? WHERE EXISTS(SELECT 1 FROM wardrobe_orders WHERE id=?)`,
+      ).bind(crypto.randomUUID(), orderId, item.variantId, item.variantId, item.quantity, item.quantity, item.priceCents, orderId),
     );
     statements.push(
       env.DB.prepare(
         `UPDATE wardrobe_variants
          SET stock_quantity = stock_quantity - ?
-         WHERE id = ? AND stock_quantity >= ?`,
-      ).bind(item.quantity, item.variantId, item.quantity),
+         WHERE id = ? AND stock_quantity >= ? AND EXISTS(SELECT 1 FROM wardrobe_orders WHERE id=?)`,
+      ).bind(item.quantity, item.variantId, item.quantity, orderId),
     );
   }
 
   try {
-    await env.DB.batch(statements);
+    const [created] = await env.DB.batch(statements);
+    if (created.meta.changes !== 1) return json({ error: "Checkout is temporarily unavailable" }, 503);
     return json({
       success: true,
       orderId,

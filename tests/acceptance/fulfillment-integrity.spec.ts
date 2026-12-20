@@ -45,8 +45,8 @@ beforeAll(async () => {
       Date.now() + 3600000,
     ),
     DB.prepare(
-      "INSERT INTO marketplace_orders(id,customer_id,release_id,price_minor,currency,status,provider_ref) VALUES('o','a','r',1299,'USD','pending','test-payment')",
-    ),
+      "INSERT INTO marketplace_offers(id,release_id,qualification,starts_at,ends_at) VALUES('fulfillment-test-offer','r','eligible',0,?)",
+    ).bind(Date.now() + 3600000),
   ]);
 });
 
@@ -59,7 +59,8 @@ async function fixture() {
     DB.prepare("DELETE FROM marketplace_download_audits WHERE release_id='r'"),
     DB.prepare("DELETE FROM marketplace_downloads WHERE release_id='r'"),
     DB.prepare("DELETE FROM customer_library WHERE release_id='r'"),
-    DB.prepare("UPDATE marketplace_orders SET status='pending' WHERE id='o'"),
+    // Reset only the order created by this suite's synthetic reviewed flow.
+    DB.prepare("DELETE FROM marketplace_orders WHERE customer_id='a' AND release_id='r' AND review_ref_hash IS NOT NULL"),
     DB.prepare(
       "UPDATE marketplace_releases SET download_ref=? WHERE id='r'",
     ).bind(reference),
@@ -69,16 +70,31 @@ async function fixture() {
   const receipts: { customerId: string; digest: string }[] = [];
   let refunded = 0;
   let unavailable = false;
+  let orderId = "";
   const payments = {
-    fetch: async () =>
-      unavailable
+    fetch: async (url: string, init?: RequestInit) => {
+      if (url === "https://payments.internal/checkout" && init?.method === "POST") {
+        expect(new Headers(init.headers).get("Idempotency-Key")).toBe(orderId);
+        expect(JSON.parse(String(init.body))).toMatchObject({
+          orderId, customerId: "a", amount: 1299, currency: "USD",
+        });
+        return Response.json({
+          id: "test-payment",
+          url: "https://checkout.stripe.com/synthetic-fulfillment",
+          testMode: true,
+        });
+      }
+      expect(url).toBe("https://payments.internal/payments/test-payment");
+      return unavailable
         ? new Response(null, { status: 503 })
         : Response.json({
-            orderId: "o",
+            orderId,
             amount: 1299,
             currency: "USD",
             status: refundPosition(1299, refunded).status,
-          }),
+            testMode: true,
+          });
+    },
   } as unknown as Fetcher;
 
   // Synthetic same-origin adapter; the trusted storage boundary owns the final
@@ -109,7 +125,7 @@ async function fixture() {
     if (
       user?.id !== "a" ||
       !(await activeEntitlement(
-        { ...bindings, PAYMENTS: payments },
+        { ...bindings, ENVIRONMENT: "staging", PAYMENTS: payments },
         user.id,
         "r",
       ))
@@ -126,15 +142,33 @@ async function fixture() {
   const run = (req: Request) =>
     marketplace.fetch(req, {
       ...bindings,
+      ENVIRONMENT: "staging",
       PAYMENTS: payments,
       DOWNLOADS: downloads,
       DOWNLOADS_SECRET: secret,
       MARKETPLACE_ORIGIN: origin,
       ALLOWED_ORIGINS: origin,
     });
+  const post = (path: string, body: object) =>
+    run(new Request(origin + path, {
+      method: "POST",
+      headers: { Origin: origin, Cookie: "max_session=" + owner, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }));
+  const review = await post("/api/offers/review", { releaseId: "r" });
+  expect(review.status).toBe(201);
+  const { reviewRef } = await review.json() as { reviewRef: string };
+  const acceptance = await post("/api/orders", { releaseId: "r", reviewRef });
+  expect(acceptance.status).toBe(201);
+  const accepted = await acceptance.json() as { id: string; status: string };
+  expect(accepted.status).toBe("pending");
+  orderId = accepted.id;
+  const checkout = await post(`/api/orders/${orderId}/checkout`, {});
+  expect(checkout.status).toBe(200);
+
   async function settle(total: number) {
     refunded = total;
-    return (await run(request(origin + "/api/orders/o", owner))).json();
+    return (await run(request(`${origin}/api/orders/${orderId}`, owner))).json();
   }
   async function issue() {
     const res = await run(
@@ -154,6 +188,7 @@ async function fixture() {
   expect(redirect.status).toBe(302);
   const location = redirect.headers.get("Location")!;
   return {
+    orderId,
     url,
     location,
     resolve,
@@ -264,7 +299,7 @@ it("checks refunds without a customer order refresh and holds delivery during pr
   expect((await f.retrieve(f.location)).status).toBe(403);
   expect(
     await DB.prepare(
-      "SELECT status FROM marketplace_orders WHERE id='o'",
-    ).first(),
+      "SELECT status FROM marketplace_orders WHERE id=?",
+    ).bind(f.orderId).first(),
   ).toEqual({ status: "refunded" });
 });

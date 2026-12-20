@@ -49,14 +49,14 @@ function asItem(value: unknown): Item | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
   if (typeof item.id !== "string" || !isSlug(item.slug) || typeof item.title !== "string" ||
-    typeof item.summary !== "string" || typeof item.creatorName !== "string" || !isSlug(item.creatorSlug) ||
+    typeof item.summary !== "string" || typeof item.creatorName !== "string" || !(isSlug(item.creatorSlug) || (item.creatorSlug === null && typeof item.revision === "number")) ||
     typeof item.type !== "string" || !allowedTypes.has(item.type) ||
     typeof item.priceMinor !== "number" || !Number.isSafeInteger(item.priceMinor) || item.priceMinor < 0 ||
     typeof item.currency !== "string" || !/^[A-Z]{3}$/.test(item.currency) ||
     (item.previewOnly !== undefined && typeof item.previewOnly !== "boolean")) return null;
   return {
     id: item.id, slug: item.slug, title: item.title, summary: item.summary, creatorName: item.creatorName,
-    creatorSlug: item.creatorSlug, type: item.type, priceMinor: item.priceMinor, currency: item.currency,
+    creatorSlug: item.creatorSlug ?? "", revision: typeof item.revision === "number" ? item.revision : undefined, mediaId: isSlug(item.mediaId) ? item.mediaId : undefined, type: item.type, priceMinor: item.priceMinor, currency: item.currency,
     previewOnly: item.previewOnly === true,
   };
 }

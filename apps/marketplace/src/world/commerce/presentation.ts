@@ -1,4 +1,6 @@
 type Presentation = {
+  collection?: string;
+  provenance?: string;
   image?: { src: `/showroom-assets/${string}`; alt: string };
   model?: `/showroom-assets/${string}.glb`;
 };

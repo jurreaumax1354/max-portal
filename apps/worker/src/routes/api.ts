@@ -1,6 +1,8 @@
+import { commerceExceptions, exceptionPath } from "../commerce-exceptions";
 import { substrateApi } from "../substrate-api";
 import { universeApi } from "../universe-api";
 import { staffIdentity } from "../access";
+import { office } from "../marketplace-opportunities";
 import { sellerReviewApi } from "../marketplace-seller";
 import { declaredRegistries, routeEcosystemRequest } from "./ecosystem-routing.js";
 import { workflowsApi } from "./workflows.js";
@@ -26,6 +28,7 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (path === exceptionPath) return commerceExceptions(request, env);
   const proofWorld = await proofWorldsApi(request, env);
   if (proofWorld) return proofWorld;
   const sportsObservations = await sportsObservationsApi(request, env);
@@ -34,7 +37,7 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
   if (sports) return withMissionControlV2Telemetry(request, sports, env);
   const simulation = await maxSimApi(request, env);
   if (simulation) return simulation;
-  const sellerReview = await sellerReviewApi(request, env);
+  const sellerReview = await office(request, env) ?? await sellerReviewApi(request, env);
   if (sellerReview) return sellerReview;
   const security = await securityApi(request, env);
   if (security) return security;

@@ -58,7 +58,7 @@ test("commerce uses catalog reads and returns through the existing product page"
   await page.keyboard.press("Enter");
   await page.getByRole("link", { name: "Continue to Marketplace product" }).click();
   await expect(page).toHaveURL(/\/product\/fixture-desk-tool$/);
-  await expect(page.getByRole("button", { name: "Purchase", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept offer", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", /returnTo=/);
   await page.getByRole("link", { name: "Return to product inspection" }).click();
   await expect(page).toHaveURL(/\/world\/commerce\?collection=apps&product=fixture-desk-tool$/);
@@ -196,16 +196,21 @@ test("a classic catalog deep link stays conventional after a reload", async ({ p
 });
 
 test("unconfirmed checkout points to order support without promising access", async ({page, baseURL}) => {
-  const pending = { id: "order-42", title: catalogRelease.title, status: "pending" };
+  const pending = { id: "a1234567-1234-4123-8123-123456789abc", title: catalogRelease.title, status: "pending" };
   await page.route("**/api/products/fixture-desk-tool", route => route.fulfill({json: {...catalogRelease, reviews: []}}));
   await page.route("**/api/account", route => route.fulfill({json: {id: "customer", name: "Guest"}}));
-  await page.route("**/api/orders", route => route.fulfill({json: route.request().method() === "POST" ? pending : [pending]}));
+  await page.route("**/api/offers/review", route => route.fulfill({json: {reviewRef:"r".repeat(43),expiresAt:Date.now()+600000,
+    offer:{offerId:"fixture",releaseId:catalogRelease.id,creatorId:"fixture-creator",revision:1,releaseTitle:catalogRelease.title,
+      creatorDisplayName:catalogRelease.creatorName,priceMinor:1299,currency:"USD",publication:"published",qualification:"eligible",fulfillmentKind:"virtual"}}}));
+  await page.route("**/api/orders/*/checkout", route => route.fulfill({json:{id:pending.id,status:"pending"}}));
+  await page.route("**/api/orders", route => route.fulfill({json: route.request().method() === "POST" ? {...pending,replayed:false} : [pending]}));
   await page.goto(new URL("/product/fixture-desk-tool", baseURL).href);
-  await page.getByRole("button", {name: "Purchase", exact: true}).click();
+  await page.getByRole("button", {name: "Review offer", exact: true}).click();
+  await page.getByRole("button", {name: "Accept offer", exact: true}).click();
   await expect(page.getByText(/Payment unconfirmed/)).toBeVisible();
   await expect(page.getByText(/Added to your library/)).toHaveCount(0);
   await page.getByRole("link", {name: "View orders"}).click();
-  await expect(page.getByText("Order reference: order-42")).toBeVisible();
+  await expect(page.getByRole("region",{name:"Order details"}).getByText("Order reference: a1234567-1234-4123-8123-123456789abc")).toBeVisible();
   await expect(page.getByText(/Payment is pending/)).toBeVisible();
 });
 

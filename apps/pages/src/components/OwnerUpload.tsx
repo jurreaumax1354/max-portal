@@ -1,3 +1,4 @@
+import { SubmissionPreview } from "./SubmissionPreview";
 import { useRef, useState } from "react";
 import { api } from "../api/client";
 import { useTabDraft } from "../hooks/useTabDraft";
@@ -58,6 +59,13 @@ export function OwnerUpload({ actorId, onComplete }: { actorId: string; onComple
       <label>File (maximum 128 KiB) <input key={fileKey} type="file" name="file" required={!draft.file} onChange={event => void chooseFile(event.target.files?.[0])} /></label>
       <p className="owner-upload-hint">File names may use letters, numbers, spaces, dots, underscores and hyphens.</p>
       {draft.file && <p>Saved in this tab: {draft.file.name} <button type="button" onClick={() => { fileRevision.current++; setReadingFile(false); change({ file: null }); setFileKey(value => value + 1); }}>Remove file</button></p>}
+      {draft.file && <details style={{overflowWrap:"anywhere"}}>
+        <summary>Preview draft listing</summary>
+        <h3>{draft.title || "Untitled draft"}</h3>
+        <p>{draft.summary}</p>
+        <p>{draft.category} · Proposed price: USD {(Number(draft.priceMinor)/100).toFixed(2)}</p>
+        <SubmissionPreview content={draft.file.content} />
+      </details>}
       <label className="seller-rights"><input name="rights" type="checkbox" checked={draft.rights} onChange={event => change({ rights: event.target.checked })} required /> I have the rights to submit this content.</label>
       <button className="primary" disabled={busy || readingFile}>{busy ? "Submitting…" : readingFile ? "Reading file…" : "Submit for review"}</button>
       </fieldset>

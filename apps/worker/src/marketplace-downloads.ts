@@ -98,10 +98,10 @@ async function logAudit(
   eventType: AuditEvent,
 ) {
   const { ip, userAgent } = auditMetadata(request);
-  await env.DB.prepare(
+  return env.DB.prepare(
     `INSERT INTO marketplace_download_audits
       (id, customer_id, release_id, event_type, ip_address, user_agent)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+     SELECT ?, ?, ?, ?, ?, ? WHERE ${eventType === "GRANT_ISSUED" ? commercialClearance : "1"}`,
   )
     .bind(crypto.randomUUID(), customerId, releaseId, eventType, ip, userAgent)
     .run();
@@ -124,6 +124,8 @@ async function logInvalidAttemptIfKnown(
   if (known) await logAudit(env, request, customerId, releaseId, "INVALID_SIGNATURE");
 }
 
+import { commercialClearance, hasCommercialClearance } from "../../../icvs/mmos/marketplace-hold";
+
 export async function activeEntitlement(env: Env, customerId: string, releaseId: string) {
   if (!(await refreshDeliveryPayment(env, customerId, releaseId))) return null;
   return env.DB.prepare(
@@ -133,7 +135,7 @@ export async function activeEntitlement(env: Env, customerId: string, releaseId:
        ON o.customer_id=l.customer_id AND o.release_id=l.release_id
      JOIN marketplace_releases r ON r.id=l.release_id
      WHERE l.customer_id=? AND l.release_id=? AND o.status='paid'
-       AND r.withdrawn_at IS NULL
+       AND r.withdrawn_at IS NULL AND ${commercialClearance}
      LIMIT 1`,
   )
     .bind(customerId, releaseId)
@@ -173,8 +175,10 @@ export async function createMarketplaceDownloadGrant(
   grantUrl.searchParams.set("sig", signature);
 
   // Fail closed: never issue a usable grant if its issuance cannot be audited.
-  await logAudit(env, request, user.id, releaseId, "GRANT_ISSUED");
+  const issued = await logAudit(env, request, user.id, releaseId, "GRANT_ISSUED");
 
+  if (issued.meta.changes !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+    return json({ error: "Download entitlement is no longer active" }, 403);
   return json({
     success: true,
     url: grantUrl.toString(),
@@ -244,6 +248,8 @@ export async function resolveMarketplaceDownloadGrant(
     await logAudit(env, request, customerId, releaseId, "EXPIRED");
     return new Response("Download link has expired", { status: 410 });
   }
+  if (!(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+    return new Response("Download entitlement is no longer active", { status: 403 });
   const grant = await env.DOWNLOADS.fetch("https://downloads.internal/grant", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -272,17 +278,19 @@ export async function resolveMarketplaceDownloadGrant(
   // Record both the operational download and audit event before redirecting.
   // If either D1 write fails, no provider URL is disclosed to the caller.
   const { ip, userAgent } = auditMetadata(request);
-  await env.DB.batch([
+  const [logged] = await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO marketplace_downloads(id,customer_id,release_id) VALUES (?,?,?)",
+      `INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance}`,
     ).bind(crypto.randomUUID(), customerId, releaseId),
     env.DB.prepare(
       `INSERT INTO marketplace_download_audits
         (id, customer_id, release_id, event_type, ip_address, user_agent)
-       VALUES (?, ?, ?, 'RESOLVED_SUCCESS', ?, ?)`,
+       SELECT ?, ?, ?, 'RESOLVED_SUCCESS', ?, ? WHERE ${commercialClearance}`,
     ).bind(crypto.randomUUID(), customerId, releaseId, ip, userAgent),
   ]);
 
+  if (logged.meta.changes !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+    return new Response("Download entitlement is no longer active", { status: 403 });
   return new Response(null, {
     status: 302,
     headers: {
