@@ -1,5 +1,8 @@
 import type { Env } from "./types";
 import { marketplaceApi, reconcilePayments } from "./marketplace";
+import { guardedCheckout, recoverAttempts } from "./marketplace-reconciliation";
+import { pinnedDownload } from "./marketplace-artifacts";
+import { storefront } from "./marketplace-opportunities";
 import { sellerApi } from "./marketplace-seller";
 import { chessReviews } from "./chess-reviews";
 import { handleWardrobeCheckout } from "./wardrobe-checkout";
@@ -55,13 +58,27 @@ async function proxyMissionControl(request: Request, env: Env): Promise<Response
   );
 }
 
+// The local migrations are installed as one batch. Refuse partial installation.
+async function pilotInstalled(env: Env) {
+  const count = await env.DB.prepare(`SELECT count(*) AS n FROM sqlite_master
+    WHERE type='table' AND name IN ('marketplace_attempts','marketplace_manifests')`).first<number>("n");
+  if (count === 0) return false;
+  if (count !== 2) throw new Error("Incomplete Marketplace pilot");
+  return true;
+}
+
+async function scheduledPayments(env: Env) {
+  if (await pilotInstalled(env)) await recoverAttempts(env);
+  else await reconcilePayments(env);
+}
+
 export default {
   async scheduled(
     _event: ScheduledController,
     env: Env,
     ctx: ExecutionContext,
   ) {
-    ctx.waitUntil(reconcilePayments(env));
+    ctx.waitUntil(scheduledPayments(env));
   },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -93,7 +110,17 @@ export default {
       return Response.json({ error: "Not found" }, { status: 404, headers });
     try {
       let response: Response;
-      if (url.pathname === "/api/sports/mission-control") {
+      const checkout = request.method === "POST" && /^\/api\/orders\/[a-f0-9-]{36}\/checkout$/.test(url.pathname);
+      const grant = request.method === "POST" && ["/api/downloads", "/api/downloads/grant"].includes(url.pathname);
+      const resolve = url.pathname === "/api/downloads/resolve";
+      const purchase = request.method === "POST" && ["/api/offers/review", "/api/orders"].includes(url.pathname);
+      if ((purchase || grant || resolve || checkout) && await pilotInstalled(env)) {
+        if (env.ENVIRONMENT !== "staging") return Response.json({ error: "Pilot unavailable" }, { status: 503, headers });
+        if (purchase) response = await marketplaceApi(request, env);
+        else if (checkout) response = await marketplaceApi(request, guardedCheckout(env));
+        else if (resolve && request.method !== "GET") response = new Response(null, { status: 405 });
+        else response = await pinnedDownload(request, env, resolve);
+      } else if (url.pathname === "/api/sports/mission-control") {
         response = await proxyMissionControl(request, env);
       } else if (url.pathname === "/api/wardrobe/checkout") {
         response = await handleWardrobeCheckout(request, env);
@@ -108,7 +135,7 @@ export default {
       } else if (url.pathname === "/api/downloads/grant" && request.method === "POST") {
         response = await grantFromRequest(request, env);
       } else {
-        response = await chessReviews(request, env) ?? await sellerApi(request, env) ?? await marketplaceApi(request, env);
+        response = await chessReviews(request, env) ?? await storefront(request, env) ?? await sellerApi(request, env) ?? await marketplaceApi(request, env);
       }
       headers.forEach((value, key) => response.headers.set(key, value));
       return response;

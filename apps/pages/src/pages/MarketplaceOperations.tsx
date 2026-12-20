@@ -1,9 +1,11 @@
+import { CommerceExceptions } from "../components/CommerceExceptions";
 import { Link } from "react-router-dom";
 import { lazy, Suspense, useState } from "react";
 import { api } from "../api/client";
 import type { MarketplaceOperations as Data } from "../api/universe";
 import { useApi } from "../hooks/useApi";
 import { AsyncState } from "../components/AsyncState";
+import { CommerceInbox } from "../components/CommerceInbox";
 import { SellerReview } from "../components/SellerReview";
 import { OwnerUpload } from "../components/OwnerUpload";
 import { useGovernor } from "../layouts/GovernorLayout";
@@ -45,6 +47,8 @@ export default function MarketplaceOperations() {
         </div>
       </div>
       {Command && role === "Governor" && actorId !== "dev-bypass" && <Suspense fallback={<p>Loading command…</p>}><Command key={actorId} /></Suspense>}
+      {Register && role === "Governor" && actorId !== "dev-bypass" && <CommerceExceptions key={"exceptions:"+actorId} />}
+      {role === "Governor" && <CommerceInbox key={"queue:"+actorId}/>}
       {role === "Governor" && <OwnerUpload key={actorId} actorId={actorId} onComplete={() => setSubmissionRevision(value => value + 1)} />}
       {role === "Governor" && <section className="panel">
         <button type="button" aria-expanded={showSubmissions} onClick={() => setShowSubmissions(!showSubmissions)}>{showSubmissions ? "Hide submissions" : "Review submissions"}</button>

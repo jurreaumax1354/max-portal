@@ -53,7 +53,10 @@ async function checkout(request: Request, env: Env) {
     .bind(data.orderId, data.customerId, data.amount, data.currency, data.title, data.returnUrl, Date.now()).run();
   const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE order_id=?").bind(data.orderId).first<PaymentRow>();
   if (!row || row.customer_id !== data.customerId || row.amount !== data.amount || row.currency !== data.currency || row.title !== data.title || row.return_url !== data.returnUrl) return json({ error: "Order details changed" }, 409);
-  if (row.session_id && row.session_url) return json({ id: row.session_id, url: row.session_url, testMode: true });
+  if (row.session_id) {
+    if (row.session_url) return json({ id: row.session_id, url: row.session_url, testMode: true });
+    return json({ error: "Checkout requires support" }, 409);
+  }
   // Stripe may discard idempotency keys after 24 hours. An ambiguous older request
   // must be investigated instead of creating another potentially payable session.
   if (Date.now() - row.created_at >= 23 * 60 * 60 * 1000) return json({ error: "Checkout requires support" }, 409);
@@ -100,18 +103,35 @@ export function verifiedCapture(row: ExpectedSession, session: Record<string, un
   return Object.freeze({ ...position, orderId: row.order_id, currency: row.currency, captureId: charge.id });
 }
 
+// Private service binding only. Never POST a checkout to discover an outcome.
+async function receipt(orderId: string, env: Env) {
+  const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE order_id=?")
+    .bind(orderId).first<PaymentRow>();
+  if (!row?.session_id) return json({ testMode: true, matches: [] });
+  const session = await stripe(env, `checkout/sessions/${encodeURIComponent(row.session_id)}`);
+  verifySession(row, session);
+  return json({ testMode: true, matches: [{
+    id: row.session_id, orderId, customerId: row.customer_id, amount: row.amount,
+    currency: row.currency, title: row.title, returnUrl: row.return_url,
+    url: session.status === "open" && session.payment_status === "unpaid" ? row.session_url : null,
+  }] });
+}
+
 async function payment(id: string, env: Env) {
   if (!/^cs_test_[A-Za-z0-9]+$/.test(id)) return json({ error: "Not found" }, 404);
   const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE session_id=?").bind(id).first<PaymentRow>();
   if (!row) return json({ error: "Not found" }, 404);
   const session = await stripe(env, `checkout/sessions/${encodeURIComponent(id)}?expand%5B%5D=payment_intent.latest_charge`);
   let status = session.status === "expired" ? "failed" : "pending";
+  let captureId: string | undefined;
   if (session.payment_status === "paid") {
-    status = verifiedCapture(row, session).status;
+    const capture = verifiedCapture(row, session);
+    status = capture.status;
+    captureId = capture.captureId;
   } else {
     verifySession(row, session);
   }
-  return json({ orderId: row.order_id, amount: row.amount, currency: row.currency, status, testMode: true });
+  return json({ orderId: row.order_id, amount: row.amount, currency: row.currency, status, testMode: true, sessionId: id, captureId });
 }
 
 export default {
@@ -120,6 +140,8 @@ export default {
     const path = new URL(request.url).pathname;
     try {
       if (path === "/checkout" && request.method === "POST") return await checkout(request, env);
+      const lookup = path.match(/^\/receipts\/([^/]+)$/);
+      if (lookup && uuid.test(lookup[1]) && request.method === "GET") return await receipt(lookup[1], env);
       const match = path.match(/^\/payments\/([^/]+)$/);
       if (match && request.method === "GET") return await payment(match[1], env);
       return json({ error: "Not found" }, 404);

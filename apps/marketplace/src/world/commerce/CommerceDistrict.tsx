@@ -11,7 +11,7 @@ import "./commerce.css";
 const ShowroomScene = lazy(() => import("./ShowroomScene"));
 
 function ProductImage({ item }: { item: Item }) {
-  const image = presentationFor(item.id)?.image;
+  const image = item.mediaId ? {src:"/api/marketplace/media/"+item.mediaId,alt:item.title} : presentationFor(item.id)?.image;
   const [failed, setFailed] = useState(false);
   return image && !failed
     ? <img className="commerce-preview" src={image.src} alt={image.alt} onError={() => setFailed(true)} />
@@ -43,7 +43,7 @@ function Inspection({ slug, returnTo, previewOnly, close, previous, next }: {
     {item && <>
       <h3>{item.title}</h3>
       <p>By {item.creatorName} · {price(item)}</p>
-      {!item.previewOnly && !previewOnly && <Link to={`/creators/${item.creatorSlug}`}
+      {!item.revision && !item.previewOnly && !previewOnly && <Link to={`/creators/${item.creatorSlug}`}
         state={{ inspectionOrigin: { creator: item.creatorSlug, product: item.slug, returnTo } }}>
         Explore releases by {item.creatorName}
       </Link>}
@@ -104,6 +104,7 @@ export function CatalogDistrict({ show3D, enable3D, showroom = false }: District
     <div className="commerce-actions">
       <Link to={showroom ? "/world/commerce" : "/world/showroom"}>{showroom ? "Visit MAX-COMMERCE" : "Visit Product Showroom"}</Link>
       <Link to={conventionalPath + (catalogParams.size ? `?${catalogParams}` : "") + "#catalog"}>Switch to classic catalog</Link>
+      <Link to="/art/gallery">Explore MAX-ART gallery</Link>
       {!show3D && !slug && <button type="button" onClick={enable3D}>Explore 3D displays</button>}
     </div>
     {!slug && show3D && items.length > 0 && <SceneBoundary message="3D displays could not load. Browse the product list below.">

@@ -18,7 +18,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   for (const table of ["marketplace_downloads", "marketplace_reviews", "customer_library", "marketplace_orders",
-    "customer_sessions", "login_challenges", "marketplace_releases", "marketplace_creators", "customer_accounts"]) {
+    "marketplace_offer_reviews", "marketplace_offers", "customer_sessions", "login_challenges", "marketplace_releases", "marketplace_creators", "customer_accounts"]) {
     await bindings.DB.prepare(`DELETE FROM ${table}`).run();
   }
 });
@@ -32,10 +32,13 @@ async function market(
   extra: Partial<Env> = {},
 ) {
   const headers = new Headers(init.headers);
-  if (init.method === "POST") headers.set("Origin", marketOrigin);
+  if (init.method === "POST") {
+    headers.set("Origin", marketOrigin);
+    if (init.body) headers.set("Content-Type","application/json");
+  }
   return marketplaceWorker.fetch(
     new Request(`${marketOrigin}${path}`, { ...init, headers }),
-    { ...bindings, ALLOWED_ORIGINS: marketOrigin, MARKETPLACE_ORIGIN: marketOrigin, ...extra },
+    { ...bindings, ALLOWED_ORIGINS: marketOrigin, MARKETPLACE_ORIGIN: marketOrigin, ENVIRONMENT: "staging", ...extra },
   );
 }
 async function customerFixture() {
@@ -61,7 +64,15 @@ async function releaseFixture(price = 0) {
     bindings.DB.prepare(
       "INSERT INTO marketplace_releases(id,product_id,slug,title,summary,type,creator_id,price_minor,currency,artifact,digest,download_ref) VALUES ('release','one','public-game','Public game','A public game description','game','creator',?, 'USD', 'https://test.invalid/artifact', ?, 'private-download-reference')",
     ).bind(price, "a".repeat(64)),
+    bindings.DB.prepare("INSERT INTO marketplace_offers(id,release_id,qualification,starts_at,ends_at) VALUES('offer','release','eligible',0,?)").bind(Date.now()+600000),
   ]);
+}
+
+async function orderInit(headers: HeadersInit) {
+  const response = await market("/api/offers/review", { method:"POST",headers,body:JSON.stringify({releaseId:"release"}) });
+  expect(response.status).toBe(201);
+  const {reviewRef} = await response.json() as {reviewRef:string};
+  return {method:"POST",headers,body:JSON.stringify({releaseId:"release",reviewRef})};
 }
 
 describe("Ecosystem access boundaries", () => {
@@ -306,14 +317,10 @@ describe("Marketplace customer ownership and commerce", () => {
         })
       ).status,
     ).toBe(401);
-    const buy = () =>
-      market("/api/orders", {
-        method: "POST",
-        headers: user.headers,
-        body: JSON.stringify({ releaseId: "release" }),
-      });
+    const init = await orderInit(user.headers);
+    const buy = () => market("/api/orders", init);
     const results = await Promise.all([buy(), buy()]);
-    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
     expect(
       await bindings.DB.prepare(
         "SELECT COUNT(*) AS n FROM marketplace_orders",
@@ -413,9 +420,14 @@ describe("Marketplace customer ownership and commerce", () => {
       }
       return Response.json({ orderId, amount: 1299, currency: "USD", status: "paid", testMode: true });
     } } as unknown as Fetcher;
-    const init = { method: "POST", headers: user.headers, body: JSON.stringify({ releaseId: "release" }) };
+    const init = await orderInit(user.headers);
     expect((await market("/api/orders", init, { PAYMENTS: payments, ENVIRONMENT: "production" })).status).toBe(503);
-    expect((await market("/api/orders", init, { PAYMENTS: payments, ENVIRONMENT: "staging" })).status).toBe(200);
+    const accepted = await market("/api/orders", init, { PAYMENTS: payments });
+    expect(accepted.status).toBe(201);
+    const {id} = await accepted.json() as {id:string};
+    const start = {method:"POST",headers:user.headers,body:"{}"};
+    expect((await market(`/api/orders/${id}/checkout`,start,{PAYMENTS:payments,ENVIRONMENT:"production"})).status).toBe(503);
+    expect((await market(`/api/orders/${id}/checkout`,start,{PAYMENTS:payments})).status).toBe(200);
     expect((await market(`/api/orders/${orderId}`, { headers: user.headers }, { PAYMENTS: payments, ENVIRONMENT: "production" })).status).toBe(503);
     expect(await (await market(`/api/orders/${orderId}`, { headers: user.headers }, { PAYMENTS: payments, ENVIRONMENT: "staging" })).json()).toMatchObject({ status: "paid" });
   });
@@ -434,22 +446,19 @@ describe("Marketplace customer ownership and commerce", () => {
           orderId = b.orderId;
           return Response.json({
             id: "provider-order",
-            url: "https://pay.test/checkout",
+            url: "https://checkout.stripe.com/test", testMode:true,
           });
         }
         return Response.json({ orderId, amount, currency: "USD", status });
       },
     } as unknown as Fetcher;
-    const order = await market(
-      "/api/orders",
-      {
-        method: "POST",
-        headers: user.headers,
-        body: JSON.stringify({ releaseId: "release", priceMinor: 1 }),
-      },
-      { PAYMENTS: payments },
-    );
-    expect(order.status).toBe(200);
+    const init = await orderInit(user.headers);
+    const tampered = {...init,body:JSON.stringify({...JSON.parse(init.body),priceMinor:1})};
+    expect((await market("/api/orders",tampered,{PAYMENTS:payments})).status).toBe(400);
+    const order = await market("/api/orders",init,{PAYMENTS:payments});
+    expect(order.status).toBe(201);
+    const {id} = await order.json() as {id:string};
+    expect((await market(`/api/orders/${id}/checkout`,{method:"POST",headers:user.headers,body:"{}"},{PAYMENTS:payments})).status).toBe(200);
     expect(
       (
         await market(

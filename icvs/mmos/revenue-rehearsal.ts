@@ -3,12 +3,13 @@ import { assessMatrix } from "../../portal-os/revenue-matrix";
 import { commercialRehearsal } from "./commercial";
 import { reconcileExercise, type Movement } from "./finance";
 import { checkCommercialDelegation } from "./revenue-authority";
+import { revenueExceptions } from "./revenue-exceptions";
 import { departments, roles } from "./roster";
 
 export type SettlementCase = "missing" | "matched" | "in-transit" | "mismatch";
 type Selection = { settlement?: SettlementCase; deliveryDigest?: string; demandId: string; capabilityId: string; channelId: string; consent: boolean };
 
-export function revenueRehearsal(input: unknown, asOf: number, selection?: Selection) {
+export function revenueRehearsal(input: unknown, asOf: number, selection?: Selection, includeExceptions = false) {
   const opportunities = assessMatrix(input, asOf);
   const brief = {
     version: matrixVersion,
@@ -19,7 +20,9 @@ export function revenueRehearsal(input: unknown, asOf: number, selection?: Selec
     actualRevenue: null,
     launchAuthority: "founder-required",
   } as const;
-  if (!selection) return { brief, opportunities };
+  const noFinance = (reference: string) => includeExceptions
+    ? { exceptionSummary: revenueExceptions(reference) } : {};
+  if (!selection) return { brief, opportunities, ...noFinance(matrixVersion) };
   if (typeof selection.consent !== "boolean") throw new Error("Explicit fixture consent required");
   const opportunity = opportunities.find(row => row.demand.id === selection.demandId);
   const match = opportunity?.matches.find(candidate => candidate.capability.id === selection.capabilityId);
@@ -52,7 +55,7 @@ export function revenueRehearsal(input: unknown, asOf: number, selection?: Selec
     desk.partner(diligence, channel.id, "qualified");
     desk.partner(diligence, channel.id, "proposal");
     return {
-      brief, opportunities,
+      brief, opportunities, ...noFinance(selection.demandId),
       clientJourney: {
         ...desk.report(asOf), selection, disposition: "Founder agreement decision required",
         finance: null,
@@ -65,7 +68,7 @@ export function revenueRehearsal(input: unknown, asOf: number, selection?: Selec
   const lead = "rehearsal-lead";
   desk.consent(delegated(5, "fixture-consent"), lead, selection.consent);
   if (!selection.consent) return {
-    brief, opportunities,
+    brief, opportunities, ...noFinance(selection.demandId),
     clientJourney: { ...desk.report(asOf), selection, disposition: "Suppressed by consent", finance: null },
   };
 
@@ -97,10 +100,10 @@ export function revenueRehearsal(input: unknown, asOf: number, selection?: Selec
       });
     }
   }
+  const order = { ...common, priceMinor, owner: lead, assetDigest: c.release.digest };
+  const provider = { captureId: receipt.id, orderId, currency, captured: priceMinor, refunded: 0 };
   const finance = priceMinor > 0
-    ? reconcileExercise({ ...common, priceMinor, owner: lead, assetDigest: c.release.digest }, movements, {
-      captureId: receipt.id, orderId, currency, captured: priceMinor, refunded: 0,
-    })
+    ? reconcileExercise(order, movements, provider)
     : null;
   const financialBrief = finance && {
     currency,
@@ -127,6 +130,9 @@ export function revenueRehearsal(input: unknown, asOf: number, selection?: Selec
   }
   return {
     brief, opportunities,
+    ...(includeExceptions ? { exceptionSummary: finance
+      ? revenueExceptions(orderId, order, movements, provider, finance)
+      : revenueExceptions(orderId) } : {}),
     clientJourney: {
       ...desk.report(asOf), selection, attribution,
       support: {

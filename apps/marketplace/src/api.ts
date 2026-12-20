@@ -2,6 +2,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public details?: { code?: string; orderId?: string; canContinue?: boolean },
   ) {
     super(message);
     this.name = "ApiError";
@@ -33,9 +34,18 @@ export async function request<T>(
   }
 
   if (!response.ok) {
+    let details: ApiError["details"];
     let message = `Request failed (${response.status})`;
     try {
       const data: unknown = await response.json();
+      if (data && typeof data === "object") {
+        const result = data as Record<string, unknown>;
+        details = {
+          code: typeof result.code === "string" ? result.code : undefined,
+          orderId: typeof result.orderId === "string" ? result.orderId : undefined,
+          canContinue: result.canContinue === true,
+        };
+      }
       if (
         data &&
         typeof data === "object" &&
@@ -50,7 +60,7 @@ export async function request<T>(
       message =
         "Marketplace request was blocked. Confirm MARKETPLACE_ORIGIN in the Worker config matches this site's origin.";
     }
-    throw new ApiError(message, response.status);
+    throw new ApiError(message, response.status, details);
   }
 
   try {
@@ -66,6 +76,8 @@ export function post<T>(path: string, body: unknown = {}) {
 
 export interface Item {
   previewOnly?: boolean;
+  revision?: number | null;
+  mediaId?: string | null;
   id: string;
   slug: string;
   title: string;
@@ -78,7 +90,7 @@ export interface Item {
 }
 
 export function price(item: Item) {
-  if (!item.priceMinor) return "Free";
+  if (!item.priceMinor) return item.revision ? "Enquire for details" : "Free";
   // Amounts use ISO 4217 minor units, including currencies with zero/three decimals.
   const formatter = new Intl.NumberFormat("en-GB", {
     style: "currency",

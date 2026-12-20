@@ -16,6 +16,7 @@ beforeAll(async () => {
     bindings.DB.prepare("INSERT INTO products (id,name,stage) VALUES ('product','Synthetic product','Published')"),
     bindings.DB.prepare("INSERT INTO marketplace_creators(id,slug,name,bio) VALUES ('creator','creator','Synthetic creator','Test')"),
     bindings.DB.prepare("INSERT INTO marketplace_releases(id,product_id,slug,title,summary,type,creator_id,price_minor,currency,artifact,digest,download_ref) VALUES ('release','product','game','Synthetic game','Synthetic description','game','creator',1999,'USD','https://test.invalid/artifact',?, 'private-ref')").bind("a".repeat(64)),
+    bindings.DB.prepare("INSERT INTO marketplace_offers(id,release_id,qualification,starts_at,ends_at) VALUES('offer','release','eligible',0,?)").bind(Date.now()+600000),
   ]);
 });
 
@@ -47,7 +48,7 @@ it("connects sign-in, purchase, entitlement, download, refund and logout using s
       const input = JSON.parse(init!.body as string);
       expect(input).toMatchObject({ amount: 1999, currency: "USD" });
       orderId = input.orderId;
-      return Response.json({ id: "synthetic-provider-order", url: "https://pay.test/checkout" });
+      return Response.json({ id: "synthetic-provider-order", url: "https://checkout.stripe.com/test", testMode: true });
     }
     return Response.json({ orderId, amount: 1999, currency: "USD", status: paymentStatus });
   } } as unknown as Fetcher;
@@ -57,8 +58,8 @@ it("connects sign-in, purchase, entitlement, download, refund and logout using s
   } } as unknown as Fetcher;
   const market = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
-    if (init.method === "POST") headers.set("Origin", origin);
-    return marketplaceWorker.fetch(new Request(`${origin}${path}`, { ...init, headers }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, CUSTOMER_IDENTITY: identity, PAYMENTS: payments, DOWNLOADS: downloads });
+    if (init.method === "POST") { headers.set("Origin", origin); if (init.body) headers.set("Content-Type","application/json"); }
+    return marketplaceWorker.fetch(new Request(`${origin}${path}`, { ...init, headers }), { ...bindings, ALLOWED_ORIGINS: origin, MARKETPLACE_ORIGIN: origin, ENVIRONMENT: "staging", CUSTOMER_IDENTITY: identity, PAYMENTS: payments, DOWNLOADS: downloads });
   };
   vi.stubGlobal("fetch", upstream);
   try {
@@ -83,7 +84,12 @@ it("connects sign-in, purchase, entitlement, download, refund and logout using s
     expect((await SELF.fetch("https://portal.test/api/bemax/conversations", { headers })).status).toBe(401);
     expect((await SELF.fetch("https://portal.test/api/bemax/chat", { method: "POST", headers, body: JSON.stringify({ conversationId: "staff-conversation", message: "Hello" }) })).status).toBe(401);
     expect((await market("/api/bemax/chat", { method: "POST", headers, body: JSON.stringify({ conversationId: "staff-conversation", message: "Hello" }) })).status).toBe(404);
-    expect((await market("/api/orders", { method: "POST", headers, body: JSON.stringify({ releaseId: "release" }) })).status).toBe(200);
+    const quote = await market("/api/offers/review",{method:"POST",headers,body:JSON.stringify({releaseId:"release"})});
+    const {reviewRef} = await quote.json() as {reviewRef:string};
+    const accepted = await market("/api/orders",{method:"POST",headers,body:JSON.stringify({releaseId:"release",reviewRef})});
+    expect(accepted.status).toBe(201);
+    const {id} = await accepted.json() as {id:string};
+    expect((await market(`/api/orders/${id}/checkout`,{method:"POST",headers,body:"{}"})).status).toBe(200);
     expect((await (await market(`/api/orders/${orderId}`, { headers })).json())).toMatchObject({ status: "pending" });
     expect(await (await market("/api/library", { headers })).json()).toEqual([]);
     paymentStatus = "paid";

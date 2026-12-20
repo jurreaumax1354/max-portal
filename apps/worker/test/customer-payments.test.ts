@@ -81,6 +81,7 @@ describe("Stripe test checkout", () => {
       bindings.DB.prepare("INSERT INTO products(id,name,stage) VALUES ('book','Book','Published')"),
       bindings.DB.prepare("INSERT INTO marketplace_creators(id,slug,name,bio) VALUES ('author','author','Author','Test')"),
       bindings.DB.prepare("INSERT INTO marketplace_releases(id,product_id,slug,title,summary,type,creator_id,price_minor,currency,artifact,digest,download_ref) VALUES ('book-release','book','book','Book','Test book','media','author',1299,'USD','https://test.invalid/book',?,'private')").bind("a".repeat(64)),
+      bindings.DB.prepare("INSERT INTO marketplace_offers(id,release_id,qualification,starts_at,ends_at) VALUES('offer','book-release','eligible',0,?)").bind(Date.now()+600000),
       bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES (?, 'subject', 'Customer')").bind(user),
       bindings.DB.prepare("INSERT INTO customer_sessions VALUES (?,?,?)").bind(await sha256(token), user, Date.now() + 60000),
     ]);
@@ -95,7 +96,12 @@ describe("Stripe test checkout", () => {
     const payments = { fetch: (url: string, init?: RequestInit) => worker.fetch(new Request(url, init), config) } as unknown as Fetcher;
     const marketEnv = { ...bindings, MARKETPLACE_ORIGIN: "https://market.test", ALLOWED_ORIGINS: "https://market.test", ENVIRONMENT: "staging", PAYMENTS: payments };
     const market = (path: string, init: RequestInit = {}) => marketplaceWorker.fetch(new Request(`https://market.test${path}`, { ...init, headers: { Cookie: `max_session=${token}`, Origin: "https://market.test", "Content-Type": "application/json" } }), marketEnv);
-    expect((await market("/api/orders", { method: "POST", body: JSON.stringify({ releaseId: "book-release" }) })).status).toBe(200);
+    const quote = await market("/api/offers/review",{method:"POST",body:JSON.stringify({releaseId:"book-release"})});
+    const {reviewRef} = await quote.json() as {reviewRef:string};
+    const accepted = await market("/api/orders",{method:"POST",body:JSON.stringify({releaseId:"book-release",reviewRef})});
+    expect(accepted.status).toBe(201);
+    const {id} = await accepted.json() as {id:string};
+    expect((await market(`/api/orders/${id}/checkout`,{method:"POST",body:"{}"})).status).toBe(200);
     expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: "pending" });
     expect(await (await market("/api/library")).json()).toEqual([]);
     paid = true;

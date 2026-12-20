@@ -1,5 +1,5 @@
 import { browseQuery, catalogSearch, collections, commerceReturn, isSlug, readBrowse } from "./world/commerce/catalog";
-import { lazy, Suspense, StrictMode, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -15,9 +15,11 @@ import {
 } from "react-router-dom";
 import { useApi } from "../../pages/src/hooks/useApi";
 import { ApiError, request, post, price, type Item } from "./api";
+import { orderId, parseReview, parseOrder, parseCheckout, type Review } from "./reviewed-offer";
 import { UnifiedHUD } from "./components/UnifiedHUD";
 import { SellerSubmissions } from "./components/SellerSubmissions";
 import { ArtStudio } from "./components/ArtStudio";
+import { ListingInterest, InterestHistory } from "./components/ListingInterest";
 import { ArtGallery } from "./components/ArtGallery";
 
 import "./style.css";
@@ -115,10 +117,10 @@ function Card({ item, origin, creatorInspection }: {
       state={origin ? { catalogOrigin: { ...origin, slug: item.slug } }
         : creatorInspection !== undefined ? { creatorOrigin: { creator: item.creatorSlug, product: item.slug, inspection: creatorInspection } }
         : undefined}>
-      <div className="product-art">
+      {item.mediaId ? <img width="100%" src={"/api/marketplace/media/"+item.mediaId} alt={item.title}/> : <div className="product-art">
         <span>{item.title.slice(0, 1)}</span>
         <small>{item.type}</small>
-      </div>
+      </div>}
       <div className="product-copy">
         <span className="creator">{item.creatorName}</span>
         <h3>{item.title}</h3>
@@ -295,6 +297,77 @@ function Catalog({ category = "products" }: { category?: string }) {
   );
 }
 
+function ReviewedPurchase({ release }: { release: string }) {
+  const [review, setReview] = useState<Review | null>(null);
+  const [message, setMessage] = useState("");
+  const [order, setOrder] = useState<string>();
+  const [canContinue, setCanContinue] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(false);
+  const running = useRef(false);
+  useLayoutEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  async function action(run: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setMessage("");
+    try { await run(); }
+    catch (error) {
+      if (!mounted.current) return;
+      if (error instanceof ApiError) {
+        const details = error.details;
+        const recover = details?.orderId;
+        if (orderId(recover)) {
+          setOrder(recover);
+          setCanContinue(details?.code === "EXISTING_PENDING" && details.canContinue === true);
+        }
+        if ([401, 403, 404, 409, 410].includes(error.status)) setReview(null);
+      }
+      setMessage(error instanceof Error ? error.message : "Order unconfirmed. Check your orders.");
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function checkout(id: string) {
+    const result = parseCheckout(await post<unknown>(`/api/orders/${id}/checkout`), id);
+    if (!mounted.current) return;
+    if (result) window.location.assign(result);
+    else setMessage("Payment confirmed. Open your library.");
+  }
+
+  return <section aria-label="Purchase">
+    {review ? <>
+      <h3>Review offer</h3>
+      <p>{review.offer.releaseTitle} by {review.offer.creatorDisplayName}</p>
+      <p>Total: {new Intl.NumberFormat("en-GB", { style: "currency", currency: review.offer.currency })
+        .format(review.offer.priceMinor / 100)} {review.offer.currency}</p>
+      <button className="primary" disabled={busy} onClick={() => void action(async () => {
+        const result = parseOrder(await post<unknown>("/api/orders", { releaseId: release, reviewRef: review.reviewRef }));
+        if (!mounted.current) return;
+        setOrder(result.id);
+        setReview(null);
+        setCanContinue(false);
+        if (result.status === "paid") setMessage("Open your library to access this product.");
+        else if (result.status === "pending" && !result.replayed) await checkout(result.id);
+        else setMessage("Check your saved order before continuing.");
+      })}>Accept offer</button>{" "}
+      <button disabled={busy} onClick={() => setReview(null)}>Cancel review</button>
+    </> : <button className="primary" disabled={busy} onClick={() => void action(async () => {
+      setCanContinue(false);
+      const current = parseReview(await post<unknown>("/api/offers/review", {releaseId: release}), release);
+      if (mounted.current) setReview(current);
+    })}>Review offer</button>}
+    {canContinue && order && <button disabled={busy} onClick={() => void action(async () => {
+      setCanContinue(false);
+      await checkout(order);
+    })}>Continue existing checkout</button>}
+    {message && <p role="status">{message} <Link to={order ? `/account?order=${order}` : "/account"}>View orders</Link></p>}
+  </section>;
+}
+
 function Product() {
   const { slug } = useParams();
   const location = useLocation();
@@ -314,31 +387,6 @@ function Product() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function purchase() {
-    if (!state.data) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const result = await post<{ id: string; status: string; url?: string }>(
-        "/api/orders",
-        { releaseId: state.data.id },
-      );
-      if (!result || typeof result.id !== "string" || !result.id.trim()) {
-        setMessage("Order unconfirmed. Check your orders before trying again.");
-      } else if (result.status === "paid" && !result.url) {
-        setMessage("Added to your library. Open your library to download.");
-      } else if (result.status === "pending" && typeof result.url === "string" && /^https:\/\//i.test(result.url)) {
-        window.location.assign(result.url);
-      } else {
-        setMessage("Payment unconfirmed. Check your orders before trying again.");
-      }
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Purchase failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <>
       {returnToWorld && <Link className="button" to={returnToWorld}>Return to product inspection</Link>}
@@ -356,33 +404,34 @@ function Product() {
       {state.data && (
         <>
           <section className="detail">
-            <div className={`detail-art ${state.data.type}`} aria-hidden="true">
+            {state.data.mediaId ? <img style={{maxWidth:"100%"}} alt={state.data.title} src={"/api/marketplace/media/"+state.data.mediaId}/> : <div className={`detail-art ${state.data.type}`} aria-hidden="true">
               {state.data.title.slice(0, 1)}
-            </div>
+            </div>}
             <div>
               <div className="eyebrow">{state.data.type}</div>
               <h1>{state.data.title}</h1>
               <p>
                 By{" "}
-                <Link to={`/creators/${state.data.creatorSlug}`}>
+                {state.data.revision ? state.data.creatorName : <Link to={`/creators/${state.data.creatorSlug}`}>
                   {state.data.creatorName}
-                </Link>
+                </Link>}
               </p>
               <p className="description">{state.data.summary}</p>
-              <h2>{price(state.data)}</h2>
-              <button className="primary" disabled={busy || state.data.previewOnly} onClick={purchase}>
-                {busy
-                  ? "Preparing…"
-                  : state.data.priceMinor
-                    ? "Purchase"
-                    : "Add to library"}
-              </button>
+              <h2>{!state.data.revision && !state.data.previewOnly && "Catalog price: "}{price(state.data)}</h2>
+              {state.data.revision ? <>
+                <p>Enquiry only · Revision {state.data.revision}</p>
+                {account.data && !account.error ? <ListingInterest key={account.data.id+":"+state.data.id+":"+state.data.revision}
+                  listingId={state.data.id} revision={state.data.revision} submit={input => post("/api/marketplace/interests",input)} />
+                  : <Link to={"/account?returnTo="+encodeURIComponent("/product/"+slug)}>Sign in to enquire</Link>}
+              </> : <>
+              {!state.data.previewOnly && account.data && !account.error && <ReviewedPurchase
+                key={JSON.stringify([account.data.id, slug, state.data.id])} release={state.data.id} />}
               {state.data.previewOnly && <p>Sample preview only; this item cannot be purchased.</p>}
               <p>
-                <Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}
-                  state={returnToCatalog ? { signInReturn: { to: catalogReturnPath(returnToCatalog), focus: returnToCatalog.slug } } : undefined}>Sign in</Link> to purchase or download. {" "}
+                {(!account.data || account.error) && !state.data.previewOnly && <><Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}
+                  state={returnToCatalog ? { signInReturn: { to: catalogReturnPath(returnToCatalog), focus: returnToCatalog.slug } } : undefined}>Sign in</Link> to purchase or download. {" "}</>}
                 <Link to="/library">Open library →</Link>
-              </p>
+              </p></>}
               {message && (
                 <p className="notice" role="status">
                   {message} <Link to="/account">View orders</Link>
@@ -391,7 +440,7 @@ function Product() {
             </div>
           </section>
 
-          <section className="panel">
+          {!state.data.revision && <section className="panel">
             <h2>Community reviews</h2>
             {!state.data.reviews.length && <p>No reviews yet.</p>}
             {state.data.reviews.map((r, i) => (
@@ -404,7 +453,7 @@ function Product() {
             ))}
 
             {!account.loading && <ProductReview key={`${account.data?.id ?? "guest"}:${state.data.id}`} owner={account.data?.id ?? "guest"} releaseId={state.data.id} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />}
-          </section>
+          </section>}
         </>
       )}
     </>
@@ -494,6 +543,7 @@ function Account() {
       {state.data && !code && !authState && !authError ? (
         <>
           <h2>Hello, {state.data.name}</h2>
+          <InterestHistory key={"interests:"+state.data.id}/>
           <AccountProfile key={state.data.id} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
           <p>
             <Link to="/library">Your library →</Link>
@@ -510,7 +560,7 @@ function Account() {
           >
             Sign out
           </button>
-          <Orders key={state.data.id} orderRef={params.get("order")} onSelect={order => setParams(order ? { order } : {})} onExpired={state.reload} />
+          <Orders key={"orders:"+state.data.id} orderRef={params.get("order")} onSelect={order => setParams(order ? { order } : {})} onExpired={state.reload} />
         </>
       ) : (
         <>
@@ -594,7 +644,10 @@ function Orders({ orderRef, onSelect, onExpired }: {
       {orders && (order ? <p role="status">{order.title || "Order"} · {status(order.status)}<br />
         Order reference: {order.id}</p>
         : <p role="status">Order not found in this account’s recent history. (ORDER_NOT_AVAILABLE)</p>)}
-      {orders && (!order || status(order.status) === "Status unavailable") && support}
+      {order?.status === "pending" && <p>Payment is not confirmed. Reload your saved history before trying again. If you already submitted payment, do not start another checkout.</p>}
+      {(order?.status === "failed" || order?.status === "cancelled") && <p>Checkout did not complete. Check for a charge before reviewing the offer again. If a charge appears, contact support with this reference.</p>}
+      {order?.status === "refunded" && <p>This order is marked refunded. Check with your payment provider for the credit.</p>}
+      {orders && (!order || order.status !== "paid") && support}
       <button type="button" onClick={() => onSelect(null)}>Clear order selection</button>
     </section>}
     {orders?.length === 0 && <p>No orders yet.</p>}

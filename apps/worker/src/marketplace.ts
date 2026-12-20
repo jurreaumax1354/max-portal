@@ -1,8 +1,20 @@
+import { commercialClearance, hasCommercialClearance } from "../../../icvs/mmos/marketplace-hold";
 import type { Env } from "./types";
 import { customer, customerAuth, readObject } from "./customer-auth";
+import { issueReview, jsonError } from "./marketplace-offers";
+import { acceptOrder, beginCheckout } from "./marketplace-order-acceptance";
 
 const columns = `r.id,r.slug,r.title,r.summary,r.type,r.price_minor AS priceMinor,r.currency,r.published_at AS publishedAt,
  c.name AS creatorName,c.slug AS creatorSlug`;
+// Enquiry listings are never joined into the payable release or library queries.
+const catalog = `(SELECT ${columns},NULL AS revision,NULL AS mediaId
+ FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE r.withdrawn_at IS NULL
+ UNION ALL SELECT listing_id,listing_id,title,summary,category,price_minor,currency,published_at,attribution,NULL,revision,media_id
+ FROM marketplace_current_listings) r`;
+// Keep the exact legacy release projection for existing catalog consumers.
+function publicItem({ revision, mediaId, ...item }: Record<string, unknown>) {
+  return revision == null ? item : { ...item, revision, mediaId };
+}
 const categories: Record<string, string[]> = {
   games: ["game"],
   apps: ["app", "framework"],
@@ -25,18 +37,20 @@ interface Order {
   currency: string;
   status: string;
   provider_ref: string | null;
+  review_ref_hash: string | null;
 }
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 async function owned(env: Env, customerId: string, releaseId: string) {
   return env.DB.prepare(
-    "SELECT l.release_id FROM customer_library l JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.customer_id=? AND l.release_id=? AND o.status='paid'",
+    `SELECT l.release_id FROM customer_library l JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.customer_id=? AND l.release_id=? AND o.status='paid' AND ${commercialClearance}`,
   )
     .bind(customerId, releaseId)
     .first();
 }
 
 export async function settleOrder(env: Env, userId: string, order: Order, purpose: "poll" | "delivery" = "poll") {
+  if (order.status === "pending" && !order.review_ref_hash) return order;
   const delivery = purpose === "delivery";
   if (delivery && order.status === "paid" && order.price_minor > 0 && (!order.provider_ref || !env.PAYMENTS))
     throw new Error("Missing payment verification");
@@ -69,12 +83,23 @@ export async function settleOrder(env: Env, userId: string, order: Order, purpos
   if (delivery && order.status === "paid" && next !== "paid" && next !== "refunded")
     throw new Error("Payment verification inconclusive");
   if (next === "pending" || (order.status === "paid" && next !== "refunded")) return order;
-  await env.DB.batch([
-    env.DB.prepare("UPDATE marketplace_orders SET status=? WHERE id=? AND customer_id=? AND (status='pending' OR (status='paid' AND ?='refunded'))")
-      .bind(next, order.id, userId, next),
-    env.DB.prepare("INSERT OR IGNORE INTO customer_library(customer_id,release_id) SELECT customer_id,release_id FROM marketplace_orders WHERE id=? AND status='paid'")
-      .bind(order.id),
-  ]);
+  if (next === "paid" && !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+    return order;
+  const transition = env.DB.prepare(`UPDATE marketplace_orders SET status=?
+    WHERE id=? AND customer_id=? AND (status='pending' OR (status='paid' AND ?='refunded'))
+      ${next === "paid" ? `AND ${commercialClearance}` : ""}`)
+      .bind(next, order.id, userId, next);
+  if (next === "paid") {
+    await env.DB.batch([
+      transition,
+      env.DB.prepare(`INSERT OR IGNORE INTO customer_library(customer_id,release_id)
+        SELECT customer_id,release_id FROM marketplace_orders
+        WHERE id=? AND customer_id=? AND status='paid' AND ${commercialClearance}`)
+        .bind(order.id, userId),
+    ]);
+  } else {
+    await transition.run();
+  }
   const stored = await env.DB.prepare("SELECT status FROM marketplace_orders WHERE id=?")
     .bind(order.id).first<{ status: string }>();
   return { ...order, status: stored?.status ?? order.status };
@@ -85,7 +110,9 @@ export async function refreshDeliveryPayment(env: Env, customerId: string, relea
   const order = await env.DB.prepare(
     "SELECT * FROM marketplace_orders WHERE customer_id=? AND release_id=? AND status='paid'",
   ).bind(customerId, releaseId).first<Order>();
-  return order && (await settleOrder(env, customerId, order, "delivery")).status === "paid";
+  if (!order || !(await hasCommercialClearance(env.DB.withSession("first-primary")))) return false;
+  return (await settleOrder(env, customerId, order, "delivery")).status === "paid" &&
+    await hasCommercialClearance(env.DB.withSession("first-primary"));
 }
 
 export async function marketplaceApi(request: Request, env: Env): Promise<Response> {
@@ -104,21 +131,22 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     const types = categories[category];
     const filter = types ? ` AND r.type IN (${types.map(() => "?").join(",")})` : "";
     const items = (await env.DB.prepare(
-      `SELECT ${columns} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE r.withdrawn_at IS NULL AND (r.title LIKE ? OR r.summary LIKE ?)${filter} ORDER BY r.published_at DESC,r.id LIMIT ? OFFSET ?`,
+      `SELECT * FROM ${catalog} WHERE (r.title LIKE ? OR r.summary LIKE ?)${filter} ORDER BY r.publishedAt DESC,r.id LIMIT ? OFFSET ?`,
     ).bind(`%${q}%`, `%${q}%`, ...(types ?? []), limit + 1, offset).all()).results;
-    return json({ items: items.slice(0, limit), nextCursor: items.length > limit ? offset + limit : null });
+    return json({ items: items.slice(0, limit).map(publicItem), nextCursor: items.length > limit ? offset + limit : null });
   }
   const product = path.match(/^\/api\/products\/([a-z0-9-]+)$/);
   if (product) {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
     const item = await env.DB.prepare(
-      `SELECT ${columns} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE r.slug=? AND r.withdrawn_at IS NULL`,
-    ).bind(product[1]).first<{ id: string }>();
+      `SELECT * FROM ${catalog} WHERE r.slug=?`,
+    ).bind(product[1]).first<{ id: string; revision?: number }>();
+    if (item?.revision) return json({ ...item, reviews: [] });
     if (!item) return json({ error: "Product not found" }, 404);
     const reviews = (await env.DB.prepare(
       "SELECT a.name,v.rating,v.body,v.updated_at AS updatedAt FROM marketplace_reviews v JOIN customer_accounts a ON a.id=v.customer_id WHERE v.release_id=? ORDER BY v.updated_at DESC LIMIT 50",
     ).bind(item.id).all()).results;
-    return json({ ...item, reviews });
+    return json({ ...publicItem(item), reviews });
   }
   const creator = path.match(/^\/api\/creators\/([a-z0-9-]+)$/);
   if (creator) {
@@ -132,10 +160,19 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     ).bind(creator[1]).all()).results;
     return json({ ...profile, items });
   }
-  if (!/^\/api\/(account|library|downloads|orders|reviews)(\/|$)/.test(path))
+  if (!/^\/api\/(account|library|downloads|orders|reviews|offers)(\/|$)/.test(path))
     return json({ error: "Not found" }, 404);
   const user = await customer(request, env);
   if (!user) return json({ error: "Sign in to your MAX account" }, 401);
+  const checkoutPath = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/checkout$/);
+  if (request.method === "POST" && (path === "/api/offers/review" || path === "/api/orders" || checkoutPath)) {
+    if (env.ENVIRONMENT !== "staging")
+      return jsonError(503, "SERVICE_UNAVAILABLE", "Marketplace purchasing is unavailable.");
+    const db = env.DB.withSession("first-primary");
+    if (path === "/api/offers/review") return issueReview(db, request, user.id);
+    if (checkoutPath) return beginCheckout(db, env, request, user.id, checkoutPath[1]);
+    return acceptOrder(db, env, request, user.id);
+  }
   if (path === "/api/account") {
     if (request.method === "GET") return json(user);
     if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
@@ -148,15 +185,15 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
   if (path === "/api/library" && request.method === "GET") {
     const hidden = url.searchParams.get("hidden") === "true" ? 1 : 0;
     return json((await env.DB.prepare(
-      `SELECT ${columns},l.hidden FROM customer_library l JOIN marketplace_releases r ON r.id=l.release_id JOIN marketplace_creators c ON c.id=r.creator_id JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.customer_id=? AND l.hidden=? AND o.status='paid' AND r.withdrawn_at IS NULL ORDER BY l.granted_at DESC`,
+      `SELECT ${columns},l.hidden FROM customer_library l JOIN marketplace_releases r ON r.id=l.release_id JOIN marketplace_creators c ON c.id=r.creator_id JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.customer_id=? AND l.hidden=? AND o.status='paid' AND r.withdrawn_at IS NULL AND ${commercialClearance} ORDER BY l.granted_at DESC`,
     ).bind(user.id, hidden).all()).results);
   }
   const library = path.match(/^\/api\/library\/([^/]+)$/);
   if (library && request.method === "POST") {
     const body = await readObject(request);
     if (typeof body.hidden !== "boolean") return json({ error: "Choose whether to hide this product" }, 400);
-    const result = await env.DB.prepare("UPDATE customer_library SET hidden=? WHERE customer_id=? AND release_id=?")
-      .bind(body.hidden ? 1 : 0, user.id, library[1]).run();
+    const result = await env.DB.prepare(`UPDATE customer_library SET hidden=? WHERE customer_id=? AND release_id=? AND (?=1 OR ${commercialClearance})`)
+      .bind(body.hidden ? 1 : 0, user.id, library[1], body.hidden ? 1 : 0).run();
     return result.meta.changes ? json({ success: true }) : json({ error: "Library item not found" }, 404);
   }
   if (path === "/api/orders" && request.method === "GET")
@@ -171,36 +208,12 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     const updated = await settleOrder(env, user.id, order);
     return json({ id: updated.id, status: updated.status });
   }
-  if (["/api/orders", "/api/downloads", "/api/reviews"].includes(path) && request.method === "POST") {
+  if (["/api/downloads", "/api/reviews"].includes(path) && request.method === "POST") {
     const body = await readObject(request);
     if (typeof body.releaseId !== "string" || body.releaseId.length > 120) return json({ error: "Choose a product" }, 400);
     const release = await env.DB.prepare("SELECT * FROM marketplace_releases WHERE id=? AND withdrawn_at IS NULL")
       .bind(body.releaseId).first<Release>();
     if (!release) return json({ error: "Product not found" }, 404);
-    if (path === "/api/orders") {
-      if (release.price_minor > 0 && !env.PAYMENTS) return json({ error: "Purchasing is not available yet" }, 503);
-      await env.DB.prepare("INSERT OR IGNORE INTO marketplace_orders(id,customer_id,release_id,price_minor,currency,status) VALUES (?,?,?,?,?,?)")
-        .bind(crypto.randomUUID(), user.id, release.id, release.price_minor, release.currency, release.price_minor === 0 ? "paid" : "pending").run();
-      const order = (await env.DB.prepare("SELECT * FROM marketplace_orders WHERE customer_id=? AND release_id=?")
-        .bind(user.id, release.id).first<Order>())!;
-      if (order.status === "paid") {
-        await env.DB.prepare("INSERT OR IGNORE INTO customer_library(customer_id,release_id) VALUES (?,?)").bind(user.id, release.id).run();
-        return json({ id: order.id, status: "paid" });
-      }
-      if (order.status !== "pending") return json({ error: "This order is closed; contact support" }, 409);
-      if (!env.MARKETPLACE_ORIGIN) return json({ error: "Checkout is not configured" }, 503);
-      const result = await env.PAYMENTS!.fetch("https://payments.internal/checkout", {
-        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": order.id },
-        body: JSON.stringify({ orderId: order.id, customerId: user.id, amount: order.price_minor, currency: order.currency, title: release.title, returnUrl: `${env.MARKETPLACE_ORIGIN}/account?order=${encodeURIComponent(order.id)}` }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!result.ok) return json({ error: "Checkout is temporarily unavailable" }, 503);
-      const checkout = await result.json() as { id?: unknown; url?: unknown; testMode?: unknown };
-      if (checkout.testMode === true && env.ENVIRONMENT !== "staging") return json({ error: "Test checkout is available only in staging" }, 503);
-      if (typeof checkout.id !== "string" || checkout.id.length > 200 || typeof checkout.url !== "string" || !/^https:\/\//.test(checkout.url)) throw new Error("Invalid checkout response");
-      await env.DB.prepare("UPDATE marketplace_orders SET provider_ref=? WHERE id=? AND status='pending'").bind(checkout.id, order.id).run();
-      return json({ id: order.id, status: "pending", url: checkout.url });
-    }
     const order = await env.DB.prepare("SELECT * FROM marketplace_orders WHERE customer_id=? AND release_id=?")
       .bind(user.id, release.id).first<Order>();
     if (order) await settleOrder(env, user.id, order, path === "/api/downloads" ? "delivery" : "poll");
@@ -213,6 +226,8 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
       return json({ success: true });
     }
     if (!env.DOWNLOADS) return json({ error: "Downloads are temporarily unavailable" }, 503);
+    if (!(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+      return json({ error: "Downloads are temporarily unavailable" }, 503);
     const grant = await env.DOWNLOADS.fetch("https://downloads.internal/grant", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ customerId: user.id, releaseId: release.id, reference: release.download_ref, expiresIn: 300 }),
@@ -221,7 +236,9 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     if (!grant.ok) return json({ error: "Download could not be prepared" }, 503);
     const result = await grant.json() as { url?: unknown };
     if (typeof result.url !== "string" || !/^https:\/\//.test(result.url)) throw new Error("Invalid download grant");
-    await env.DB.prepare("INSERT INTO marketplace_downloads(id,customer_id,release_id) VALUES (?,?,?)").bind(crypto.randomUUID(), user.id, release.id).run();
+    const logged = await env.DB.prepare(`INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance}`).bind(crypto.randomUUID(), user.id, release.id).run();
+    if (logged.meta.changes !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+      return json({ error: "Downloads are temporarily unavailable" }, 503);
     return json({ url: result.url });
   }
   if (path === "/api/downloads" && request.method === "GET")
@@ -232,7 +249,7 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
 
 export async function reconcilePayments(env: Env) {
   if (!env.PAYMENTS) return;
-  const orders = (await env.DB.prepare("SELECT * FROM marketplace_orders WHERE provider_ref IS NOT NULL AND status IN ('pending','paid') ORDER BY checked_at,id LIMIT 50")
+  const orders = (await env.DB.prepare("SELECT * FROM marketplace_orders WHERE provider_ref IS NOT NULL AND (status='paid' OR (status='pending' AND review_ref_hash IS NOT NULL)) ORDER BY checked_at,id LIMIT 50")
     .all<Order & { customer_id: string }>()).results;
   for (const order of orders) {
     try { await settleOrder(env, order.customer_id, order); }
