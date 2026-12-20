@@ -46,6 +46,28 @@ describe("customer chess review storage", () => {
     expect((await call("/api/chess/review/delete", a, { revision: nextRevision })).status).toBe(200);
     expect(await (await call("/api/chess/review", a)).json()).toMatchObject({ revision: null, payload: null });
   });
+  it("keeps one complete snapshot when simultaneous revisions compete", async () => {
+    const owner = await account();
+    const created = await call("/api/chess/review/save", owner, { revision: null, payload: snapshot });
+    expect(created.status).toBe(200);
+    const { revision } = await created.json() as { revision: string };
+    const proposals = [
+      { ...snapshot, games: [{ pgn: "1. d4 d5 *" }], nextNumber: 3 },
+      { ...snapshot, games: [{ pgn: "1. c4 e5 *" }], nextNumber: 4 },
+    ];
+    const writes = await Promise.all(proposals.map(payload =>
+      call("/api/chess/review/save", owner, { revision, payload })));
+    expect(writes.map(write => write.status).sort()).toEqual([200, 409]);
+    const accepted = writes.findIndex(write => write.status === 200);
+    const committed = await writes[accepted].json() as { revision: string };
+    expect(committed.revision).not.toBe(revision);
+    await expect(call("/api/chess/review/save", owner, {
+      revision: committed.revision, payload: { format: "incomplete" },
+    })).resolves.toHaveProperty("status", 400);
+    expect(await (await call("/api/chess/review", owner)).json()).toMatchObject({
+      revision: committed.revision, payload: proposals[accepted],
+    });
+  });
   it("rejects invalid snapshots and unbounded bodies", async () => {
     const a = await account();
     expect((await call("/api/chess/review/save", a, { revision: null, payload: {} })).status).toBe(400);

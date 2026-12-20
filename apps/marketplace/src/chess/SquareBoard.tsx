@@ -20,6 +20,7 @@ export type BoardProps = {
   flipped: boolean;
   last?: Move;
   onSquare: (square: Square) => void;
+  onCancel?: () => void;
   readOnly: boolean;
 };
 
@@ -55,6 +56,7 @@ export default function SquareBoard({
   flipped,
   last,
   onSquare,
+  onCancel,
   readOnly,
   fallback = false,
 }: BoardProps & { fallback?: boolean }) {
@@ -77,7 +79,13 @@ export default function SquareBoard({
         className={fallback ? "chess-perspective-board" : "chess-2d"}
         aria-label={fallback ? "Fallback chess board" : "Chess board"}
         aria-describedby={hint}
-        onKeyDown={navigateSquares}
+        onKeyDown={event => {
+          if (event.key === "Escape" && onCancel && selected && !readOnly) {
+            event.preventDefault();
+            event.stopPropagation();
+            onCancel();
+          } else navigateSquares(event);
+        }}
       >
         {squares.map((piece, i) => {
           const index = flipped ? 63 - i : i;

@@ -63,3 +63,37 @@
   cursor: default;
   opacity: .55;
 }
+
+.max-chess .chess-replay-stage {
+  width: min(100%, 34rem);
+  margin: 1rem auto;
+}
+
+.max-chess .chess-looks {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: .65rem .75rem;
+  border: 1px solid #586f65;
+  border-radius: .7rem;
+  background: #152621;
+  color: #edf1e7;
+}
+
+.max-chess .chess-looks legend { padding: 0 .3rem; color: #f4dfb6; }
+.max-chess .chess-looks-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; }
+.max-chess .chess-looks-options label { display: grid; min-width: 0; gap: .25rem; color: #edf1e7; font-size: .77rem; }
+.max-chess .chess-looks-options select {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  padding: .35rem;
+  color: #fff3d9;
+  background: #243931;
+  border: 1px solid #819385;
+  border-radius: .4rem;
+}
+.max-chess .chess-looks-options select:focus-visible { outline: 2px solid #fbdb90; outline-offset: 2px; }
+.max-chess .chess-looks p { margin: .5rem 0 0; color: #c7d6ce; font-size: .78rem; }
+@media (max-width: 540px) {
+  .max-chess .chess-looks-options { grid-template-columns: minmax(0, 1fr); }
+}

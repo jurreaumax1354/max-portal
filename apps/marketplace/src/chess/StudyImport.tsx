@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Chess } from "chess.js";
 import { readStudy } from "./study";
 
 export default function StudyImport({
   open,
+  inspection = false,
 }: {
+  inspection?: boolean;
   open: (game: Chess) => boolean;
 }) {
   const [format, setFormat] = useState<"PGN" | "FEN">("PGN");
   const [text, setText] = useState("");
   const [error, setError] = useState("");
+  const errorId = useId();
   return (
     <details className="study-import">
-      <summary>Import a game or position</summary>
+      <summary>{inspection ? "Inspect a PGN" : "Import a game or position"}</summary>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -29,6 +32,7 @@ export default function StudyImport({
           }
         }}
       >
+        {!inspection && <>
         <p>
           Study a copy. Your local game stays in this tab. Opening a study ends
           any active board share.
@@ -46,14 +50,17 @@ export default function StudyImport({
             <option>FEN</option>
           </select>
         </label>
+        </>}
         <label>
-          Arena record
+          {inspection ? "Match PGN" : "Arena record"}
           <textarea
             required
             rows={4}
             maxLength={100000}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            aria-invalid={!!error}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(e) => { setText(e.target.value); setError(""); }}
             placeholder={
               format === "PGN"
                 ? "1. e4 e5 2. Nf3 Nc6 *"
@@ -61,8 +68,8 @@ export default function StudyImport({
             }
           />
         </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit">Open study</button>
+        {error && <p id={errorId} role="alert">{error}</p>}
+        <button type="submit">{inspection ? "Inspect game" : "Open study"}</button>
       </form>
     </details>
   );
