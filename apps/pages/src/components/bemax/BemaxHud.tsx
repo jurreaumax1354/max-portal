@@ -1,5 +1,11 @@
+import { foundationIntent } from "../../../../../portal-os/foundation-plan";
+import { OperationsObjectives, useOperations } from "./OperationsObjectives";
+import { interpretObjective } from "../../../../../portal-os/operations-objective";
+import {CurrentReading,virtualQuestion} from "../../pages/virtual/capabilities";
+import { OfficeAnswer } from "./Office";
+import { officeIntent, type OfficeIntent } from "../../bemax/routing/office";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit, type MaxLayerFormat } from "../../../../../icvs/max-layer";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useContext, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { askEvidence, chatBemax, createConversation, getConversationMessages, listConversations, searchMemory, type BemaxConversation, type BemaxConversationMessage, type BemaxMemory, type WebSource } from "../../api/bemax";
 import { parseSportsCommand, type SportsCommand } from "../../../../../services/sports-orchestrator/commands";
@@ -46,7 +52,9 @@ function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
 
 export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }) {
   const navigate = useNavigate();
+  const virtual = useContext(CurrentReading);
   const { role, actorId } = useGovernor();
+  const operations = useOperations(actorId, role === "Governor");
   const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
   const [sportsForm, setSportsForm] = useTabDraft(`staff:${actorId}`, "bemax-sports-form-open", false, isBoolean);
   const [simulationOpen, setSimulationOpen] = useState(false);
@@ -57,6 +65,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   const [conversationBusy, setConversationBusy] = useState(true);
   const [historyError, setHistoryError] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [office, setOffice] = useState<{kind: OfficeIntent; selected?: string; key:string}>();
   const [response, setResponse] = useState("");
   const [confidence, setConfidence] = useState<number>();
   const [loading, setLoading] = useState(false);
@@ -108,6 +117,10 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    if (office) scrollBody.current?.scrollIntoView({block:"nearest"});
+  }, [office]);
+
   const refreshConversations = useCallback(async () => {
     try { setConversations(await listConversations()); setHistoryError(""); }
     catch { setHistoryError("Conversation history is unavailable."); }
@@ -120,6 +133,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       const nextId = id ?? (await createConversation()).id;
       pendingChat.current = null;
       const history = id ? await getConversationMessages(nextId) : [];
+      setOffice(undefined);
       setConversationId(nextId);
       setMediaProjectId("");
       setLastConversation(nextId);
@@ -136,6 +150,33 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     scrollBody.current?.scrollTo(0, 0);
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    setOffice(undefined);
+    const answer = virtualQuestion(prompt,role,virtual?.current);
+    if(answer){
+      setMemories([]); setMemoryError(""); setActiveTools("idle");
+      setResponse(answer.message);
+      setMessages(previous=>[...previous,{role:"user",content:prompt},{role:"assistant",content:answer.message}]);
+      if(answer.path) navigate(answer.path);
+      return;
+    }
+    const kind = officeIntent(prompt);
+    if (kind) {
+      setMemories([]); setMemoryError(""); setActiveTools("idle");
+      const content = kind === "restricted" ? "Class C · Restricted in this workspace. No action taken."
+        : kind === "approval" ? "Approval language is not authorization. Review the exact request in Governor decisions. Nothing approved."
+        : role !== "Governor" ? "Governor permission required for office records."
+        : kind === "stop" ? "No stop sent. Check the exact project, then request cancellation in Mission Control. Cancellation does not prove a running executor stopped."
+        : kind === "continue" ? "Review the current step before resuming in Mission Control. Nothing restarted."
+        : kind === "investigate" ? "MAX-SPORTS · Proposed investigation only. Dispatch blocked by unverified domain authority."
+        : "Class A · Read-only inspection. Records appear below when available.";
+      if (role === "Governor" && kind !== "restricted" && kind !== "approval") {
+        const selected = context.freshness === "current" ? context.object?.id : undefined;
+        setOffice({kind, selected: selected || createdProjectId, key:crypto.randomUUID()});
+      }
+      setResponse(content);
+      setMessages(previous => [...previous, {role:"user",content:prompt}, {role:"assistant",content}]);
+      return;
+    }
     // Evidence questions never enter command routing, web search or provider history.
     if (/^evidence\s*[:[]/i.test(prompt.trim())) {
       setMemories([]); setMemoryError("");
@@ -241,6 +282,16 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       } finally { workflowInFlight.current = false; setLoading(false); }
       return;
     }
+    const objective = foundationIntent(prompt) ?? interpretObjective(prompt);
+    if (objective) {
+      setMemories([]); setMemoryError(""); setActiveTools("idle"); setLoading(true);
+      try {
+        const reply = await operations.accept(objective);
+        setResponse(reply);
+        setMessages(previous => [...previous, {role: "user", content: prompt}, {role: "assistant", content: reply}]);
+      } finally { setLoading(false); }
+      return;
+    }
     const intent = parseIntent(prompt);
     setSimulationOpen(false);
     if (intent.type === "tool" && intent.target === "max-sports") {
@@ -291,7 +342,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations]);
+  }, [actorId, conversationId, createdProjectId, virtual, context, navigate, role, webSearch, refreshConversations, operations]);
 
   const confirmSports = useCallback(async () => {
     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
@@ -396,6 +447,10 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       {role !== "Read Only" && <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>}
       <div className="bemax-hud__body" ref={scrollBody}>
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError || !lastPrompt ? undefined : retryLast} />
+      {role === "Governor" && !office && <div className="office-asks">{["What are the ICVs doing?", "What is blocked?", "Investigate MAX-SPORTS commercial readiness"].map(question =>
+        <button type="button" key={question} disabled={loading || conversationBusy} onClick={() => void handlePrompt(question)}>{question}</button>)}</div>}
+      <OperationsObjectives ops={operations} />
+      {office && <OfficeAnswer key={office.key} kind={office.kind} selected={office.selected} conversation={conversationId} />}
       {role === "Governor" && <p className="bemax-media-shortcut"><Link to={PortalRegistry["max-media"].path}>Open MAX-MEDIA</Link>{" · "}To queue a discovery, type <code>Create MAX-MEDIA discovery: your idea</code>.</p>}
       {pendingSports && <section className="panel" aria-label="Confirm sports command"><h3>Confirm sports command</h3><p className="bemax-action-state">Proposed · awaiting Governor confirmation</p>
         <p>{pendingSports.preview.preview}</p><p>{(() => { try { const game = JSON.parse(pendingSports.preview.snapshot) as { away?: string; home?: string; gameDate?: string }; return `${game.away} at ${game.home} · ${game.gameDate}`; } catch { return "Game details unavailable"; } })()}</p>

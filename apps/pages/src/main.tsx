@@ -1,5 +1,6 @@
 import Institute from "./pages/Institute";
-import { StrictMode } from "react";
+import {CurrentReading, type Reading} from "./pages/virtual/capabilities";
+import { StrictMode, useRef, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Link, Navigate, Outlet } from "react-router-dom";
 import { GovernorLayout, useGovernor } from "./layouts/GovernorLayout";
@@ -38,6 +39,7 @@ import UniverseMax from "./pages/UniverseMax";
 import { resolveHome, rolePolicy } from "./security/RolePolicy";
 import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
 import MaxSim from "./pages/MaxSim";
+import ReplayWorkspace from "./components/sports-replay/ReplayWorkspace";
 import MaxSports from "./pages/MaxSports";
 import SportsPortalRouter from "./pages/sports/SportsPortalRouter";
 import MaxGames from "./pages/MaxGames";
@@ -47,6 +49,15 @@ import "./bemax-console.css";
 import "./telemetry.css";
 import "./styles/portal-shell.css";
 
+const Virtual = lazy(()=>import("./pages/virtual/Virtual"));
+function StaffWorkspace(){
+ const {actorId,role}=useGovernor();
+ return <ScopedWorkspace key={actorId+":"+role}/>;
+}
+function ScopedWorkspace(){
+ const reading=useRef<Reading|null>(null);
+ return <CurrentReading.Provider value={reading}><MainLayout /></CurrentReading.Provider>;
+}
 function RoleHome() {
   return <Navigate replace to={resolveHome(useGovernor().role)} />;
 }
@@ -64,7 +75,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode><BrowserRouter><Routes>
     <Route element={<AuthenticatedPortal />}>
       <Route path="hud" element={<BemaxSpatialHUD />} />
-      <Route element={<MainLayout />}>
+      <Route element={<StaffWorkspace />}>
         <Route index element={<RoleHome />} />
         <Route path="assistant" element={<Navigate to="/portal/bemax" replace />} />
         <Route path="domains" element={<Navigate to="/portal/ecosystem" replace />} />
@@ -100,7 +111,9 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/forecasting" element={<Forecasting />} />
         <Route path="portal/max-sim" element={<MaxSim />} />
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
+        <Route path="portal/domains/max-sports/replay" element={<ReplayWorkspace />} />
         <Route path="portal/domains/max-sports/suite/*" element={<SportsPortalRouter />} />
+        <Route path="portal/domains/max-virtual/*" element={<Suspense fallback={<p>Opening MAX VIRTUAL…</p>}><Virtual /></Suspense>} />
         <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BEEMAXHome />} />

@@ -1,0 +1,111 @@
+.vf {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+.portal-shell .vf :is(h1, h2, h3) {
+  color: var(--portal-text);
+  margin: 0.65em 0 0.35em;
+}
+.vf p,
+.vf small {
+  color: var(--portal-muted);
+  line-height: 1.55;
+}
+.vf nav,
+.vf-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 14px 0;
+}
+.vf nav {
+  border-bottom: 1px solid var(--portal-border);
+}
+.vf nav a {
+  padding: 10px 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.vf nav a.active {
+  color: var(--portal-mint);
+  border-bottom: 2px solid;
+}
+.vf-controls input {
+  min-width: 65px;
+  flex: 1;
+  accent-color: var(--portal-mint);
+}
+.portal-shell .vf-controls button {
+  min-height: 32px;
+  padding: 6px 10px;
+}
+.portal-shell .vf-controls button[aria-pressed="true"] {
+  background: var(--portal-violet);
+  color: #111829;
+}
+.vf .panel {
+  margin: 15px 0;
+}
+.vf-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.vf-read {
+  background: var(--portal-surface);
+  border: 1px solid var(--portal-border);
+  border-radius: 14px;
+  padding: 18px;
+}
+.vf summary {
+  cursor: pointer;
+  color: var(--portal-mint);
+  padding: 8px 0;
+}
+.vf textarea {
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+}
+.vf .chess-2d {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.portal-shell .vf .chess-2d button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  color: #10182c;
+  font: clamp(16px, 4.2cqi, 50px)/1 serif;
+  background: #d6dee8;
+  cursor: default;
+}
+.portal-shell .vf .chess-2d .dark {
+  background: #889bb2;
+}
+.portal-shell .vf .chess-2d .trail {
+  background: #92e1bd;
+}
+.vf .arena-announcement {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+@container (width < 680px) {
+  .vf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .portal-shell .vf .chess-2d button {
+    font-size: 8cqi;
+  }
+}

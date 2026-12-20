@@ -160,3 +160,16 @@
 @media (max-width: 700px) {
   .bemax-spatial-panel { height: min(76dvh, calc(100dvh - 120px), 500px); }
 }
+
+.office { overflow-wrap:anywhere; min-width:0; }
+.office details { padding:10px 0; border-top:1px solid #dbe3ef; margin-top:10px; }
+.office summary { cursor:pointer; font-weight:600; }
+.office-step { border-left:3px solid #637ec4; padding:4px 12px; margin:12px 0; }
+.office pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.office-asks { display:flex; flex-wrap:wrap; gap:6px; padding:10px 20px 0; }
+.office-asks button { background:#eff3fa; border:1px solid #dbe3ef; color:#34578b; border-radius:14px; padding:6px 10px; font-size:12px; text-align:left; }
+
+.portal-companion .bemax-hud:has(.office) .bemax-hud__body { min-height:min(54dvh, 520px); }
+@media (min-width:1120px) {
+  .portal-content[data-companion="full"] .bemax-prompt__row input { flex:1 1 160px; min-width:0; }
+}

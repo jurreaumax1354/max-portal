@@ -1,0 +1,13 @@
+[
+  {"world":"north","events":[
+    {"id":"n1","world":"north","kind":"synthetic","context":"open","value":1},
+    {"id":"n2","world":"north","kind":"synthetic","context":"closed","value":0},
+    {"id":"n3","world":"north","kind":"synthetic","context":"open","value":0},
+    {"id":"n4","world":"north","kind":"synthetic","withdraw":"n3"}
+  ]},
+  {"world":"south","events":[
+    {"id":"s1","world":"south","kind":"synthetic","context":"open","value":0},
+    {"id":"s2","world":"south","kind":"synthetic","context":"open","value":0},
+    {"id":"s3","world":"south","kind":"synthetic","context":"closed","value":1}
+  ]}
+]

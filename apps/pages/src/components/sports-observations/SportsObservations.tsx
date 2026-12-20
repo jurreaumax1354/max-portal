@@ -13,7 +13,7 @@ type Form = { league: string; gameDate: string; homeTeam: string; awayTeam: stri
 const empty: Form = { league: "NFL", gameDate: "", homeTeam: "", awayTeam: "", homeScore: "", awayScore: "", sourceUrl: "" };
 const load = (signal: AbortSignal) => api<{ items: Observation[] }>("/api/sports/observations", { signal });
 
-export function SportsObservations() {
+export function SportsObservations({ readOnly = false }: { readOnly?: boolean } = {}) {
   const { role, actorId } = useGovernor();
   const data = useApi(load);
   const validForm = (value: unknown): value is Form => !!value && typeof value === "object" && Object.keys(empty).every(key => typeof (value as Record<string, unknown>)[key] === "string");
@@ -54,7 +54,7 @@ export function SportsObservations() {
     <div className="eyebrow">MAX-SPORTS · GAME RECORDS</div>
     <h2 id="sports-observations-title">Sourced game records</h2>
     <p>Keep final scores with a source reference. Entries are manually reported and not independently verified.</p>
-    {role === "Governor" && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    {!readOnly && role === "Governor" && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <fieldset disabled={busy} className="sports-observations__fields">
         <label>League<select value={form.league} onChange={(event) => change("league", event.target.value)}>{["NFL", "NBA", "MLB", "NHL", "SOCCER"].map((league) => <option key={league}>{league}</option>)}</select></label>
         <label>Game date<input type="date" required value={form.gameDate} onChange={(event) => change("gameDate", event.target.value)} /></label>

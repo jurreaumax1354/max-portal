@@ -1,3 +1,4 @@
+import { Office } from "../components/bemax/Office";
 import { Link } from "react-router-dom";
 import { Icon } from "../components/Icon";
 import { BemaxOperations } from "../components/bemax/BemaxOperations";
@@ -16,6 +17,7 @@ export default function BemaxConsole() {
         </div>
         <Link className="button" to="/hud"><Icon name="external" size={16} />Open Spatial HUD</Link>
       </div>
+      <Office />
       <section className="panel bemax-work-areas" aria-labelledby="bemax-work-areas">
         <h2 id="bemax-work-areas">Investigation &amp; decisions</h2>
         <ul>

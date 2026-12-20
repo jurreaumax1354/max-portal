@@ -1,12 +1,13 @@
-import { investigationPlan } from "../../../../icvs/project-plan";
+import { investigationPlan, type ProjectPlan } from "../../../../icvs/project-plan";
 import { MAX_LAYER, type MaxLayerFormat } from "../../../../icvs/max-layer";
 import { api } from "./client";
 import { gamesProjectPlan } from "../../../../icvs/games-project-plan";
 export interface ProjectSummary { id:string; name:string; module:string; status:string; actor:string }
 export interface ProjectStep { id:string; stepKey:string; name:string; capability:string; icvId:string; workflowId:string; assignmentId:string; status:string; attempts:number; failureCode:string|null; resultId:string|null; summary:string|null; payload:Record<string,unknown>|null }
 export interface Project extends ProjectSummary { correlationId?: string; discovery?: { template: typeof MAX_LAYER; idea: string; format: MaxLayerFormat }; factoryHandoff: {productId:string;createdAt:string}|null; steps:ProjectStep[]; dependencies:Array<{stepKey:string;dependsOn:string}>; events:Array<{id:string;stepId:string|null;eventType:string;details?:Record<string,unknown>;actor:string;createdAt:string;correlationId:string}> }
-export const listProjects = (cursor: string | null, signal?: AbortSignal, conversationId?: string, excludeCancelled = false) => {
+export const listProjects = (cursor: string | null, signal?: AbortSignal, conversationId?: string, excludeCancelled = false, limit?:number) => {
   const params = new URLSearchParams();
+  if (limit) params.set("limit",String(limit));
   if (cursor) params.set("cursor", cursor);
   if (conversationId) params.set("conversationId", conversationId);
   if (excludeCancelled) params.set("excludeCancelled", "true");
@@ -19,6 +20,9 @@ export function createProject(name: string, module: string, key: string, investi
     { key: "writing", name: `Write ${name}`, capability: "writing", dependsOn: ["analysis"] },
     { key: "review", name: `Review ${name}`, capability: "review", dependsOn: ["writing"] },
   );
+  return queueProjectPlan(plan, key);
+}
+export function queueProjectPlan(plan: ProjectPlan, key: string) {
   return api<Project>("/api/projects", { method: "POST", headers: { "Idempotency-Key": key }, body: JSON.stringify(plan) });
 }
 export const startProject = (id:string,key:string) => api<Project>(`/api/projects/${encodeURIComponent(id)}/start`,{method:"POST",headers:{"Idempotency-Key":key},body:"{}"});

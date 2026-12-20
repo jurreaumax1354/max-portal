@@ -3,7 +3,9 @@ import { api } from "../api/client";
 import type { StreamPlayback } from "./types";
 import "./PortalVideoPanel.css";
 
-export function PortalVideoPanel() {
+export function PortalVideoPanel({
+  onAccess,
+}: { onAccess?: (status: number) => void } = {}) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [playback, setPlayback] = useState<StreamPlayback | null>(null);
   const [error, setError] = useState("");
@@ -12,28 +14,31 @@ export function PortalVideoPanel() {
 
   useEffect(() => {
     const controller = new AbortController();
+    onAccess?.(0);
     setPlayback(null);
     setError("");
     api<StreamPlayback>("/api/stream/token", {
       signal: controller.signal,
       cache: "no-store",
+      redirect: "error",
     })
-      .then((result) => setPlayback(result))
+      .then((result) => {
+        if (!controller.signal.aborted) setPlayback(result);
+      })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted)
-          setError(
-            cause instanceof Error ? cause.message : "Secure stream unavailable",
-          );
+        if (controller.signal.aborted) return;
+        onAccess?.((cause as { status?: number })?.status ?? 503);
+        setError(
+          cause instanceof Error ? cause.message : "Secure stream unavailable",
+        );
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, onAccess]);
 
   useEffect(() => {
     if (!playback) return;
     const probe = document.createElement("video");
-    setNativeHls(
-      Boolean(probe.canPlayType("application/vnd.apple.mpegurl")),
-    );
+    setNativeHls(Boolean(probe.canPlayType("application/vnd.apple.mpegurl")));
     // Refresh before this short-lived bearer playback URL expires.
     const timer = window.setTimeout(
       () => setAttempt((value) => value + 1),
@@ -43,9 +48,12 @@ export function PortalVideoPanel() {
   }, [playback]);
 
   return (
-    <section className="portal-video" aria-label="Restricted live stream">
+    <section
+      className="portal-video"
+      aria-label={onAccess ? "Restricted stream" : "Restricted live stream"}
+    >
       <header className="portal-video__header">
-        <span>LIVE TELEMETRY FEED</span>
+        <span>{onAccess ? "MAX STREAM" : "LIVE TELEMETRY FEED"}</span>
         <span className="portal-video__badge">STAFF ACCESS</span>
       </header>
       {error ? (
@@ -72,9 +80,12 @@ export function PortalVideoPanel() {
           muted
           playsInline
           controls
-          onError={() =>
-            setError("Stream playback failed or is unavailable on this connection.")
-          }
+          onError={() => {
+            onAccess?.(503);
+            setError(
+              "Stream playback failed or is unavailable on this connection.",
+            );
+          }}
         />
       ) : (
         <iframe
@@ -89,7 +100,8 @@ export function PortalVideoPanel() {
       )}
       {playback && (
         <small className="portal-video__expiry">
-          Playback access expires at {new Date(playback.expiresAt).toLocaleTimeString()}.
+          Playback access expires at{" "}
+          {new Date(playback.expiresAt).toLocaleTimeString()}.
         </small>
       )}
     </section>

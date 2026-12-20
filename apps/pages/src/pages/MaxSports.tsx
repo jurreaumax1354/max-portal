@@ -28,6 +28,7 @@ export default function MaxSports() {
           <p>Explore plays and scenarios in your dedicated MAX-SPORTS workspace.</p>
           <div className="max-sports__actions">
             <Link to="/portal/domains/max-sports/suite/games">Open game center <span aria-hidden="true">↗</span></Link>
+            <Link to="/portal/domains/max-sports/replay">Open Replay <span aria-hidden="true">↗</span></Link>
             <a href="#sports-play">Explore the play <span aria-hidden="true">↗</span></a>
             <a href="#sports-scenarios">Open scenario lab <span aria-hidden="true">↗</span></a>
           </div>

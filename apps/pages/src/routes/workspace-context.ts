@@ -3,6 +3,7 @@ import type { StaffRole } from "../security/RolePolicy";
 import { resolveWorkspace } from "./workspaces";
 
 const maxProjects: Record<string, string> = {
+  virtual: "MAX-VIRTUAL",
   sports: "MAX-SPORTS",
   games: "MAX-GAMES",
   media: "MAX-MEDIA",

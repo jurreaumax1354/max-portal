@@ -21,8 +21,8 @@ async function readHostList<T>(path: string, signal: AbortSignal, validate: (val
   }
   return validate(value);
 }
-const getIcvs = (signal: AbortSignal) => readHostList("/api/icvs", signal, runtimeList);
-const getProvenance = (signal: AbortSignal) => readHostList("/api/provenance", signal, scopedHistory);
+export const getIcvs = (signal: AbortSignal) => readHostList("/api/icvs", signal, runtimeList);
+export const getProvenance = (signal: AbortSignal) => readHostList("/api/provenance", signal, scopedHistory);
 
 const getTopology = (signal: AbortSignal) => api<Graph>("/api/topology", { signal });
 const getRuntimeHealth = (signal: AbortSignal) => api<SystemHealth>("/api/runtime/health", { signal });
@@ -136,7 +136,11 @@ export function BemaxOperations({ run }: { run?: RunEvidence }) {
       <div className="bemax-operation-title"><h2>Modules</h2><Link to="/beemax/modules">Open catalog</Link></div>
       {modules.loading && <p role="status">Loading modules…</p>}
       {modules.error && <div role="alert"><p>{modules.data ? "Refresh failed; showing the last result." : "UNAVAILABLE"}</p><button type="button" onClick={modules.reload}>Retry</button></div>}
-      {modules.data && <><p>Declared catalog; status is not runtime discovery.</p><ul>{modules.data.slice(0, 5).map((module) => <li key={module.id}><strong>{module.name}</strong><span>{module.availability === "READ_ONLY" ? "Declared read-only" : "Planned"}</span></li>)}</ul></>}
+      {modules.data && <><p>Declared catalog; status is not runtime discovery.</p><ul>{modules.data.map((module) => <li key={module.id}><details><summary>{module.name} · {module.id === "MAX-SIM" ? "Simulation" : module.domain ? "Domain" : "Software module"}</summary>
+        <p>{module.description} · {module.category} · {module.domain || module.owners.join(", ") || "Owner unspecified"}</p>
+        <p>Capabilities: {module.capabilities?.join(", ") || "Not listed"} · Dependencies: {module.dependencies.join(", ") || "None listed"}</p>
+        {module.usedBy.length > 0 && <p>Used by {module.usedBy.join(", ")}</p>}
+        {module.id === "MAX-SIM" && <Link to="/portal/max-sim">Inspect scenarios</Link>}</details><span>{module.availability === "READ_ONLY" ? "Declared read-only" : "Planned"}</span></li>)}</ul></>}
     </section>
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Provenance</h2></div>
