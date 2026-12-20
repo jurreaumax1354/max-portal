@@ -7,7 +7,7 @@ import {
   type OpeningScaffold,
 } from "./maxChessDoctrine";
 import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
-import { post, request } from "../api";
+import { request } from "../api";
 
 interface ValidationLabProps {
   fen: string;
@@ -124,6 +124,11 @@ function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   async function sync(action: "save" | "load" | "delete") {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 10000);
+    const post = <T,>(path: string, body: unknown) => request<T>(path, {
+      method: "POST", body: JSON.stringify(body), signal: controller.signal,
+    });
     setSyncBusy(true); setSyncStatus("");
     try {
       if (action === "save") {
@@ -131,7 +136,7 @@ function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
         const result = await post<{ revision: string }>("/api/chess/review/save", { revision, payload });
         setRevision(result.revision); setSyncStatus("Review saved to your account.");
       } else if (action === "load") {
-        const result = await request<{ revision: string | null; payload: unknown }>("/api/chess/review");
+        const result = await request<{ revision: string | null; payload: unknown }>("/api/chess/review", { signal: controller.signal });
         if (!result.revision || !result.payload) { setRevision(null); setSyncStatus("No review is saved to this account."); return; }
         const snapshot = result.payload as Record<string, unknown>;
         if (snapshot.format !== "max-chess-review-snapshot-v1" || !isGames(snapshot.games) || !isCounter(snapshot.nextNumber) || !isComparisons(snapshot.comparisons)) throw new Error("The saved review has an unsupported format.");
@@ -142,8 +147,8 @@ function ValidationLab({ fen, arenaPgn, openStudy }: ValidationLabProps) {
         if (!window.confirm("Delete the saved account review? The current tab's copy will remain until removed.")) return;
         await post("/api/chess/review/delete", { revision }); setRevision(null); setSyncStatus("Saved account review deleted.");
       }
-    } catch (cause) { setSyncStatus(cause instanceof Error ? cause.message : "Could not update the saved review."); }
-    finally { setSyncBusy(false); }
+    } catch (cause) { setSyncStatus(controller.signal.aborted ? "Review request timed out. Export this tab’s copy, then load the account review to check its latest version." : cause instanceof Error ? cause.message : "Could not update the saved review."); }
+    finally { clearTimeout(timeout); setSyncBusy(false); }
   }
   return <section className="chess-validation" id="validation" aria-labelledby="validation-title">
     <div className="chess-section-top"><div><span className="chess-kicker">RESEARCH / REVIEW WORKSPACE</span><h2 id="validation-title">Test the hypothesis.</h2><p>Prepare up to ten additional games for a structured, evidence-based review.</p></div></div>

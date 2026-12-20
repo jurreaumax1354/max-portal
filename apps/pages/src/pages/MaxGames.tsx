@@ -9,6 +9,7 @@ export default function MaxGames() {
     <section className="max-games" aria-label="MAX-GAMES workspace">
       <div className="max-games__backlinks">
         {role === "Governor" && <Link to="/portal/mission-control">← Mission Control</Link>}
+        <Link to="/portal/domains/max-chess">MAX-CHESS · Battle Studio</Link>
         <Link to="/portal/bemax">Ask BEEMAX ↗</Link>
       </div>
       <header className="max-games__hero">

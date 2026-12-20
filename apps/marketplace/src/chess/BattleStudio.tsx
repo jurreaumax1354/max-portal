@@ -1,7 +1,8 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useState } from "react";
 import { Chess, type Move } from "chess.js";
 import { archetypes } from "./archetypes";
 import { navigateSquares } from "./SquareBoard";
+import { defaultAppearance } from "./visuals/presets";
 import Competitive from "./Competitive";
 import RenderDesk from "./RenderDesk";
 import { buildEvents } from "./events";
@@ -9,14 +10,16 @@ import BattleTimeline from "./BattleTimeline";
 import type { Analysis } from "./development";
 import { gameStatus, flagship, flagshipMoves, pieceCareer, pressureShift } from "./battle";
 
-type Props = { arenaStatus?: string; manualSeek?: number; analysis?: Analysis; reviewNumber?: number; fen: string; moves: Move[]; ply: number; replay: boolean; onSeek: (ply: number) => void };
+type Props = { inspectionTitle?: string; arenaStatus?: string; manualSeek?: number; analysis?: Analysis; reviewNumber?: number; fen: string; moves: Move[]; ply: number; replay: boolean; onSeek: (ply: number) => void };
 const glyphs: Record<string, string> = {
   K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
   k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
 };
+const ReplayBoard = lazy(() => import("./ChessScene"));
+const ignoreSquare = () => {};
 const positive = (value: number) => value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2);
 
-function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
+function BattleStudio({ inspectionTitle, arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
   const [lens, setLens] = useState(0);
   const [comparison, setComparison] = useState<number | null>(null);
   const [inspect, setInspect] = useState("e4");
@@ -25,6 +28,8 @@ function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, mo
   const [expanded, setExpanded] = useState(false);
   const [speed, setSpeed] = useState(1250);
   const [playing, setPlaying] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
+  const [appearance, setAppearance] = useState(defaultAppearance);
   useEffect(() => { setPlaying(false); setMatch("arena"); }, [manualSeek]);
   const demo = useMemo(flagshipMoves, []);
   const showcase = match === "showcase";
@@ -61,17 +66,29 @@ function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, mo
   const focused = shift.squares.find(item => item.square === inspect)!;
   const career = pieceCareer(sequence, step);
   const [name, geometry, pressure, signature, transformation, evidence] = archetypes[lens];
-  return <section className="battle-studio" aria-label={reviewNumber ? "Review replay" : "MAX-CHESS Battle Studio"}>
-    <div className="battle-header"><span className="chess-small-label">MAX RENDER / MATCH DESK</span><h2>{reviewNumber ? `Review · Game ${reviewNumber}` : "Experience the battle."}</h2>
-      {!reviewNumber && <div className="battle-controls" role="group" aria-label="Match source">
+  const isolated = reviewNumber !== undefined || !!inspectionTitle;
+  return <section className="battle-studio" aria-label={inspectionTitle ? "Staff match inspection" : reviewNumber ? "Review replay" : "MAX-CHESS Battle Studio"}>
+    <div className="battle-header"><span className="chess-small-label">MAX RENDER / MATCH DESK</span><h2>{inspectionTitle ?? (reviewNumber ? `Review · Game ${reviewNumber}` : "Experience the battle.")}</h2>
+      {!isolated && <div className="battle-controls" role="group" aria-label="Match source">
         <button aria-pressed={!showcase} onClick={() => { setPlaying(false); setMatch("arena"); }}>Arena match</button>
         <button aria-pressed={showcase} onClick={() => { setPlaying(false); setMatch("showcase"); }}>Tiger vs Monkey</button>
       </div>}
-      {!reviewNumber && <a href="#development">Player development · compare review games</a>}
+      {!isolated && <a href="#development">Player development · compare review games</a>}
     </div>
+    {sequence.length > 0 && <div className="battle-controls">
+      <button type="button" aria-expanded={showBoard} onClick={() => setShowBoard(open => !open)}>
+        {showBoard ? "Hide replay board" : "Open 3D replay board"}
+      </button>
+    </div>}
+    {showBoard && sequence.length > 0 && <section className="chess-replay-stage" aria-label="Read-only replay board">
+      <p className="chess-small-label">{showcase ? `${flagship.white} vs ${flagship.black}` : inspectionTitle ?? "Recorded match"} · {step} / {sequence.length}{move ? ` · ${move.san}` : ""}</p>
+      <Suspense fallback={<p role="status">Opening replay board…</p>}>
+        <ReplayBoard key={match} game={frame} last={move} selected={null} moves={[]} flipped={false} onSquare={ignoreSquare} readOnly appearance={appearance} onAppearanceChange={setAppearance} />
+      </Suspense>
+    </section>}
     <div className="battle-grid">
       <article>
-        <span className="chess-small-label">{reviewNumber ? "REVIEW / ISOLATED REPLAY" : showcase ? "FLAGSHIP / SYNTHETIC MATCH" : replay ? "ARENA / REPLAY" : "ARENA / LIVE POSITION"}</span>
+        <span className="chess-small-label">{inspectionTitle ? "STAFF / READ ONLY" : reviewNumber ? "REVIEW / ISOLATED REPLAY" : showcase ? "FLAGSHIP / SYNTHETIC MATCH" : replay ? "ARENA / REPLAY" : "ARENA / LIVE POSITION"}</span>
         <h3>{showcase ? `${flagship.white} vs ${flagship.black}` : "Match timeline"}</h3>
         <p>{showcase ? "A central pawn strike meets a knight-led counter. This curated example leaves your Arena game untouched." : "Inspect a moment without changing the live game."}</p>
         <label className="battle-range">Replay ply {step} / {sequence.length}
@@ -138,6 +155,11 @@ function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, mo
         </select></label>
         {comparison !== null && <p><strong>{archetypes[comparison][0]}:</strong> {archetypes[comparison][1]}. {archetypes[comparison][5]}</p>}
         <p>Lenses may overlap or be ruled out. No lens classifies a player.</p>
+        <details className="flow-evidence">
+          <summary>Archetype source and scope</summary>
+          <p>{name} appears in the repository’s editorial archetype catalogue. Its account-held origin and canonical status have yet to be verified.</p>
+          <p>Tiger versus Monkey is a synthetic showcase. The lens and comparison never change the board or its rules.</p>
+        </details>
       </article>
     </div>
     <RenderDesk events={events} step={step} seek={jump} />
@@ -145,7 +167,7 @@ function BattleStudio({ arenaStatus, manualSeek, analysis, reviewNumber, fen, mo
     <div className="battle-controls"><button disabled={!sequence.length} aria-expanded={expanded && !!sequence.length} onClick={() => setExpanded(!expanded)}>
       {expanded && sequence.length ? "Hide" : "Explore"} Piece Careers · Temporal Intelligence · Identity Evolution
     </button></div>
-    {expanded && !!sequence.length && <BattleTimeline key={match} moves={sequence} analysis={analysis} source={showcase ? "Flagship" : reviewNumber ? `Game ${reviewNumber}` : "Arena"} step={step} seek={jump} lens={lens} comparison={comparison} />}
+    {expanded && !!sequence.length && <BattleTimeline key={match} moves={sequence} analysis={analysis} source={inspectionTitle ?? (showcase ? "Flagship" : reviewNumber ? `Game ${reviewNumber}` : "Arena")} step={step} seek={jump} lens={lens} comparison={comparison} />}
   </section>;
 }
 

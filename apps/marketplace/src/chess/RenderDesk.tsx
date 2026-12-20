@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { direct } from "./director";
+import { renderEvidence } from "./renderEvidence";
+import EvidenceLedger from "./EvidenceLedger";
+import ReplayFacts from "./ReplayFacts";
+import { downloadRecord, replayPgn } from "./replayArchive";
 import type { AnalysisEvent } from "./events";
 
 const layers = [
@@ -26,6 +30,7 @@ export default function RenderDesk({
 }) {
   const film = useMemo(() => direct(events), [events]);
   const [layer, setLayer] = useState<(typeof layers)[number]>("All moves");
+  const [archiveError, setArchiveError] = useState("");
   const [trail, setTrail] = useState<"recent" | "career" | "single">("recent");
   const active = film[step - 1];
   const reel = useRef<HTMLDivElement>(null);
@@ -65,24 +70,23 @@ export default function RenderDesk({
       : visible.slice(trail === "recent" ? -5 : -1);
   const frame = new Chess(active?.after ?? film[0].before);
   const max = Math.max(1, ...film.map((e) => Math.abs(e.delta)));
-  function download() {
-    const url = URL.createObjectURL(
-      new Blob(
-        [
-          JSON.stringify(
-            { format: "max-chess/render/1", events: film },
-            null,
-            2,
-          ),
-        ],
-        { type: "application/json" },
-      ),
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "max-chess-evidence.json";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function downloadReplay() {
+    setArchiveError("");
+    try {
+      const pgn = replayPgn(events);
+      if (pgn) downloadRecord("max-chess-replay.pgn", "application/x-chess-pgn", pgn);
+    } catch {
+      setArchiveError("The replay could not be rebuilt from this move record.");
+    }
+  }
+  async function downloadAnalysis() {
+    setArchiveError("");
+    try {
+      const record = await renderEvidence(film, step);
+      downloadRecord("max-chess-evidence.json", "application/json", JSON.stringify(record, null, 2));
+    } catch {
+      setArchiveError("The analysis export could not be prepared.");
+    }
   }
   return (
     <section className="render-desk" aria-label="MAX Render">
@@ -252,6 +256,8 @@ export default function RenderDesk({
             )}
           </div>
         )}
+        {active && <EvidenceLedger observations={active.observations} ply={step} />}
+        <ReplayFacts events={events} ply={step} />
         <details>
           <summary>How moments are selected</summary>
           <p>
@@ -264,8 +270,11 @@ export default function RenderDesk({
           </p>
         </details>
         <div className="battle-controls">
-          <button onClick={download}>Download analysis JSON</button>
+          <button onClick={() => void downloadAnalysis()}>Download analysis JSON</button>
+          <button onClick={downloadReplay}>Download anonymous replay PGN</button>
         </div>
+        <p className="chess-footnote">Both downloads include the full move record. Replay PGN includes any result derivable from the board.</p>
+        {archiveError && <p role="alert">{archiveError}</p>}
       </div>
     </section>
   );

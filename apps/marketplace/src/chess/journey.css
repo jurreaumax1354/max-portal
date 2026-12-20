@@ -272,3 +272,33 @@
     scroll-behavior: auto;
   }
 }
+
+.max-chess .match-options {
+  display: flex;
+  gap: .4rem;
+  flex-wrap: wrap;
+}
+.max-chess .match-options button { flex: 1 0 auto; }
+.max-chess .match-options button:disabled { opacity: 1; cursor: default; }
+.max-chess .match-status {
+  padding: .55rem .85rem;
+  display: grid;
+  gap: .15rem;
+  background: #081510;
+  border-left: 3px solid #e5bc71;
+  color: #ffe1a9;
+  font-weight: 650;
+}
+.max-chess .chess-board-area { background: radial-gradient(ellipse at top, #253f35, #0c1714 80%); }
+.max-chess .chess-board-top h2 { font: 500 clamp(24px, 3vw, 36px)/1.1 Georgia, serif; }
+.max-chess .chess-move-list button { font-variant-numeric: tabular-nums; }
+.max-chess .chess-play { scroll-margin-top: 1rem; }
+
+.max-chess .flow-evidence {
+  margin-block: 1rem;
+  padding: .65rem .85rem;
+  border: 1px solid #6ee7c233;
+  border-radius: .75rem;
+}
+.max-chess .flow-evidence summary { color: #b2f4dd; }
+.max-chess .flow-evidence li { margin-block: .45rem; }

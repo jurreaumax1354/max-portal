@@ -1,5 +1,5 @@
 import Institute from "./pages/Institute";
-import { StrictMode } from "react";
+import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Link, Navigate, Outlet } from "react-router-dom";
 import { GovernorLayout, useGovernor } from "./layouts/GovernorLayout";
@@ -60,6 +60,8 @@ function AuthenticatedPortal() {
   return <GovernorLayout><a href="#main-content" className="skip-link">Skip to content</a><Outlet /></GovernorLayout>;
 }
 
+const MaxChessDesk = lazy(() => import("./pages/MaxChessDesk"));
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode><BrowserRouter><Routes>
     <Route element={<AuthenticatedPortal />}>
@@ -101,6 +103,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/max-sim" element={<MaxSim />} />
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
         <Route path="portal/domains/max-sports/suite/*" element={<SportsPortalRouter />} />
+        <Route path="portal/domains/max-chess" element={<Suspense fallback={<p role="status">Opening Battle Studio…</p>}><MaxChessDesk /></Suspense>} />
         <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />
         <Route path="bemax" element={<BEEMAXHome />} />

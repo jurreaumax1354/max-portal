@@ -4,7 +4,7 @@
 .chess-scene-controls { display:flex; gap:6px; align-items:center; justify-content:center; margin-top:8px; }
 .chess-scene-controls button { min-width:32px; height:28px; padding:5px 8px; border:1px solid #ffffff20; border-radius:5px; background:#0d171178; color:#c0ccbd; }
 
-.chess-board-wrap { width:min(100%, 640px); margin-inline:auto; }
+.chess-board-wrap { width:min(100%, max(380px, 76dvh), 680px); margin-inline:auto; }
 .chess-perspective { width:100%; height:100%; }
 .chess-2d, .chess-perspective-board { display:grid; grid-template-columns:repeat(8, minmax(0, 1fr)); grid-template-rows:repeat(8, minmax(0, 1fr)); width:100%; aspect-ratio:1; overflow:hidden; }
 .max-chess :is(.chess-2d, .chess-perspective-board) button { min-width:0; width:100%; height:100%; padding:0; border:0; border-radius:0; display:grid; place-items:center; line-height:1; transform:none; }
@@ -44,7 +44,6 @@ fieldset.chess-scene-controls { min-width:0; border:0; padding:0; }
 .marketplace-shell > main:has(.max-chess) { width:min(1200px,96%); margin:18px auto; padding:clamp(8px,2vw,32px); }
 .marketplace-shell:has(.max-chess) > header,.max-chess .chess-title-row { position:relative; top:auto; }
 .max-chess .chess-title-row { padding:0; border:none; background:none; z-index:auto; }
-.chess-board-wrap { width:min(100%,max(360px,75dvh),640px); }
 .chess-players,.chess-bracket,.chess-match,.chess-form-bottom { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-block:12px; }
 .chess-players label { display:grid; gap:6px; font:12px monospace; }
 .chess-match button[aria-pressed=true] { background:#c5db9a; color:#142019; }
