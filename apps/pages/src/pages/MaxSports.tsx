@@ -35,6 +35,34 @@ export default function MaxSports() {
         <div className="max-sports__mark" aria-hidden="true"><span>MAX</span><small>SPORTS</small></div>
       </section>
       <p className="max-sports__notice">The play is synthetic. Scenario comparisons use your assumptions and are not live predictions.</p>
+      <section className="max-sports__live" aria-label="Predictive suite">
+        <span className="max-sports__eyebrow">STAFF WORKSPACE / RESEARCH ONLY</span>
+        <h2>Predictive intelligence suite</h2>
+        <p>Real inputs await qualification. Model accuracy is unverified. No forecasts or reports are cleared for release.</p>
+        <div className="max-sports__games">
+          {[
+            ["games", "Teams & players", "Catalog · verify availability at source"],
+            ["predictions", "Model snapshots", "Baseline estimate · fixed confidence"],
+            ["simulations", "Scenarios", "Simulated outcomes · not observations"],
+            ["accuracy", "Validation", "Grades and sample coverage"],
+            ["operations", "Provider status", "Configuration · verify freshness separately"],
+            ["desk", "Intelligence Desk", "Synthetic dossier, geometry, replay and report"],
+          ].map(([path, label, detail]) => (
+            <Link className="max-sports__game" key={path} to={"/portal/domains/max-sports/suite/" + path}>
+              <strong>{label} ↗</strong><span>{detail}</span>
+            </Link>
+          ))}
+          {import.meta.env.DEV && role === "Governor" && (
+            <Link className="max-sports__game" to="/portal/domains/max-sports/predictive-operations">
+              <strong>Engine Control Center ↗</strong><span>Registry, fixture comparisons and governance</span>
+            </Link>
+          )}
+          {role === "Governor" && <>
+            <Link className="max-sports__game" to="/portal/domains/max-sports/suite/review"><strong>Investigations ↗</strong><span>Snapshot grant required · twins need monitor access</span></Link>
+            <Link className="max-sports__game" to="/governance"><strong>Governance ↗</strong><span>Review controls · no release authorization</span></Link>
+          </>}
+        </div>
+      </section>
       <SportsObservations />
       <SportsFormLab />
       <section className="max-sports__live" aria-labelledby="sports-live-title">

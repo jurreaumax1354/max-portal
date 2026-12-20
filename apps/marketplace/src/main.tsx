@@ -1,3 +1,4 @@
+import SportsReports from "./components/SportsReports";
 import { browseQuery, catalogSearch, collections, commerceReturn, isSlug, readBrowse } from "./world/commerce/catalog";
 import { lazy, Suspense, StrictMode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -130,6 +131,8 @@ function Card({ item, origin, creatorInspection }: {
   );
 }
 
+const sportsPreview = import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true";
+
 function Catalog({ category = "products" }: { category?: string }) {
   const [params, setParams] = useSearchParams();
   const { q: query, cursor } = readBrowse(params);
@@ -186,6 +189,9 @@ function Catalog({ category = "products" }: { category?: string }) {
           <div className="eyebrow">EXPLORE MAX</div>
           <h1>{current?.[1]}</h1>
           <p>{current?.[2]}.</p>
+          {category === "sports" && sportsPreview && (
+            <p><Link className="button primary" to="/sports/reports">Explore intelligence reports ↗</Link></p>
+          )}
           {category === "art" && <p>
             <Link className="button primary" to="/art/studio">Open MAX-ART Studio ↗</Link>{" "}
             <Link className="button" to="/art/gallery">Browse the art gallery</Link>
@@ -834,6 +840,7 @@ function MarketplaceExperience() {
           <Route path="max-chess" element={<Suspense fallback={<p role="status">Loading MAX-CHESS…</p>}><MaxChess /></Suspense>} />
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />
+          {sportsPreview && <Route path="sports/reports" element={<SportsReports />} />}
           <Route path="library" element={<Library />} />
           <Route path="downloads" element={<Downloads />} />
           <Route path="account" element={<Account />} />

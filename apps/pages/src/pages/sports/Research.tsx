@@ -411,7 +411,7 @@ function Desk({
           {d.panels.map((p, i) => (
             <div key={p.team}>
               <h3>
-                {p.team.toUpperCase()}　 CI {p.ci ?? "Unavailable"}
+                {p.team.toUpperCase()}　 CI {p.ci ?? "ABSTAIN · incomplete evidence"}
               </h3>
               <small>{p.version}</small>
               {p.results.map((r, j) => (

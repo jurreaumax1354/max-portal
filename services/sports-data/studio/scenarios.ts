@@ -2,6 +2,7 @@ import { fingerprint } from "../nfl-comparison.js";
 import { simulate } from "../baseline.js";
 import type { Cut } from "./evidence.js";
 import { geometry, panel } from "./structures.js";
+import { periodBootstrap } from "./period-bootstrap.js";
 export type Branch = "all" | "behind" | "level";
 export async function experiment(
   c: Cut,
@@ -43,40 +44,19 @@ export async function experiment(
     assumption:
       "Resample four historical scoring periods per side with replacement, independently. No venue or player coefficients.",
   };
-  const input = await fingerprint(config),
-    scores: Record<string, number> = {},
-    outcomes = { home: 0, away: 0, tied: 0 },
-    totals = [0, 0];
-  let state = seed;
+  const input = await fingerprint(config);
   const reason =
     panels.some((x) => x.ci === null) ||
     !g.metrics.some((m) => m.pooled.rates) ||
     pools.some((x) => !x.length)
       ? "Incomplete assessment, common support or branch"
       : null;
-  if (!reason)
-    for (let n = 0; n < trials; n++) {
-      const [home, away] = pools.map((pool, i) => {
-        let total = 0;
-        for (let j = 0; j < 4; j++) {
-          state = (Math.imul(1664525, state) + 1013904223) >>> 0;
-          total += pool[Math.floor((state / 4294967296) * pool.length)].points;
-        }
-        totals[i] += total;
-        return total;
-      });
-      const key = `${home}:${away}`;
-      scores[key] = (scores[key] ?? 0) + 1;
-      outcomes[home === away ? "tied" : home > away ? "home" : "away"]++;
-    }
   const neutral = simulate({ leagueId: c.game.sport }, trials, seed);
   const body = {
     config,
     input,
     reason,
-    distribution: reason
-      ? null
-      : { scores, outcomes, means: totals.map((x) => x / trials) },
+    distribution: reason ? null : periodBootstrap(pools, seed, trials),
     benchmark: {
       version: neutral.algorithmVersion,
       means: [neutral.projectedHomeScore, neutral.projectedAwayScore],
