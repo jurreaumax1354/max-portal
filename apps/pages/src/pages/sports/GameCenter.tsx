@@ -1,4 +1,4 @@
-import Research from "./Research";
+import { useGovernor } from "../../layouts/GovernorLayout";
 import DossierReview, { type DossierData } from "./DossierReview";
 import GeometryReview, { type GeometryReviewData } from "./GeometryReview";
 import { useMemo, useState } from "react";
@@ -8,11 +8,10 @@ import { AsyncState } from "../../components/AsyncState";
 import LeagueFilterBar, { type LeagueFilterValue } from "./LeagueFilterBar";
 
 export default function GameCenter({ research, dossier }: { research?: GeometryReviewData; dossier?: DossierData } = {}) {
-  const [investigate, open] = useState(false);
-  if (investigate) return <><button onClick={() => open(false)}>Return to games</button><Research /></>;
+  const { role } = useGovernor();
   if (dossier) return <DossierReview data={dossier} />;
   if (research) return <GeometryReview data={research} />;
-  return <><button onClick={() => open(true)}>Open investigations</button><Catalog /></>;
+  return <>{role === "Governor" && <Link to="/portal/domains/max-sports/suite/review">Open investigations</Link>}<Catalog /></>;
 }
 
 function Roster({team, league, name}: {team: string; league: string; name: string}) {

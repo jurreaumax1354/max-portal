@@ -1,5 +1,5 @@
 import Institute from "./pages/Institute";
-import { StrictMode } from "react";
+import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route, Link, Navigate, Outlet } from "react-router-dom";
 import { GovernorLayout, useGovernor } from "./layouts/GovernorLayout";
@@ -46,6 +46,10 @@ import "./hud.css";
 import "./bemax-console.css";
 import "./telemetry.css";
 import "./styles/portal-shell.css";
+
+const EngineControlCenter = import.meta.env.DEV
+  ? lazy(() => import("./pages/sports/EngineControlCenter"))
+  : null;
 
 function RoleHome() {
   return <Navigate replace to={resolveHome(useGovernor().role)} />;
@@ -100,6 +104,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/forecasting" element={<Forecasting />} />
         <Route path="portal/max-sim" element={<MaxSim />} />
         <Route path="portal/domains/max-sports" element={<MaxSports />} />
+        {EngineControlCenter && <Route path="portal/domains/max-sports/predictive-operations" element={<GovernorOnly><Suspense fallback={<p role="status">Opening Engine Control Center…</p>}><EngineControlCenter /></Suspense></GovernorOnly>} />}
         <Route path="portal/domains/max-sports/suite/*" element={<SportsPortalRouter />} />
         <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />

@@ -38,7 +38,7 @@ export const workspaceGroups: { label: string; tone: string; items: Workspace[] 
     { id: "publishing", label: "Publishing", to: "/publishing", icon: "globe", aliases: ["/portal/publishing"] },
   ] },
   { label: "MAX applications", tone: "mint", items: [
-    { id: "sports", label: "MAX-SPORTS", to: "/portal/domains/max-sports", icon: "globe", aliases: ["/portal/domains/max-sports/suite/*"] },
+    { id: "sports", label: "MAX-SPORTS", to: "/portal/domains/max-sports", icon: "globe", aliases: ["/portal/domains/max-sports/suite/*", ...(import.meta.env.DEV ? ["/portal/domains/max-sports/predictive-operations"] : [])] },
     { id: "games", label: "MAX-GAMES", to: "/portal/domains/max-games", icon: "products" },
     { id: "sim", label: "MAX-SIM", to: "/portal/max-sim", icon: "spark" },
     { id: "media", label: "MAX-MEDIA", to: PortalRegistry["max-media"].path, icon: "globe", governor: true },

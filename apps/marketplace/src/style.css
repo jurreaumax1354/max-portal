@@ -240,3 +240,10 @@ footer small { color:#81907d; font-size:8px; letter-spacing:2px; }
 .chess-feature { position:relative; display:flex; justify-content:space-between; align-items:center; min-height:180px; overflow:hidden; margin:-30px 0 60px; padding:28px 38px; border:1px solid #c8dba72e; border-radius:18px; background:radial-gradient(ellipse at 75% 60%,#9daf6f45,transparent 34%),linear-gradient(110deg,#1b2c20,#273e2b); }
 .chess-feature>div { z-index:1; }.chess-feature>div>span { color:#b9cea3; font-size:9px; font-weight:700; letter-spacing:1.8px; }.chess-feature h2 { margin:9px 0; font:800 30px Manrope,sans-serif; letter-spacing:-1.5px; }.chess-feature p { margin:0 0 18px; color:#bbc9b5; font-size:12px; }.chess-feature strong { color:#d3e6b0; font-size:11px; }.chess-feature-piece { margin:-45px 10% -60px 0; color:#dce9c0; opacity:.75; font:180px Georgia,serif; transform:rotate(-12deg); text-shadow:0 10px 40px #0007; }
 @media(max-width:700px) { .chess-feature { margin-top:-15px; padding:25px; }.chess-feature-piece { margin-right:-35px; font-size:145px; } }
+
+.sports-formats { display:grid; grid-template-columns: minmax(15rem, 2fr) 3fr; gap:1rem; margin:2rem 0; }
+.sports-formats button { display:block; width:100%; padding:1rem; color:var(--ink); font:inherit; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--line); cursor:pointer; }
+.sports-formats button[aria-pressed=true] { background:var(--moss); color:#101914; border-radius:.65rem; font-weight:700; }
+.sports-formats article { background:var(--glass); padding:clamp(1.2rem,4vw,3rem); border:1px solid var(--line); border-radius:1rem; line-height:1.6; }
+.sports-formats article small { color:var(--moss); }
+@media(max-width:700px) { .sports-formats { grid-template-columns:1fr; } }

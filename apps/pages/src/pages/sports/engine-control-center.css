@@ -1,0 +1,140 @@
+.engine-center {
+  --engine-accent: #9becd3;
+  display: grid;
+  gap: 1.1rem;
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 2vw, 1.8rem);
+  min-width: 0;
+}
+.engine-center h1,
+.engine-center h2,
+.engine-center h3 {
+  margin: 0 0 0.55rem;
+}
+.engine-center p {
+  margin: 0.6rem 0;
+  line-height: 1.55;
+}
+.engine-hero,
+.engine-panel {
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid #36515a;
+  border-radius: 1rem;
+  background: #101d26;
+  color: #eff9fa;
+  min-width: 0;
+}
+.engine-hero {
+  background: radial-gradient(ellipse at top right, #164039, #101d26 60%);
+}
+.engine-hero a,
+.engine-kicker {
+  color: var(--engine-accent);
+}
+.engine-kicker {
+  font: 600 0.72rem system-ui;
+  letter-spacing: 0.16em;
+  margin: 1.4rem 0 0.7rem;
+}
+.engine-hero h1 {
+  font-size: clamp(1.9rem, 6vw, 3.5rem);
+  line-height: 1.08;
+}
+.engine-badges {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.engine-badges span {
+  color: #ffe0a8;
+  background: #302922;
+  border: 1px solid #695332;
+  border-radius: 0.6rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.82rem;
+}
+.engine-stats,
+.engine-directory,
+.engine-details,
+.engine-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.7rem;
+  margin: 0.8rem 0;
+}
+.engine-stats div,
+.engine-directory button,
+.engine-compare article,
+.engine-details div,
+.engine-receipt {
+  background: #172833;
+  border: 1px solid #405762;
+  padding: 0.85rem;
+  border-radius: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.engine-stats strong,
+.engine-stats span,
+.engine-directory strong,
+.engine-directory small,
+.engine-directory span {
+  display: block;
+}
+.engine-stats strong {
+  color: var(--engine-accent);
+  font-size: 1.6rem;
+}
+.engine-directory button {
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.engine-directory button[aria-pressed="true"] {
+  border-color: var(--engine-accent);
+  box-shadow: inset 0 0 0 1px var(--engine-accent);
+}
+.engine-directory span,
+.engine-details dt {
+  color: var(--engine-accent);
+  font-size: 0.78rem;
+  margin-bottom: 0.45rem;
+}
+.engine-directory small {
+  margin-top: 0.4rem;
+}
+.engine-details dd {
+  margin: 0;
+}
+.engine-receipt {
+  margin-bottom: 0.85rem;
+}
+.engine-center select {
+  display: block;
+  margin-top: 0.4rem;
+  max-width: 100%;
+  background: #172833;
+  color: inherit;
+  padding: 0.55rem;
+}
+.engine-blockers {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+.engine-blockers li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+  border-top: 1px solid #405762;
+  padding-top: 0.6rem;
+}
+.engine-blockers strong {
+  color: #ffe0a8;
+}
+.engine-center :focus-visible {
+  outline: 2px solid var(--engine-accent);
+  outline-offset: 3px;
+}

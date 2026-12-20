@@ -142,6 +142,8 @@ export function researchCI(results: Record<Dimension, Measurement>) {
       row.score === null ||
       row.score < 1 ||
       row.score > 5 ||
+      !Array.isArray(row.evidence) ||
+      Array.from(row.evidence).some(id => typeof id !== "string" || !id.trim() || id !== id.trim()) ||
       new Set(row.evidence).size < 2
     )
       return null;

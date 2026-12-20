@@ -1,4 +1,7 @@
 import { NavLink, Route, Routes } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { useGovernor } from "../../layouts/GovernorLayout";
+import Research from "./Research";
 import GameCenter from "./GameCenter";
 import PredictionStudio from "./PredictionStudio";
 import SimulationStudio from "./SimulationStudio";
@@ -6,7 +9,9 @@ import AccuracyCenter from "./AccuracyCenter";
 import SportsOperations from "./SportsOperations";
 import "./sports-portal.css";
 
+const OfflineDesk = lazy(() => import("./OfflineDesk"));
 const tabs = [
+  { to: "desk", label: "Intelligence Desk" },
   { to: "games", label: "Game center" },
   { to: "predictions", label: "Predictions" },
   { to: "simulations", label: "Simulations" },
@@ -15,10 +20,15 @@ const tabs = [
 ];
 
 export default function SportsPortalRouter() {
+  const governor = useGovernor().role === "Governor";
   return <section className="sports-portal" aria-label="MAX-SPORTS portal">
     <p><NavLink to="/portal/domains/max-sports">← MAX-SPORTS</NavLink></p>
-    <nav className="sports-portal__nav" aria-label="Sports Suite">{tabs.map((tab) => <NavLink key={tab.to} to={`/portal/domains/max-sports/suite/${tab.to}`} end>{tab.label}</NavLink>)}</nav>
+    <nav className="sports-portal__nav" aria-label="Sports Suite">{tabs.map((tab) => <NavLink key={tab.to} to={`/portal/domains/max-sports/suite/${tab.to}`} end>{tab.label}</NavLink>)}
+      {governor && <NavLink to="/portal/domains/max-sports/suite/review">Granted investigations</NavLink>}
+    </nav>
     <Routes>
+      <Route path="desk" element={<Suspense fallback={<p>Loading offline desk…</p>}><OfflineDesk /></Suspense>} />
+      <Route path="review" element={governor ? <Research /> : <p role="alert">Governor access required.</p>} />
       <Route index element={<GameCenter />} />
       <Route path="games" element={<GameCenter />} />
       <Route path="predictions" element={<PredictionStudio />} />

@@ -95,7 +95,7 @@ function Dossier({ v }: { v: View }) {
                   </p>
                 </details>
               ))}
-              <h3>SICM-001 · CI {a.ci ?? "unavailable"}</h3>
+              <h3>SICM-001 · CI {a.ci ?? "ABSTAIN · incomplete evidence"}</h3>
               {a.facts.map((x, j) => (
                 <div className="rd-stat" key={x.key}>
                   <span>{dims[j]}</span>
@@ -288,7 +288,9 @@ function Tape({ v }: { v: View }) {
 export default function ResearchDesk({
   sources,
   entries,
+  ephemeral = false,
 }: {
+  ephemeral?: boolean;
   sources: Source[];
   entries: Snapshot[];
 }) {
@@ -315,12 +317,13 @@ export default function ResearchDesk({
   const source = sources[choice],
     game = source.game;
   useEffect(() => {
+    if (ephemeral) return;
     try {
       store(read());
     } catch (e) {
       tell(String(e));
     }
-  }, []);
+  }, [ephemeral]);
   useEffect(() => {
     let active = true;
     set(undefined);
@@ -401,7 +404,7 @@ export default function ResearchDesk({
         </div>
       </header>
       <nav>
-        {tabs.map((t, i) => (
+        {(entries.length ? tabs : tabs.slice(0, -1)).map((t, i) => (
           <button
             id={"tab" + i}
             key={t}
@@ -416,6 +419,31 @@ export default function ResearchDesk({
         ))}
       </nav>
       <div role="status">{msg}</div>
+      {v && (
+        <details>
+          <summary>Internal evidence report · synthetic only</summary>
+          <p>{game.away.name} at {game.home.name} · {v.cut.cutoff}</p>
+          <p>{v.gate.action} · {v.gate.reason}. No independent validation.</p>
+          <ul>{v.run.panels.map(panel => (
+            <li key={panel.team}>
+              {panel.team} · {panel.version} · CI {panel.ci ?? "ABSTAIN"} · {panel.limitation}
+            </li>
+          ))}</ul>
+          <pre>{JSON.stringify({
+            edition: "sports-desk-v1",
+            scope: "Synthetic research only · no distribution",
+            game: v.cut.game.id,
+            cutoff: v.cut.cutoff,
+            digest: v.digest,
+            evidence: v.cut.included.map(({ packet, ref }) => ({
+              ref, source: packet.source, revision: packet.revision,
+            })),
+            panels: v.run.panels,
+            scenario: v.run.config,
+            decision: v.gate,
+          }, null, 2)}</pre>
+        </details>
+      )}
       {tab === 5 ? (
         <>
           <p>
@@ -494,8 +522,9 @@ export default function ResearchDesk({
                   <article>
                     <h2>Local investigations</h2>
                     <p>
-                      Save reference-only records in this browser. Copy the JSON
-                      to transfer to another instance with the exact catalog.
+                      {ephemeral
+                        ? "Synthetic references disappear when you leave the Desk. Use fictional names only."
+                        : "Save reference-only records in this browser. Copy the JSON to transfer to another instance with the exact catalog."}
                     </p>
                     <div className="rd-tools">
                       <input
@@ -511,7 +540,7 @@ export default function ResearchDesk({
                           act(async () => {
                             const saved = await saveView(name, v),
                               json = JSON.stringify(saved),
-                              current = read();
+                              current = ephemeral ? library : read();
                             if (
                               current.some(
                                 (x) => JSON.parse(x).name === saved.name,
@@ -519,14 +548,14 @@ export default function ResearchDesk({
                             )
                               throw Error("Choose a distinct name");
                             const list = [...current, json];
-                            localStorage.setItem(key, JSON.stringify(list));
+                            if (!ephemeral) localStorage.setItem(key, JSON.stringify(list));
                             store(list);
                             paste(json);
-                            return "Saved locally";
+                            return ephemeral ? "Saved for this visit" : "Saved locally";
                           })
                         }
                       >
-                        Save locally
+                        {ephemeral ? "Save for this visit" : "Save locally"}
                       </button>
                     </div>
                     {library.map((x, i) => (

@@ -9,3 +9,12 @@
 .sports-portal__league-tab:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
 .sports-portal__league-tab--active { border-color: #38bdf8; background: color-mix(in srgb, #38bdf8 16%, transparent); color: #38bdf8; }
 .sports-portal__league-count { padding: 0.05rem 0.4rem; border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+
+.sports-portal__nav { display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.25rem; }
+.sports-portal__nav a { padding:.6rem .85rem; border:1px solid currentColor; border-radius:2rem; font-size:.85rem; }
+.sports-portal__nav a.active { background:#c5db9a; color:#101914; }
+.sports-portal .rd > details { background:white; padding:1rem; border-radius:1rem; margin-bottom:1rem; }
+.sports-portal .rd > details pre { max-height:22rem; overflow:auto; }
+.sports-portal .rd > header h1 { color:#fff; }
+.sports-portal .rd > header input::placeholder { color:#c6d1df; }
+.sports-portal .rd > details pre { background:#eef5f7; color:#153749; padding:1rem; }
