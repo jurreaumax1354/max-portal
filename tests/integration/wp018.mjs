@@ -324,6 +324,17 @@ try {
   await c(interest, { ...input, key: crypto.randomUUID() }, 409);
   assert.equal((await c(product)).revision, 2);
   assert.deepEqual(await c(interest, input), receipt);
+  // Synthetic enquiries stay with the revision the customer saw.
+  const report = await readFile("scripts/marketplace-evidence.sql", "utf8");
+  const { results } = await db.prepare(report).all();
+  const observations = results
+    .filter(row => row.kind === "enquiry" && row.reference === first.id)
+    .map(row => JSON.parse(row.observations))
+    .sort((a, b) => a.revision - b.revision);
+  assert.deepEqual(
+    observations.map(row => [row.revision, row.current, row.enquiriesReceived]),
+    [[1, 0, 1], [2, 1, 0]],
+  );
   const received = (await p(queue + "?team=MAX-ART")).items;
   assert.equal(received.length, 1);
   assert.deepEqual(received[0].submission, input);

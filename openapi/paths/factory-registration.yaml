@@ -1,0 +1,42 @@
+post:
+  summary: Register the private Academy Factory candidate
+  description: Records the Founder-designated Academy candidate as a paused Idea in the existing Factory product and audit records. Only available to a Governor in loopback development or test. Safe to repeat for the same record. Does not create a Factory run, grant execution, authorise release or publish anything.
+  operationId: registerAcademyFactoryCandidate
+  tags: [Governor]
+  x-implementation-status: implemented
+  x-required-role: Governor
+  x-contract-test:
+    path: /factory/academy-registration
+    status: 403
+    body: {}
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: { type: object, additionalProperties: false, maxProperties: 0 }
+        example: {}
+  responses:
+    '200':
+      description: Private registration is already recorded.
+      content:
+        application/json:
+          schema: &registration
+            type: object
+            required: [candidateId, state, productId, auditId, registeredAt, releaseAuthorised]
+            properties:
+              candidateId: { type: string }
+              state: { type: string, const: registered }
+              productId: { type: string }
+              auditId: { type: string }
+              registeredAt: { type: string, format: date-time }
+              releaseAuthorised: { type: boolean, const: false }
+    '201':
+      description: Paused Factory candidate and audit recorded.
+      content:
+        application/json:
+          schema: *registration
+    '400': { description: Expected an empty JSON object. }
+    '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+    '403': { $ref: ../openapi.yaml#/components/responses/Forbidden }
+    '409': { description: Existing product or audit conflicts with private registration. }
+    '503': { description: Factory registration unavailable. }

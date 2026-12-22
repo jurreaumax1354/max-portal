@@ -35,6 +35,12 @@ tags:
 - name: Modules
   description: Read-only module declarations and capability discovery.
 paths:
+  /mii/snapshots:
+    $ref: ./paths/mii-snapshots.yaml
+  /mii:
+    $ref: ./paths/mii.yaml
+  /factory/academy-registration:
+    $ref: ./paths/factory-registration.yaml
   /modules:
     $ref: ./paths/modules.yaml#/modules
   /modules/{moduleId}:

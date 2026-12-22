@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
 DELETE FROM _rollback_guard;
-INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM marketplace_seller_submissions)=0 AND (SELECT COUNT(*) FROM marketplace_seller_submission_events)=0 THEN 1 ELSE 0 END;
+INSERT INTO _rollback_guard SELECT CASE WHEN (SELECT COUNT(*) FROM marketplace_seller_submissions)=0 AND (SELECT COUNT(*) FROM marketplace_seller_submission_events)=0 AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE type='view' AND name='marketplace_current_listings') THEN 1 ELSE 0 END;
 DROP TABLE _rollback_guard;
 DROP TRIGGER marketplace_seller_withdrawn;
 DROP TRIGGER marketplace_seller_reviewed;

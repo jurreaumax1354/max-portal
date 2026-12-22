@@ -675,6 +675,7 @@ export class ProductFactoryActor extends DurableObject<Env> {
         );
     }
     if (state.stage === "Published" && state.package && state.publication) {
+      if (this.env.MARKETPLACE_DOMAIN) throw Error("Independent release requires authorised Factory exchange");
       const release = state.package;
       statements.push(
         db

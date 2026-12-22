@@ -61,10 +61,10 @@ it("deduplicates orders and grants one entitlement only after matching synthetic
 });
 
 it("rejects mismatched evidence and never grants a failed payment", async () => {
-  const customer = await fixture(); let orderId = "", amount = 1, status = "paid";
+  const customer = await fixture(); let orderId = "", amount = 1, status = "paid", sessionId: string | undefined;
   const payments = { fetch: async (url: string, init?: RequestInit) => {
     if (url.endsWith("/checkout")) { orderId = JSON.parse(String(init?.body)).orderId; return Response.json({ id: `provider-${orderId}`, url: "https://checkout.stripe.com/test", testMode: true }); }
-    return Response.json({ orderId, amount, currency: "USD", status });
+    return Response.json({ orderId, amount, currency: "USD", status, sessionId });
   } } as unknown as Fetcher;
   const market = (path: string, method = "GET", body?: unknown) => marketplaceWorker.fetch(new Request(`${origin}${path}`, {
     method, headers: { Origin: origin, Cookie: customer.cookie, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}),
@@ -76,7 +76,12 @@ it("rejects mismatched evidence and never grants a failed payment", async () => 
   expect((await market(`/api/orders/${id}/checkout`, "POST", {})).status).toBe(200);
   expect((await market(`/api/orders/${id}`)).status).toBe(503);
   expect(await bindings.DB.prepare("SELECT status FROM marketplace_orders WHERE id=?").bind(id).first()).toEqual({ status: "pending" });
-  amount = 1999; status = "failed";
+  amount = 1999;
+  sessionId = "synthetic-unrelated-session";
+  expect((await market(`/api/orders/${id}`)).status).toBe(503);
+  expect(await (await market("/api/library")).json()).toEqual([]);
+  sessionId = `provider-${id}`;
+  status = "failed";
   expect(await (await market(`/api/orders/${id}`)).json()).toMatchObject({ status: "failed" });
   expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM customer_library WHERE customer_id=?").bind(customer.userId).first()).toEqual({ n: 0 });
 });

@@ -1,3 +1,4 @@
+import { readMarketplace } from "./marketplace-domain";
 import { substrateGraph } from "./substrate";
 import { executionCapacity } from "./execution";
 import type { Env } from "./types";
@@ -804,34 +805,8 @@ export async function universeApi(
     }
 
     if (path === "/api/marketplace/operations") {
-      const [products, creators, currencies] = await Promise.all([
-        rows(
-          env,
-          `SELECT p.id,p.name,m.id AS releaseId,m.type,m.slug,m.withdrawn_at AS withdrawnAt,
-     (SELECT COUNT(*) FROM marketplace_downloads d WHERE d.release_id=m.id) AS downloads,
-     (SELECT COUNT(*) FROM customer_library l JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.release_id=m.id AND o.status='paid') AS libraries,
-     (SELECT COUNT(*) FROM marketplace_orders o WHERE o.release_id=m.id AND o.status='paid') AS paidOrders,
-     (SELECT ROUND(AVG(r.rating),1) FROM marketplace_reviews r WHERE r.release_id=m.id) AS rating
-     FROM marketplace_releases m JOIN products p ON p.id=m.product_id ORDER BY p.name LIMIT 5001`,
-        ),
-        rows(
-          env,
-          `SELECT c.id,c.name,COUNT(m.id) AS releases,(SELECT COUNT(*) FROM marketplace_downloads d JOIN marketplace_releases r ON r.id=d.release_id WHERE r.creator_id=c.id) AS downloads FROM marketplace_creators c LEFT JOIN marketplace_releases m ON m.creator_id=c.id GROUP BY c.id,c.name ORDER BY c.name LIMIT 5001`,
-        ),
-        rows(
-          env,
-          `SELECT m.product_id AS productId,m.creator_id AS creatorId,o.currency,SUM(CASE WHEN o.status='paid' THEN o.price_minor ELSE 0 END) AS paidMinor,SUM(CASE WHEN o.status='refunded' THEN o.price_minor ELSE 0 END) AS refundedMinor FROM marketplace_orders o JOIN marketplace_releases m ON m.id=o.release_id GROUP BY m.product_id,m.creator_id,o.currency ORDER BY o.currency LIMIT 5001`,
-        ),
-      ]);
-
-      return json({
-        products,
-        creators,
-        currencies,
-        sampledAt: new Date().toISOString(),
-        source:
-          "Verified order states, signed download grants and library entitlements; no customer identities exposed.",
-      });
+      if (env.MARKETPLACE_DOMAIN) return readMarketplace(env, "operations");
+      return marketplaceOperations(env);
     }
 
     const history = path.match(/^\/api\/departments\/([^/]+)\/history$/);
@@ -1033,3 +1008,34 @@ export async function universeApi(
     throw e;
   }
                                        }
+
+export async function marketplaceOperations(env: Env) {
+  const [products, creators, currencies] = await Promise.all([
+    rows(
+      env,
+      `SELECT ${env.MARKETPLACE_DOMAIN ? "m.product_id AS id,m.title AS name" : "p.id,p.name"},m.id AS releaseId,m.type,m.slug,m.withdrawn_at AS withdrawnAt,
+     (SELECT COUNT(*) FROM marketplace_downloads d WHERE d.release_id=m.id) AS downloads,
+     (SELECT COUNT(*) FROM customer_library l JOIN marketplace_orders o ON o.customer_id=l.customer_id AND o.release_id=l.release_id WHERE l.release_id=m.id AND o.status='paid') AS libraries,
+     (SELECT COUNT(*) FROM marketplace_orders o WHERE o.release_id=m.id AND o.status='paid') AS paidOrders,
+     (SELECT ROUND(AVG(r.rating),1) FROM marketplace_reviews r WHERE r.release_id=m.id) AS rating
+     FROM marketplace_releases m ${env.MARKETPLACE_DOMAIN ? "" : "JOIN products p ON p.id=m.product_id"} ORDER BY name LIMIT 5001`,
+    ),
+    rows(
+      env,
+      `SELECT c.id,c.name,COUNT(m.id) AS releases,(SELECT COUNT(*) FROM marketplace_downloads d JOIN marketplace_releases r ON r.id=d.release_id WHERE r.creator_id=c.id) AS downloads FROM marketplace_creators c LEFT JOIN marketplace_releases m ON m.creator_id=c.id GROUP BY c.id,c.name ORDER BY c.name LIMIT 5001`,
+    ),
+    rows(
+      env,
+      `SELECT m.product_id AS productId,m.creator_id AS creatorId,o.currency,SUM(CASE WHEN o.status='paid' THEN o.price_minor ELSE 0 END) AS paidMinor,SUM(CASE WHEN o.status='refunded' THEN o.price_minor ELSE 0 END) AS refundedMinor FROM marketplace_orders o JOIN marketplace_releases m ON m.id=o.release_id GROUP BY m.product_id,m.creator_id,o.currency ORDER BY o.currency LIMIT 5001`,
+    ),
+  ]);
+
+  return json({
+    products,
+    creators,
+    currencies,
+    sampledAt: new Date().toISOString(),
+    source:
+      "Verified order states, signed download grants and library entitlements; no customer identities exposed.",
+  });
+}

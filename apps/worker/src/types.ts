@@ -18,6 +18,24 @@ export interface Env {
   ICVS_EXECUTOR?: Fetcher;
   ICVS_PUBLISHER?: Fetcher;
   ICVS_COMPENSATOR?: Fetcher;
+  MII_SOURCE_REGISTRATIONS?: string;
+  MII_SOURCE_ROOTS?: string;
+  MII_ISSUER_DIRECTORY?: Fetcher; // Dedicated, operator-controlled registry. Never a request URL.
+  MII_FACTORY_RECORDS?: Fetcher; // Independently supplied Factory release mapping.
+  MII_EVIDENCE?: Fetcher; // Authorised, minimised projections only.
+  MII_LOCAL_TRUST?: Fetcher;
+  MII_AUTHORITY_KEYS?: string; // Operator-pinned public verification keys; absent by default.
+  MARKETPLACE_DB?: D1Database;
+  MARKETPLACE_STAGING_TESTERS?: string;
+  MARKETPLACE_DOMAIN?: "development" | "isolated-test" | "staging" | "production";
+  PAYMENT_REPORT?: Fetcher;
+  MARKETPLACE_GRANTS?: string;
+  MARKETPLACE_CONTROL?: Fetcher;
+  MARKETPLACE_CONTROL_KEY?: string;
+  MARKETPLACE_CONTROL_UNTIL?: string;
+  MARKETPLACE_CONTROL_REVOKED?: string;
+  MII_INSTALL?: Fetcher;
+  MII_MARKETPLACE?: Fetcher;
   CUSTOMER_IDENTITY?: Fetcher;
   PAYMENTS?: Fetcher;
   DOWNLOADS?: Fetcher;

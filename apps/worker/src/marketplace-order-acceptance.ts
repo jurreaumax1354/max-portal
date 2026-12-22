@@ -63,17 +63,18 @@ export async function acceptOrder(db: D1DatabaseSession, env: Env, request: Requ
   return jsonError(503,"SERVICE_UNAVAILABLE","Order not confirmed. Check your orders before retrying.");
 }
 
-function checkoutDestination(value: unknown) {
+function checkoutDestination(value: unknown,paypal=false) {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
-    return url.origin === "https://checkout.stripe.com" && !url.username && !url.password ? url.href : null;
+    return url.origin === (paypal?"https://www.sandbox.paypal.com":"https://checkout.stripe.com") && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
 
 export async function beginCheckout(db: D1DatabaseSession, env: Env, request: Request, customer: string, id: string) {
   const body = await jsonBody(request);
-  if (!body || Object.keys(body).length) return jsonError(400,"INVALID_REQUEST","Invalid checkout request.");
+  const confirm=env.MARKETPLACE_DOMAIN==="staging"&&body?.step==="confirm"&&Object.keys(body).every(k=>k==="step"||k==="nonce")&&(body.nonce===undefined||typeof body.nonce==="string"&&/^[A-Za-z0-9._:~-]{8,1024}$/.test(body.nonce));
+  if (!body || (!confirm&&Object.keys(body).length)) return jsonError(400,"INVALID_REQUEST","Invalid checkout request.");
   const get = () => db.prepare("SELECT * FROM marketplace_orders WHERE id=? AND customer_id=?").bind(id,customer).first<Stored>();
   const order = await get();
   if (!order) return jsonError(404,"ORDER_NOT_AVAILABLE","Order not available.");
@@ -83,6 +84,7 @@ export async function beginCheckout(db: D1DatabaseSession, env: Env, request: Re
     return jsonError(409,"LEGACY_ORDER_REVIEW_REQUIRED","A saved order needs support before it can continue.",{orderId:id});
   if (!env.PAYMENTS) return jsonError(503,"SERVICE_UNAVAILABLE","Checkout is unavailable.",{orderId:id});
 
+  if(confirm&&!order.provider_ref?.startsWith("sandbox_"))return jsonError(409,"CHECKOUT_HELD","Start checkout first.");
   const claim = crypto.randomUUID();
   const current = `EXISTS(SELECT 1 FROM marketplace_current_offers v WHERE v.release_id=marketplace_orders.release_id
     AND v.terms=marketplace_orders.accepted_terms AND ${eligibleOffer})`;
@@ -104,12 +106,19 @@ export async function beginCheckout(db: D1DatabaseSession, env: Env, request: Re
     const response = await env.PAYMENTS.fetch("https://payments.internal/checkout", {
       method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":id},
       body:JSON.stringify({orderId:id,customerId:customer,amount:order.price_minor,currency:order.currency,
-        title:terms.releaseTitle,returnUrl:order.checkout_return_url}),signal:AbortSignal.timeout(10_000),
+        title:terms.releaseTitle,returnUrl:order.checkout_return_url,...(confirm?{step:"confirm",nonce:body.nonce}:{})}),signal:AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error("Provider checkout not confirmed");
-    const result = await response.json() as {id?:unknown; url?:unknown; testMode?:unknown};
-    const url = checkoutDestination(result.url);
-    if (result.testMode !== true || typeof result.id !== "string" || !result.id.trim() || result.id.length>200 || !url)
+    const result = await response.json() as {id?:unknown; url?:unknown; testMode?:unknown; submitted?:boolean; handoff?:{provider:string;client:string;location:string}};
+    const native=env.MARKETPLACE_DOMAIN==="staging"&&typeof result.id==="string"&&["square","paypal","braintree"].some(p=>result.id==="sandbox_"+p+"_"+id);
+    if(confirm){
+      if(!native||result.testMode!==true||result.id!==order.provider_ref||result.submitted!==true)throw Error("Confirmation mismatch");
+      return Response.json({id,status:"pending",submitted:true});
+    }
+    const url = checkoutDestination(result.url,native&&result.id==="sandbox_paypal_"+id);
+    const h=result.handoff;
+    const handoff=native&&h&&["square","braintree"].includes(h.provider)&&result.id==="sandbox_"+h.provider+"_"+id&&typeof h.client==="string"&&typeof h.location==="string"?{provider:h.provider,client:h.client,location:h.location}:null;
+    if (result.testMode !== true || typeof result.id !== "string" || !result.id.trim() || result.id.length>200 || (!url&&!handoff))
       throw new Error("Invalid test checkout");
     // Save correlated provider evidence even when an offer changed during dispatch.
     const persisted = await db.prepare(`UPDATE marketplace_orders SET provider_ref=?
@@ -119,7 +128,7 @@ export async function beginCheckout(db: D1DatabaseSession, env: Env, request: Re
       WHERE id=? AND customer_id=? AND checkout_claim=? AND status='pending' AND ${current} AND ${liveSession} AND ${commercialClearance}`)
       .bind(id,customer,claim,token,customer).first();
     if (!stillEligible) return jsonError(409,"CHECKOUT_HELD","Check your saved order before continuing.",{orderId:id});
-    return Response.json({id,status:"pending",url});
+    return Response.json({id,status:"pending",...(handoff?{handoff}:{url})});
   } catch {
     return jsonError(503,"CHECKOUT_UNCONFIRMED","Checkout was not confirmed. Check your saved order.",{orderId:id});
   } finally {

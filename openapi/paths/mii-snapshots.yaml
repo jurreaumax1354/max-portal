@@ -1,0 +1,56 @@
+get:
+  summary: Inspect a private snapshot iteration
+  description: Lists the latest named and snapshot invocations or shows one owner-scoped invocation. Historical named receipts are preserved as archives without synthetic input snapshots. Use view=targets for registered execution contracts and local availability.
+  operationId: readMiiSnapshotRun
+  tags: [Governor]
+  x-implementation-status: implemented
+  x-required-role: Governor
+  x-contract-test: { path: /mii/snapshots, status: 200 }
+  parameters:
+    - name: run
+      in: query
+      schema: { type: string, pattern: '^(?:mii:)?[a-f0-9]{64}$' }
+    - name: view
+      in: query
+      description: Discover registered execution targets. Cannot be combined with run.
+      schema: { type: string, enum: [targets] }
+  responses:
+    '200':
+      description: Recent invocation IDs, one invocation, or registered execution target contracts.
+      content:
+        application/json:
+          schema: { $ref: '../schemas/mii-snapshots.yaml#/Read' }
+    '400': { $ref: ../openapi.yaml#/components/responses/BadRequest }
+    '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+    '403': { $ref: ../openapi.yaml#/components/responses/Forbidden }
+    '404': { $ref: ../openapi.yaml#/components/responses/NotFound }
+post:
+  summary: Reconcile two snapshots or resume the same iteration
+  description: Governor-only on isolated loopback development or test. The MAX-SPORTS research demonstration requires both local writes and its own explicit request consent. It cannot use a provider or actual research mode. Marketplace setup requires the exact registered environment pair, disposable bindings and explicit local write consent for storage and synthetic sign-in. External systems and Founder release are outside this authority.
+  operationId: executeMiiSnapshots
+  tags: [Governor]
+  x-implementation-status: implemented
+  x-required-role: Governor
+  x-contract-test: { path: /mii/snapshots, status: 403, body: {} }
+  parameters:
+    - name: Idempotency-Key
+      in: header
+      description: A v4 UUID required to create a run, scoped to the requesting Governor and the exact normalised snapshots. Resume uses the original run identity.
+      schema: { type: string, format: uuid }
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: '../schemas/mii-snapshots.yaml#/Command' }
+        example:
+          resume: '1111111111111111111111111111111111111111111111111111111111111111'
+          allowLocalWrites: false
+  responses:
+    '200': { $ref: '../schemas/mii-snapshots.yaml#/RunResponse' }
+    '202': { $ref: '../schemas/mii-snapshots.yaml#/RunResponse' }
+    '400': { $ref: ../openapi.yaml#/components/responses/BadRequest }
+    '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+    '403': { $ref: ../openapi.yaml#/components/responses/Forbidden }
+    '404': { $ref: ../openapi.yaml#/components/responses/NotFound }
+    '409': { description: Invocation key already bound to different input. }
+    '503': { description: Execution stopped before a checkpoint. Resume the original run. }

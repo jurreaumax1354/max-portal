@@ -5,14 +5,17 @@ import type { Interest } from "../../../../icvs/mmos/marketplace-interest";
 
 // Mount keyed by listing and revision, only with an authenticated submission handler.
 export function ListingInterest({
+  course = false,
   listingId,
   revision,
   submit,
 }: {
+  course?: boolean;
   listingId: string;
   revision: number;
   submit(input: Interest): Promise<{ id: string }>;
 }) {
+  const [availability, setAvailability] = useState(false);
   const [pending, setPending] = useState<Interest>();
   const [receipt, setReceipt] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,12 +31,21 @@ export function ListingInterest({
         event.preventDefault();
         if (busy) return;
         const data = new FormData(event.currentTarget);
+        const message = String(data.get("message"));
+        if (!pending && availability && message.length > 850) {
+          const field = event.currentTarget.querySelector("textarea")!;
+          field.setCustomValidity("Shorten your request to 850 characters.");
+          field.reportValidity();
+          return;
+        }
         const input = pending ?? {
           key: crypto.randomUUID(),
           listingId,
           revision,
-          message: String(data.get("message")),
-          kind: data.get("kind") as Interest["kind"],
+          message: availability
+            ? `Course availability request · Preferred date: ${data.get("date")} · Participants: ${data.get("places")}\n${message}`
+            : message,
+          kind: availability ? "enquiry" : data.get("kind") as Interest["kind"],
           consent: data.has("consent"),
         };
         setBusy(true);
@@ -52,17 +64,28 @@ export function ListingInterest({
         <legend>Contact the team</legend>
         <label>
           Reason{" "}
-          <select name="kind">
+          <select name="kind" onChange={e => {
+            setAvailability(e.target.value === "availability");
+            e.target.form?.querySelector("textarea")?.setCustomValidity("");
+          }}>
+            {course && <option value="availability">Check course availability</option>}
             <option value="enquiry">Enquiry</option>
             <option value="purchase interest">Purchase interest</option>
           </select>
         </label>
+        {availability && <>
+          <p>The team will check availability. This request does not reserve a place.
+            You can withdraw an open request from your account.</p>
+          <label>Preferred date <input type="date" name="date" required
+            min={new Date().toLocaleDateString("sv-SE")} /></label>
+          <label>Participants <input name="places" type="number" required min={1} max={999} defaultValue={1} /></label>
+        </>}
         <label>
           Message{" "}
           <textarea
             name="message"
             required
-            maxLength={1000}
+            maxLength={availability ? 850 : 1000}
             onChange={(e) =>
               e.target.setCustomValidity(
                 e.target.value.trim() ? "" : "Enter a message",

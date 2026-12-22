@@ -1,0 +1,409 @@
+Ref:
+  type: string
+  pattern: '^[A-Za-z0-9][A-Za-z0-9:/@._#-]{0,159}$'
+Description:
+  type: string
+  minLength: 1
+  maxLength: 700
+Scope:
+  type: object
+  additionalProperties: false
+  required: [environment, project]
+  properties:
+    environment: { $ref: '#/Ref' }
+    project: { $ref: '#/Ref' }
+Provenance:
+  type: object
+  additionalProperties: false
+  required: [ref, issuer, status]
+  properties:
+    ref: { $ref: '#/Ref' }
+    issuer: { $ref: '#/Ref' }
+    status: { type: string, enum: [observed, declared, unknown, inferred, unverified] }
+SourceFact:
+  type: object
+  additionalProperties: false
+  required: [id, scope, requirement, category, state, detail, provenance]
+  properties:
+    id: { $ref: '#/Ref' }
+    scope: { $ref: '#/Scope' }
+    requirement: { $ref: '#/Ref' }
+    category:
+      type: string
+      enum: [architecture, component, data-contract, commercial, distribution, delivery, repository, implementation, infrastructure, interface, integration, verification, workflow, operation, counterpart, ownership, provenance, rights, permission, defect, blocker]
+    state: { type: string, enum: [implemented, partial, nonconforming, missing, blocked, unknown] }
+    detail: { $ref: '#/Description' }
+    provenance: { $ref: '#/Provenance' }
+    repository:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id: { $ref: '#/Ref' }
+        branch: { $ref: '#/Ref' }
+        commit: { type: string, pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' }
+        tree: { type: string, pattern: '^(?:[0-9a-f]{40}|[0-9a-f]{64})$' }
+        dirty: { type: boolean }
+Supply:
+  type: object
+  description: Private references for commercial-intake only. Times are positive epoch milliseconds. Snapshot assertions never grant rights or reviewer authority.
+  additionalProperties: false
+  required: [version, output, digest, territory, usage, channel, from, until, delivery, evidence]
+  properties:
+    version: { $ref: '#/Ref' }
+    output: { $ref: '#/Ref' }
+    digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+    territory: { $ref: '#/Ref' }
+    usage: { $ref: '#/Ref' }
+    channel: { $ref: '#/Ref' }
+    from: { type: integer, minimum: 1 }
+    until: { type: integer, minimum: 1 }
+    delivery: { $ref: '#/Ref' }
+    evidence:
+      type: array
+      maxItems: 9
+      items:
+        type: object
+        additionalProperties: false
+        required: [gate, output, digest, producer, status, expires]
+        properties:
+          gate: { enum: [owner, release, rights, demand, distribution, delivery, quote, marketplace, attribution] }
+          output: { $ref: '#/Ref' }
+          digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+          producer: { $ref: '#/Ref' }
+          status: { enum: [declared, synthetic, disputed] }
+          expires: { type: integer, minimum: 1 }
+          review:
+            type: object
+            additionalProperties: false
+            required: [ref, reviewer, delegation, decision, at]
+            properties:
+              ref: { $ref: '#/Ref' }
+              reviewer: { $ref: '#/Ref' }
+              delegation: { $ref: '#/Ref' }
+              decision: { enum: [accept, reject] }
+              at: { type: integer, minimum: 1 }
+Requirement:
+  type: object
+  additionalProperties: false
+  required: [id, scope, category, intent, authority, dependsOn, priority, operation, acceptance]
+  properties:
+    id: { $ref: '#/Ref' }
+    scope: { $ref: '#/Scope' }
+    category:
+      type: string
+      enum: [founder-directive, architecture, functional, operational, counterpart, interoperability, industry, legal, regulatory, security, commercial]
+    intent: { $ref: '#/Description' }
+    authority: { $ref: '#/Provenance' }
+    dependsOn: { type: array, maxItems: 24, uniqueItems: true, items: { $ref: '#/Ref' } }
+    priority: { type: integer, minimum: 0, maximum: 100 }
+    operation:
+      type: object
+      additionalProperties: false
+      required: [kind, ref]
+      properties:
+        kind: { type: string, enum: [registered-check, private-proof, queue-project, reviewed-project, commercial-intake, research-demonstration, marketplace-environment, manual] }
+        ref: { $ref: '#/Ref' }
+        supply: { $ref: '#/Supply' }
+        outputKind: { type: string, enum: [physical, digital, licensing, software, service, research, artwork, experience, other] }
+    acceptance: { $ref: '#/Description' }
+    authorization: { $ref: '#/Description' }
+Source:
+  type: object
+  additionalProperties: false
+  required: [schema, kind, id, version, scope, provenance, facts]
+  properties:
+    schema: { const: mii.snapshot.v1 }
+    kind: { const: source }
+    id: { $ref: '#/Ref' }
+    version: { $ref: '#/Ref' }
+    scope: { $ref: '#/Scope' }
+    provenance: { $ref: '#/Provenance' }
+    facts: { type: array, maxItems: 96, items: { $ref: '#/SourceFact' } }
+Target:
+  type: object
+  additionalProperties: false
+  required: [schema, kind, id, version, scope, provenance, requirements]
+  properties:
+    schema: { const: mii.snapshot.v1 }
+    kind: { const: target }
+    id: { $ref: '#/Ref' }
+    version: { $ref: '#/Ref' }
+    scope: { $ref: '#/Scope' }
+    provenance: { $ref: '#/Provenance' }
+    requirements: { type: array, minItems: 1, maxItems: 24, items: { $ref: '#/Requirement' } }
+SignedResponse:
+  type: object
+  description: >-
+    Ed25519 over max-mii-authority:v1: followed by compact JSON of decision with lexicographically sorted keys. Times are UTC epoch milliseconds.
+  required: [signature, decision]
+  additionalProperties: false
+  properties:
+    signature: { type: string, format: byte }
+    decision:
+      type: object
+      additionalProperties: false
+      required: [scope, request, issuer, subject, action, source, digest, provenance, reason, destination, from, until, previous, parents, synthetic]
+      properties:
+        scope: { type: string, pattern: '^[a-f0-9]{64}$' }
+        request: { $ref: '#/Ref' }
+        issuer: { $ref: '#/Ref' }
+        subject: { $ref: '#/Ref' }
+        action: { enum: [accept, reject, revoke] }
+        source: { $ref: '#/Ref' }
+        digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        provenance: { $ref: '#/Ref' }
+        reason: { $ref: '#/Ref' }
+        destination: { $ref: '#/Ref' }
+        from: { type: integer, minimum: 1 }
+        until: { type: integer, minimum: 1 }
+        previous: { $ref: '#/Ref' }
+        parents: { type: array, maxItems: 8, items: { $ref: '#/Ref' } }
+        synthetic: { type: boolean }
+Command:
+  oneOf:
+    - type: object
+      additionalProperties: false
+      required: [source, target]
+      properties:
+        source: { $ref: '#/Source' }
+        target: { $ref: '#/Target' }
+        allowLocalWrites: { type: boolean }
+        allowSportsDemonstration: { type: boolean, description: Explicit consent for the MAX-SPORTS local demonstration only. }
+    - type: object
+      additionalProperties: false
+      required: [resume]
+      properties:
+        response: { $ref: '#/SignedResponse' }
+        resume: { type: string, pattern: '^(?:mii:)?[a-f0-9]{64}$' }
+        allowLocalWrites: { type: boolean }
+        allowSportsDemonstration: { type: boolean, description: Explicit consent for the MAX-SPORTS local demonstration only. }
+Identity:
+  type: object
+  required: [id, version, scope, provenance, digest]
+  properties:
+    id: { $ref: '#/Ref' }
+    version: { $ref: '#/Ref' }
+    scope: { $ref: '#/Scope' }
+    provenance: { $ref: '#/Provenance' }
+    digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+Gap:
+  type: string
+  enum: [SATISFIED, PARTIALLY_SATISFIED, MISSING, NONCONFORMING, BLOCKED, UNVERIFIED]
+View:
+  type: object
+  required: [id, source, target, status, graph, observedAt]
+  properties:
+    id: { type: string, pattern: '^(?:mii:)?[a-f0-9]{64}$' }
+    observedAt: { type: string }
+    source: { $ref: '#/Identity' }
+    target: { $ref: '#/Identity' }
+    status: { type: string, enum: [pending, partial, blocked, complete] }
+    acquisition:
+      type: array
+      items:
+        type: object
+        required: [scope, offering, origin, version, digest, rows, history]
+        properties:
+          scope: { type: string }
+          offering: { type: string }
+          origin: { type: string }
+          version: { type: string }
+          digest: { type: string }
+          inputs:
+            type: object
+            description: Owner-scoped authority contracts, gate dependencies and origin manifests.
+            properties:
+              schema: { type: string, enum: [mii.inputs.v1] }
+              inputs: { type: array, items: { type: object } }
+              bindings: { type: array, items: { type: object } }
+              gates: { type: array, items: { type: object } }
+              manifests: { type: array, items: { type: object } }
+              requirements: { type: array, items: { type: object } }
+          submissions:
+            type: array
+            items:
+              type: object
+              properties:
+                state: { enum: [received, quarantined, under-review, rejected, verified, synthetic] }
+                digest: { type: string }
+                request: { type: string }
+          factoryMatched: { type: boolean }
+          firstRevenue:
+            type: object
+            description: Academy first revenue dependencies; no transaction authority.
+          readiness:
+            type: array
+            items:
+              type: object
+              properties:
+                environment: { enum: [staging, production] }
+                capacity: { enum: [CAPACITY_NOT_VERIFIED, PROVIDER_LIMITS_CHECKED] }
+                hostedVerified: { type: boolean }
+                productionReady: { type: boolean }
+                next: { type: string }
+          sourceHistory: { type: array, items: { type: object } }
+          sources:
+            type: array
+            items:
+              type: object
+              properties:
+                boundary: { enum: [MII_ISSUER_DIRECTORY, MII_EVIDENCE, MII_FACTORY_RECORDS] }
+                mode: { enum: [unavailable, synthetic, live] }
+                status: { type: string }
+                stages: { type: object, additionalProperties: { enum: [pending, passed, blocked, rehearsal] } }
+                attempted: { type: boolean }
+                connected: { type: boolean }
+                acquisitions: { type: array, items: { type: object } }
+          rows:
+            type: array
+            items:
+              type: object
+              properties:
+                acquisitionState: { enum: [SOURCE_NOT_IDENTIFIED, AWAITING_CUSTODIAN, AWAITING_AUTHORIZED_CONNECTION, AWAITING_PERMISSION, AWAITING_RESPONSE, AWAITING_EVIDENCE, UNDER_VERIFICATION, INDEPENDENT_REVIEW_REQUIRED, VERIFIED, REJECTED, EXPIRED, REVOKED, FOUNDER_DECISION_REQUIRED, BLOCKED_BY_PREREQUISITE] }
+                received: { type: boolean }
+                resolution: { type: string }
+                next: { type: string }
+                issuers: { type: array, items: { type: string } }
+                status: { enum: [pending, blocked, accepted, rejected, expired, revoked, unverified, synthetic] }
+          issuers: { type: array, items: { type: object } }
+          authorizations: { type: array, items: { type: object } }
+          history: { type: array, items: { type: object } }
+          gates: { type: array, items: { type: object } }
+    graph:
+      type: array
+      description: Explicit inputs are bounded to 24 requirements; named ecosystem graphs may be larger.
+      items:
+        type: object
+        required: [requirement, gap, duplicateClaims, claims, sourceEvidence]
+        properties:
+          requirement: { $ref: '#/Requirement' }
+          gap: { $ref: '#/Gap' }
+          action: { enum: [authorise, resolve-conflict, correct, implement, integrate, verify] }
+          conflict: { type: boolean }
+          duplicateClaims: { type: boolean }
+          claims: { type: array, items: { $ref: '#/Ref' } }
+          sourceEvidence: { type: array, items: { $ref: '#/SourceFact' } }
+          result:
+            type: object
+            required: [requirementId, gap, state, evidence, observedAt, disposition]
+            properties:
+              requirementId: { $ref: '#/Ref' }
+              gap: { $ref: '#/Gap' }
+              state: { type: string, enum: [passed, blocked, failed] }
+              evidence: { type: string }
+              observedAt: { type: string }
+              disposition: { type: string, enum: [reused, executed, waiting] }
+              ref: { type: string }
+              outputRefs: { type: array, items: { type: string } }
+              artifacts: { type: array, items: { type: object } }
+              runtimeProof:
+                type: object
+                properties:
+                  environment: { const: isolated-test }
+                  domains:
+                    type: object
+                    properties:
+                      manifest: { type: object }
+                      local: { type: array, items: { type: string } }
+                      hosted:
+                        type: object
+                        properties:
+                          staging: { type: array, items: { type: object } }
+                          production: { type: array, items: { type: object } }
+                  benchmark: { type: object }
+                  contract: { type: object }
+              deliveryAudit: { type: array, items: { type: string } }
+              intake:
+                type: object
+                required: [origin, offering, producer, artifacts, supply, gates, stages, qualification, release]
+                properties:
+                  origin: { $ref: '#/Scope' }
+                  offering: { $ref: '#/Ref' }
+                  producer: { type: string }
+                  artifacts: { type: array, items: { type: object } }
+                  supply: { $ref: '#/Supply' }
+                  gates: { type: array, items: { type: object } }
+                  stages: { type: array, items: { type: object } }
+                  qualification: { const: HELD }
+                  release: { const: NOT_GRANTED }
+              commercial: { type: object }
+              execution:
+                type: object
+                required: [target, adapter, phase]
+                properties:
+                  target: { type: string }
+                  adapter: { type: string }
+                  phase: { type: string, enum: [queued, executing, completed, failed, blocked] }
+                  workflowId: { type: string }
+                  executionId: { type: string }
+Read:
+  type: object
+  properties:
+    runs:
+      type: array
+      maxItems: 12
+      items:
+        type: object
+        required: [id, observedAt, mode]
+        properties:
+          id: { type: string }
+          observedAt: { type: string }
+          mode: { type: string, enum: [snapshots, named, historical-named] }
+    run: { $ref: '#/View' }
+    legacy:
+      type: object
+      description: An archived named receipt from before input snapshots were recorded.
+      required: [id, target, status, results]
+      properties:
+        id: { type: string }
+        target: { type: string }
+        status: { type: string, enum: [blocked, partial, complete] }
+        results: { type: array, items: { type: object } }
+    targets:
+      type: array
+      items:
+        type: object
+        required: [id, label, kind, environment, sourceRepository, sourceBasis, authority, dependencies, sourceReferences, discovery, access, restrictions, operations, projectInterfaces]
+        properties:
+          id: { type: string }
+          aliases: { type: array, items: { type: string } }
+          label: { type: string }
+          kind: { type: string }
+          environment: { type: string }
+          sourceRepository: { type: string }
+          sourceBasis: { type: string }
+          authority: { type: string }
+          dependencies: { type: array, items: { type: string } }
+          sourceReferences: { type: array, items: { type: string } }
+          discovery: { const: declared }
+          access: { enum: [local-governor, not-established] }
+          projectInterfaces: { type: string }
+          restrictions: { type: array, items: { type: string } }
+          operations:
+            type: array
+            items:
+              type: object
+              required: [kind, adapter, interface, input, evidence, permission, boundary, retry, timeout, acceptance, availability]
+              properties:
+                kind: { type: string }
+                adapter: { type: string }
+                interface: { type: string }
+                input: { type: string }
+                evidence: { type: string }
+                permission: { type: string }
+                boundary: { type: string }
+                retry: { type: string }
+                timeout: { type: string }
+                acceptance: { type: string }
+                availability: { enum: [available, blocked] }
+                blocker: { type: string }
+RunResponse:
+  description: Journaled snapshot iteration with evidence, blocked work, and its original identity.
+  content:
+    application/json:
+      schema:
+        type: object
+        required: [run]
+        properties:
+          run: { $ref: '#/View' }

@@ -1,3 +1,6 @@
+import { miiApi } from "./mii.js";
+import { snapshotMiiApi } from "./mii-snapshots.js";
+import { factoryRegistrationPath, registerAcademyFactory } from "../factory-registration.js";
 import { commerceExceptions, exceptionPath } from "../commerce-exceptions";
 import { substrateApi } from "../substrate-api";
 import { universeApi } from "../universe-api";
@@ -28,6 +31,9 @@ const json = (value: unknown, status = 200) => Response.json(value, { status });
 
 export async function routeApi(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const path = new URL(request.url).pathname;
+  if (path === "/api/mii/snapshots") return snapshotMiiApi(request, env, ctx);
+  if (path === "/api/mii") return miiApi(request, env);
+  if (path === factoryRegistrationPath) return registerAcademyFactory(request, env);
   if (path === exceptionPath) return commerceExceptions(request, env);
   const proofWorld = await proofWorldsApi(request, env);
   if (proofWorld) return proofWorld;

@@ -40,6 +40,10 @@ function equal(a: string, b: string) {
   return diff === 0;
 }
 
+function active(entry:{revoked?:boolean;until?:number}) {
+  return (entry.revoked===undefined || entry.revoked===false) &&
+    (entry.until===undefined || (Number.isSafeInteger(entry.until)&&entry.until>Date.now()));
+}
 async function bootstrapStaffIdentity(token: string): Promise<StaffIdentity | null> {
   const digest = await sha256(token);
   for (const entry of BOOTSTRAP_TOKENS) {
@@ -58,13 +62,13 @@ export async function staffCredentialIdentity(
   if (!header.startsWith("Bearer ") || header.length > 4096) return null;
   const token = header.slice(7);
   // Repository bootstrap credentials are public and must never authenticate remotely.
-  const allowBootstrap = env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  const allowBootstrap = env.ENVIRONMENT !== "staging" && env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
   const isBootstrap = BOOTSTRAP_TOKENS.some((entry) => token === entry.token);
   if (isBootstrap && !allowBootstrap) return null;
 
   if (
     token === DEV_BYPASS_TOKEN &&
-    env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) &&
+    allowBootstrap &&
     !env.GOVERNOR_API_TOKEN &&
     !env.STAFF_CREDENTIALS
   ) {
@@ -93,7 +97,7 @@ export async function staffCredentialIdentity(
     if (
       entry &&
       typeof entry.id === "string" &&
-      entry.id.length <= 120 &&
+      entry.id.length > 0 && entry.id.length <= 120 && active(entry) &&
       roles.includes(entry.role) &&
       typeof entry.tokenSha256 === "string" &&
       /^[a-f0-9]{64}$/.test(entry.tokenSha256) &&
@@ -117,9 +121,9 @@ export function staffStillConfigured(id: string, role: StaffRole, request: Reque
   if (id === "governor" && role === "Governor" && !!env.GOVERNOR_API_TOKEN) return true;
   try {
     const configured: unknown = JSON.parse(env.STAFF_CREDENTIALS ?? "[]");
-    if (Array.isArray(configured) && configured.length <= 100 && configured.some((entry) => entry && entry.id === id && entry.role === role && typeof entry.tokenSha256 === "string" && /^[a-f0-9]{64}$/.test(entry.tokenSha256))) return true;
+    if (Array.isArray(configured) && configured.length <= 100 && configured.some((entry) => entry && active(entry) && entry.id === id && entry.role === role && typeof entry.tokenSha256 === "string" && /^[a-f0-9]{64}$/.test(entry.tokenSha256))) return true;
   } catch { /* Invalid configuration does not authorize a session. */ }
-  const local = env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
+  const local = env.ENVIRONMENT !== "staging" && env.ENVIRONMENT !== "local-evidence" && isLocalDevelopmentRequest(request) && env.ENV?.toLowerCase() !== "production" && env.ENVIRONMENT?.toLowerCase() !== "production";
   return local && ((id === "dev-bypass" && role === "Governor" && !env.GOVERNOR_API_TOKEN && !env.STAFF_CREDENTIALS) || BOOTSTRAP_TOKENS.some((entry) => entry.id === id && entry.role === role));
 }
 export async function protectPortal(
@@ -161,6 +165,12 @@ export async function protectPortal(
           equal(digest, entry.tokenSha256)
         ) {
           const path = new URL(request.url).pathname;
+          if (env.MARKETPLACE_DOMAIN && path === "/api/marketplace/operations" &&
+              entry.id === "BEEMAX" && entry.revoked === false &&
+              Number.isSafeInteger(entry.until) && entry.until > Date.now() &&
+              Array.isArray(entry.scopes) && entry.scopes.includes("marketplace:delegated"))
+            return { id: entry.id, role: "Automation" };
+          if(env.MARKETPLACE_DOMAIN && entry.id==="BEEMAX") return Response.json({error:"Delegation required"},{status:403});
           const scope =
             path === "/api/twin/telemetry"
               ? "telemetry:write"
@@ -194,6 +204,7 @@ export async function protectPortal(
     return Response.json({ error: "Staff sign-in required", code, message: "Staff sign-in required", correlationId: crypto.randomUUID() }, { status: 401 });
   }
   const path = new URL(request.url).pathname;
+  if (env.MARKETPLACE_DOMAIN && path === "/api/marketplace/operations") return identity;
   const governorOnly =
     request.method !== "GET" || ["/api/decisions"].includes(path);
   if (governorOnly && identity.role !== "Governor")

@@ -1,3 +1,4 @@
+import { studySheet } from "../../scripts/marketplace-study.mjs";
 import { beforeEach, expect, it, vi } from "vitest";
 import { db, payload, pilot, install, publish, legacyId } from "../fixtures/marketplace-pilot";
 import { sha256 } from "../../apps/worker/src/access";
@@ -169,4 +170,24 @@ it("refuses a generation revoked during the storage read", async () => {
   const result = await f.call(await f.grant());
   expect(await result.json()).toMatchObject({ code: "ACCESS_WITHDRAWN" });
   expect(await f.events()).not.toContain("RESPONSE_PREPARED");
+});
+
+it("delivers the Academy draft only to the synthetic entitled account, pinned to its reviewed bytes", async () => {
+  const draft = studySheet();
+  const digest = await sha256(draft);
+  await db.prepare("UPDATE marketplace_releases SET title='Academy draft',type='course',digest=? WHERE id='r'")
+    .bind(digest).run();
+  await publish("study", draft);
+  const storage = vi.fn(async () => new Response(draft, {
+    headers: { "X-Generation": "gen-study", "X-Version": "study" },
+  }));
+  const f = pilot(undefined, { fetch: storage } as unknown as Fetcher);
+  const quote = await f.review();
+  expect(quote.offer).toMatchObject({ byteDigest: digest, artifactVersionId: "study" });
+  expect((await f.accept(quote.reviewRef)).status).toBe(201);
+  expect((await f.call("/api/downloads", release, true)).ok).toBe(false);
+  expect(storage).not.toHaveBeenCalled();
+  const { url } = await (await f.call("/api/downloads", release)).json<{ url: string }>();
+  expect(await (await f.call(url)).text()).toBe(draft);
+  expect(storage).toHaveBeenCalledTimes(1);
 });

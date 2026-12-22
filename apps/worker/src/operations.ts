@@ -1,3 +1,5 @@
+import { readMarketplace } from "./marketplace-domain";
+import { isPrivateProduct } from "./factory-authority.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { factoryGrant } from "./factory-authority.js";
 import { descriptiveUncertainty } from "../../../portal-os/uncertainty";
@@ -123,14 +125,16 @@ export async function operationalApi(
     if (path !== "/api/divisions" && !issuer.sessionId && !allowsUnboundFixture(env))
       return json({error:"An issued Governor session is required"},403);
     if (path.startsWith("/api/factory/")) {
-      if (!env.FACTORY_ACTOR)
-        return json({ error: "Factory actor is unavailable" }, 503);
       let id: string;
       try {
         id = decodeURIComponent(path.split("/")[3]);
       } catch {
         return json({ error: "Invalid product ID" }, 400);
       }
+      if (isPrivateProduct(id))
+        return json({ error: "Private candidate registration does not authorise a Factory run" }, 409);
+      if (!env.FACTORY_ACTOR)
+        return json({ error: "Factory actor is unavailable" }, 503);
       const actor = env.FACTORY_ACTOR.get(env.FACTORY_ACTOR.idFromName(id));
       return actor.fetch(
         new Request("https://factory.internal/run", {
@@ -216,15 +220,11 @@ export async function operationalApi(
     return json({ id }, 201);
   }
   if (request.method !== "GET") return null;
-  if (path === "/api/revenue")
+  if (path === "/api/revenue") {
+    const projection = env.MARKETPLACE_DOMAIN ? await readMarketplace(env, "revenue") : null;
+    if (projection && !projection.ok) return projection;
     return json({
-      currencies: (
-        await db
-          .prepare(
-            "SELECT currency,COALESCE(SUM(CASE WHEN status='paid' THEN price_minor ELSE 0 END),0) AS paidMinor,COALESCE(SUM(CASE WHEN status='refunded' THEN price_minor ELSE 0 END),0) AS refundedMinor,SUM(status='paid') AS paidOrders FROM marketplace_orders GROUP BY currency ORDER BY currency",
-          )
-          .all()
-      ).results,
+      currencies: env.MARKETPLACE_DOMAIN ? await projection!.json() : await revenueTotals(db),
       reportedMonthlyUsd:
         (
           await db
@@ -233,6 +233,7 @@ export async function operationalApi(
         )?.total ?? 0,
       sampledAt: new Date().toISOString(),
     });
+  }
   if (path === "/api/publishing")
     return json(
       (
@@ -491,4 +492,10 @@ export async function operationalApi(
       }),
     ),
   );
+}
+
+export async function revenueTotals(db: D1Database) {
+  return (await db.prepare(
+    "SELECT currency,COALESCE(SUM(CASE WHEN status='paid' THEN price_minor ELSE 0 END),0) AS paidMinor,COALESCE(SUM(CASE WHEN status='refunded' THEN price_minor ELSE 0 END),0) AS refundedMinor,SUM(status='paid') AS paidOrders FROM marketplace_orders GROUP BY currency ORDER BY currency",
+  ).all()).results;
 }

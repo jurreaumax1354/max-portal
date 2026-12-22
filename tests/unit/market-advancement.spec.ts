@@ -88,13 +88,14 @@ async function setup(local = false) {
   pilot.sql
     .prepare("INSERT INTO marketplace_attempts VALUES(?,?,?)")
     .run(orderId, "linked", sessionId);
-  if (local)
-    pilot.sql.exec(
+  pilot.sql.exec(
       readFileSync(
         "apps/worker/d1/migrations/0006_ecosystem.sql",
         "utf8",
-      ).match(/CREATE TABLE access_audit \([\s\S]+?\);/)![0] +
-        `
+      ).match(/CREATE TABLE access_audit \([\s\S]+?\);/)![0],
+  );
+  if (local)
+    pilot.sql.exec(`
     CREATE TABLE staff_sessions(id TEXT,user_id TEXT,revoked_at INTEGER,expires_at INTEGER);
     ALTER TABLE marketplace_attempt_events ADD COLUMN recorded_at TEXT DEFAULT 'fixture-time';`,
     );

@@ -105,7 +105,7 @@ export async function pinnedDownload(request: Request, env: Env, resolve: boolea
   try {
     const response = await storage.fetch("https://artifacts.internal/generation", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual", // Workerd supports manual; the status check below rejects redirects.
       body: JSON.stringify(locator),
       signal: AbortSignal.timeout(10_000),
       headers: { "Content-Type": "application/json" },

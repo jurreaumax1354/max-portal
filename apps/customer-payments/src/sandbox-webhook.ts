@@ -20,7 +20,7 @@ const id = (v: unknown, prefix: string): v is string =>
   v.startsWith(prefix) &&
   /^[A-Za-z0-9_]{4,192}$/.test(v);
 const encoder = new TextEncoder();
-async function signed(request: Request, secret: string) {
+export async function signed(request: Request, secret: string) {
   const header = request.headers.get("Stripe-Signature") ?? "";
   if (header.length > 2048 || !request.body) return;
   const parts = header.split(",").map((s) => s.trim());

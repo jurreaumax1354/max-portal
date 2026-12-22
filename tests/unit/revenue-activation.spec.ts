@@ -73,6 +73,10 @@ test("evidence intake requires a reviewed, release-bound checklist; fixtures can
   const assess = (entry: unknown, mode = "evidence-intake") =>
     activationInventory({ mode, matrix, offerings: [entry] }, asOf).offerings[0]!;
   expect(assess(complete).classification).toBe("SELLABLE_NOW");
+  const draft = assess({ ...complete, catalogue: { ...complete.catalogue, status: "unpublished" } });
+  expect(draft.qualification.requirements).toHaveLength(9);
+  expect(draft.blockers).toContain("Current published release evidence required");
+  expect(draft.classification).not.toBe("SELLABLE_NOW");
   expect(assess(complete, "synthetic").classification).toBe("NEAR_READY");
   expect(assess({ ...complete, qualification: { ...complete.qualification, ownerId: "another-owner" } })
     .qualification.requirements.find(g => g.gate === "rights")?.disposition).toBe("PARTIAL");

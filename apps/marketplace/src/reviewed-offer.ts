@@ -39,7 +39,7 @@ export function parseCheckout(value: unknown, id: string) {
     if (value.status === "pending" && typeof value.url === "string") {
       try {
         const url = new URL(value.url);
-        if (url.origin === "https://checkout.stripe.com" && !url.username && !url.password) return url.href;
+        if ((url.origin === "https://checkout.stripe.com" || (url.origin==="https://www.sandbox.paypal.com" && url.pathname==="/checkoutnow" && url.searchParams.has("token"))) && !url.username && !url.password) return url.href;
       } catch { /* Show a recovery message below. */ }
     }
   }

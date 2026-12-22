@@ -1,12 +1,14 @@
 import { refundPosition } from "../../../icvs/mmos/refunds";
 
-interface Env {
+import {nativeCheckout,type NativeConfig} from "./native";
+interface Env extends NativeConfig {
   DB: D1Database;
   STRIPE_SECRET_KEY: string;
   MARKETPLACE_ORIGIN: string;
 }
 
 interface PaymentRow {
+  adapter?: string;
   order_id: string;
   customer_id: string;
   amount: number;
@@ -49,10 +51,15 @@ async function checkout(request: Request, env: Env) {
   expected.searchParams.set("order", data.orderId);
   if (data.returnUrl !== expected.toString() || expected.protocol !== "https:") return json({ error: "Invalid return URL" }, 400);
 
+  if(env.SANDBOX_PROVIDER){
+    if(data.step!==undefined && data.step!=="confirm")return json({error:"Invalid step"},400);
+    const order={orderId:data.orderId,customerId:data.customerId,amount:Number(data.amount),currency:data.currency,returnUrl:data.returnUrl};
+    return json(await nativeCheckout(env,order,data.step==="confirm"?"confirm":"start",typeof data.nonce==="string"?data.nonce:undefined));
+  }
   await env.DB.prepare("INSERT OR IGNORE INTO checkout_sessions(order_id,customer_id,amount,currency,title,return_url,created_at) VALUES (?,?,?,?,?,?,?)")
     .bind(data.orderId, data.customerId, data.amount, data.currency, data.title, data.returnUrl, Date.now()).run();
   const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE order_id=?").bind(data.orderId).first<PaymentRow>();
-  if (!row || row.customer_id !== data.customerId || row.amount !== data.amount || row.currency !== data.currency || row.title !== data.title || row.return_url !== data.returnUrl) return json({ error: "Order details changed" }, 409);
+  if (!row || (row.adapter!==undefined && row.adapter!=="stripe_checkout") || row.customer_id !== data.customerId || row.amount !== data.amount || row.currency !== data.currency || row.title !== data.title || row.return_url !== data.returnUrl) return json({ error: "Order details changed" }, 409);
   if (row.session_id) {
     if (row.session_url) return json({ id: row.session_id, url: row.session_url, testMode: true });
     return json({ error: "Checkout requires support" }, 409);
@@ -117,10 +124,17 @@ async function receipt(orderId: string, env: Env) {
   }] });
 }
 
+async function watermark(db:D1Database,order:string){
+  return db.prepare("SELECT max(seq) seq FROM sandbox_notifications WHERE order_id=?").bind(order).first<number>("seq");
+}
+async function observed(db:D1Database,order:string,seq:number|null){
+  if(seq) await db.prepare("UPDATE sandbox_notifications SET processing='observed' WHERE order_id=? AND seq<=? AND processing='pending'").bind(order,seq).run();
+}
 async function payment(id: string, env: Env) {
   if (!/^cs_test_[A-Za-z0-9]+$/.test(id)) return json({ error: "Not found" }, 404);
   const row = await env.DB.prepare("SELECT * FROM checkout_sessions WHERE session_id=?").bind(id).first<PaymentRow>();
   if (!row) return json({ error: "Not found" }, 404);
+  const seq=row.adapter==="stripe_checkout"?await watermark(env.DB,row.order_id):null;
   const session = await stripe(env, `checkout/sessions/${encodeURIComponent(id)}?expand%5B%5D=payment_intent.latest_charge`);
   let status = session.status === "expired" ? "failed" : "pending";
   let captureId: string | undefined;
@@ -131,15 +145,30 @@ async function payment(id: string, env: Env) {
   } else {
     verifySession(row, session);
   }
+  if(row.adapter==="stripe_checkout"){
+    const kinds=status==="paid"||status==="refunded"?["payment_authorized","payment_captured",...(status==="refunded"?["refund_completed"]:[])]:status==="failed"?["payment_cancelled"]:[];
+    if(kinds.length)await env.DB.batch(kinds.map(kind=>env.DB.prepare("INSERT OR IGNORE INTO sandbox_events(order_id,provider,reference,kind) VALUES(?,'stripe',?,?)").bind(row.order_id,captureId??id,kind)));
+  }
+  await observed(env.DB,row.order_id,seq);
   return json({ orderId: row.order_id, amount: row.amount, currency: row.currency, status, testMode: true, sessionId: id, captureId });
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (!env.STRIPE_SECRET_KEY?.startsWith("sk_test_") || !env.MARKETPLACE_ORIGIN || !env.DB) return json({ error: "Test payments are not configured" }, 503);
+    if ((!env.SANDBOX_PROVIDER && !env.STRIPE_SECRET_KEY?.startsWith("sk_test_")) || !env.MARKETPLACE_ORIGIN || !env.DB) return json({ error: "Test payments are not configured" }, 503);
     const path = new URL(request.url).pathname;
     try {
       if (path === "/checkout" && request.method === "POST") return await checkout(request, env);
+      if(env.SANDBOX_PROVIDER){
+        const prefix="/payments/sandbox_"+env.SANDBOX_PROVIDER+"_";
+        if(request.method!=="GET"||!path.startsWith(prefix)||!uuid.test(path.slice(prefix.length)))return json({error:"Not found"},404);
+        const row=await env.DB.prepare("SELECT * FROM checkout_sessions WHERE order_id=? AND adapter=?").bind(path.slice(prefix.length),env.SANDBOX_PROVIDER).first<PaymentRow>();
+        if(!row)return json({error:"Not found"},404);
+        const seq=await watermark(env.DB,row.order_id);
+        const result=await nativeCheckout(env,{orderId:row.order_id,customerId:row.customer_id,amount:row.amount,currency:row.currency,returnUrl:row.return_url},"status");
+        await observed(env.DB,row.order_id,seq);
+        return json(result);
+      }
       const lookup = path.match(/^\/receipts\/([^/]+)$/);
       if (lookup && uuid.test(lookup[1]) && request.method === "GET") return await receipt(lookup[1], env);
       const match = path.match(/^\/payments\/([^/]+)$/);

@@ -30,10 +30,15 @@ export class D1WorkflowStore implements WorkflowStore {
     const now = new Date().toISOString();
     const queued: Workflow = { ...workflow, status: "queued" };
     if (startup && !requestId) throw new Error("Durable research startup requires an idempotency key");
+    const session = startup?.sessionId ?? null;
     const statements = [
       this.db.prepare(`INSERT INTO workflows(workflow_id,name,module_name,status,progress,correlation_id,created_by,created_at,updated_at,updated_by,revision,payload,request_id,request_hash)
-        VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?) RETURNING workflow_id`).bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
-        workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow), requestId ?? null, requestHash ?? null),
+        SELECT ?,?,?,?,?,?,?,?,?,?,1,?,?,? WHERE (? IS NULL OR EXISTS (
+          SELECT 1 FROM staff_sessions WHERE id=? AND user_id=? AND role='Governor' AND revoked_at IS NULL
+            AND expires_at>(julianday('now')-2440587.5)*86400000)) RETURNING workflow_id`)
+        .bind(workflow.workflowId, workflow.name, workflow.module, workflow.status, workflow.progress,
+          workflow.correlationId, this.actor, workflow.createdAt, now, this.actor, JSON.stringify(workflow), requestId ?? null, requestHash ?? null,
+          session, session, this.actor),
       this.db.prepare(`UPDATE workflows SET status=?,updated_at=?,updated_by=?,revision=revision+1,payload=?
         WHERE workflow_id=? AND revision=1 AND status='draft' RETURNING workflow_id`).bind("queued", now, this.actor, JSON.stringify(queued), workflow.workflowId),
     ];

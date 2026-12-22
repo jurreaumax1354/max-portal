@@ -280,7 +280,7 @@ export async function resolveMarketplaceDownloadGrant(
   const { ip, userAgent } = auditMetadata(request);
   const [logged] = await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance}`,
+      `INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance} RETURNING id`,
     ).bind(crypto.randomUUID(), customerId, releaseId),
     env.DB.prepare(
       `INSERT INTO marketplace_download_audits
@@ -289,7 +289,7 @@ export async function resolveMarketplaceDownloadGrant(
     ).bind(crypto.randomUUID(), customerId, releaseId, ip, userAgent),
   ]);
 
-  if (logged.meta.changes !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+  if (logged.results.length !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
     return new Response("Download entitlement is no longer active", { status: 403 });
   return new Response(null, {
     status: 302,

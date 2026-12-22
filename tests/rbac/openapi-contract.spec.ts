@@ -6,7 +6,7 @@ import type { Env } from "../../apps/worker/src/types";
 
 type Schema = { $ref?: string; allOf?: Schema[]; type?: string | string[]; required?: string[]; properties?: Record<string, Schema>; items?: Schema; enum?: unknown[]; const?: unknown; minimum?: number; maximum?: number };
 type ResponseSpec = { $ref?: string; content?: { "application/json"?: { schema?: Schema } } };
-type Operation = { "x-implementation-status"?: string; "x-required-role"?: string; "x-contract-test"?: { path: string; status: number; body?: unknown }; responses: Record<string, ResponseSpec> };
+type Operation = { "x-implementation-status"?: string; "x-required-role"?: string; "x-contract-test"?: { path: string; status: number; body?: unknown; headers?: Record<string, string> }; responses: Record<string, ResponseSpec> };
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_OPENAPI: string };
 const spec = JSON.parse(bindings.TEST_OPENAPI) as { servers: { url: string }[]; paths: Record<string, Record<string, Operation>>; components: { schemas: Record<string, Schema>; responses: Record<string, ResponseSpec> } };
 const operations = Object.entries(spec.paths).flatMap(([path, item]) => Object.entries(item)
@@ -37,10 +37,10 @@ function checkSchema(value: unknown, schema: Schema, at = "response"): void {
     for (const [key, child] of Object.entries(schema.properties ?? {})) if (key in object) checkSchema(object[key], child, `${at}.${key}`);
   }
 }
-async function call(method: string, path: string, token: string, body?: unknown) {
+async function call(method: string, path: string, token: string, body?: unknown, sampleHeaders?: Record<string, string>) {
   const ctx = createExecutionContext();
   const response = await worker.fetch(new Request(`https://portal.test${spec.servers[0]!.url}${path}`, {
-    method: method.toUpperCase(), headers: { ...(token && { Authorization: `Bearer ${token}` }), "Content-Type": "application/json" },
+    method: method.toUpperCase(), headers: { ...sampleHeaders, ...(token && { Authorization: `Bearer ${token}` }), "Content-Type": "application/json" },
     ...(body !== undefined && { body: JSON.stringify(body) }),
   }), bindings, ctx);
   await waitOnExecutionContext(ctx); return response;
@@ -53,13 +53,13 @@ describe("implemented Governor operations from OpenAPI", () => {
   for (const { path, method, op } of operations) {
     it(`${method.toUpperCase()} ${path} follows declared access and response schema`, async () => {
       const sample = op["x-contract-test"]!;
-      const anonymous = await call(method, sample.path, "", sample.body);
+      const anonymous = await call(method, sample.path, "", sample.body, sample.headers);
       expect(anonymous.status).toBe(401);
       checkSchema(await anonymous.json(), responseSpec(op.responses["401"]!).content!["application/json"]!.schema!);
-      const operator = await call(method, sample.path, "synthetic-operator-token", sample.body);
+      const operator = await call(method, sample.path, "synthetic-operator-token", sample.body, sample.headers);
       expect(operator.status).toBe(403);
       checkSchema(await operator.json(), responseSpec(op.responses["403"]!).content!["application/json"]!.schema!);
-      const governor = await call(method, sample.path, "synthetic-test-token", sample.body);
+      const governor = await call(method, sample.path, "synthetic-test-token", sample.body, sample.headers);
       expect(governor.status).toBe(sample.status);
       const schema = responseSpec(op.responses[String(sample.status)]!).content?.["application/json"]?.schema;
       expect(schema).toBeDefined();

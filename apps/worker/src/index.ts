@@ -1,3 +1,4 @@
+import { privateProductIds } from "./factory-authority.js";
 import { commandPath, missionControl } from "./mission-control";
 import { evidencePath, financialEvidence } from "./financial-evidence";
 import { sportsReview } from "./routes/sports-review.js";
@@ -5,6 +6,7 @@ import { allowsUnboundFixture } from "./session-write.js";
 import { runScheduledSportsJob } from "./scheduled.js";
 import { captureIntelligence } from "./universe-api.js";
 import { reconcileCompensation } from "./execution.js";
+import { oversight, oversightPath } from "./marketplace-oversight";
 import { protectPortal, auditAccess, staffStillConfigured } from "./access.js";
 import { auditSecurityDenial } from "./security-audit.js";
 import { escalationPolicies } from "../../../services/security/escalation-policies.js";
@@ -68,10 +70,10 @@ export default {
       const ideas = await env.DB.prepare(
         `SELECT p.id FROM products p WHERE (p.stage IN ('Idea','Discovery','Validation') OR
         (p.stage='Build' AND EXISTS (SELECT 1 FROM factory_runs r WHERE r.product_id=p.id AND r.status IN ('running','blocked'))))
-        AND length(trim(p.description)) >= 20 AND length(trim(p.name)) >= 2
+        AND p.id NOT IN (?,?) AND length(trim(p.description)) >= 20 AND length(trim(p.name)) >= 2
         AND NOT EXISTS (SELECT 1 FROM workflow_events e WHERE e.product_id=p.id)
         ORDER BY p.updated_at,p.id LIMIT 50`,
-      ).all<{ id: string }>();
+      ).bind(...privateProductIds).all<{ id: string }>();
       await Promise.all(ideas.results.map(async ({ id }) => {
         const response = await env.FACTORY_ACTOR!.get(env.FACTORY_ACTOR!.idFromName(id))
           .fetch("https://factory.internal/run", { method: "POST", body: JSON.stringify({ productId: id }) });
@@ -95,6 +97,8 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     const staffAuth = await staffAuthApi(request, env);
     if (staffAuth) { headers.forEach((value, key) => staffAuth.headers.set(key, value)); return staffAuth; }
+    if (path === "/api/space/ws" && env.MARKETPLACE_DOMAIN)
+      return Response.json({error:"Upgrade unavailable in independent mode"},{status:403,headers});
     if (path === "/api/space/ws") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers });
       if (!env.INSTANT_SPACE) return Response.json({ error: "Spatial sync unavailable" }, { status: 503, headers });
@@ -115,6 +119,20 @@ export default {
         ctx.waitUntil(auditSecurityDenial(env, request, access.status, denialBody.correlationId, denialBody.code).catch(() => console.error("Security audit write failed")));
         headers.forEach((value, key) => denial.headers.set(key, value));
         return denial;
+      }
+      if (env.MARKETPLACE_DOMAIN && path === oversightPath) {
+        const result=await oversight(request,env,access);
+        headers.forEach((value,key)=>result.headers.set(key,value));
+        result.headers.set("Cache-Control","no-store");
+        return result;
+      }
+      if (env.MARKETPLACE_DOMAIN && access.role !== "Governor" && path !== "/api/session") {
+        await auditAccess(env, request, access, 403);
+        return Response.json({error:"Independent Portal compartment required"},{status:403,headers});
+      }
+      if (env.MARKETPLACE_DOMAIN && path.startsWith("/api/marketplace/") && path !== "/api/marketplace/operations") {
+        ctx.waitUntil(auditAccess(env, request, access, 503));
+        return Response.json({ error: "Independent staff operation requires a scoped interface" }, { status: 503, headers });
       }
       if (path === commandPath && env.ENVIRONMENT === "local-evidence") return missionControl(request, env);
       if (path === evidencePath && env.ENVIRONMENT === "local-evidence") return financialEvidence(request, env);

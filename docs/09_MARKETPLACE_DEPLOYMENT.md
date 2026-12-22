@@ -26,7 +26,13 @@ The catalog reads `marketplace_releases` and `marketplace_creators` from the Mar
 
 <!-- coderabbit-ai-generated-section:v1:3fe95a494f07dec62bbfd1a81eeeea615384f40404262114c93972babac17943 -->
 
-3. Validate on [Marketplace staging2](https://marketplace-worker-staging2.maxjurrreau1350.workers.dev/). The Marketplace CI workflow runs staging D1 migrations on pushes to `main`, deploys with `wrangler deploy --config wrangler.marketplace.toml --env staging`, and checks the storefront and every public category API. Before enabling the staging workflow, confirm the intended staging D1 binding and check the Cloudflare Workers Builds settings for staging2. Use Marketplace's Wrangler config for this Worker. A response that identifies Portal-OS1 at `/healthz` and requires staff sign-in at `/api/products` indicates it is serving the Portal runtime. For a populated staging catalog, pass an approved release slug to the smoke check to test product detail.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:daac58c6280ea8da550e3cb2dc0e1c1f912fd33e528ce77d5fda563b52196c8b -->
+
+3. **WP009 deployment hold:** The preceding staging database description is historical. The staging manifest removes the Portal service and DB binding; it does not prove that staged infrastructure was changed. The staging workflow no longer applies Portal migrations. Both deployment jobs require the offline Marketplace boundary check before remote operations. Production still declares shared D1. An approved commit alone cannot release this hold. The following release instructions are conditional on independent storage, an approved migration and hosted verification. See [Independent Marketplace](engineering/MAX_MII.md#independent-marketplace-wp009).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 4. To use GitHub Actions as the production deploy path, configure the `production` environment with required reviewers, access restricted to `main`, and `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` secrets. Pause any automatic Marketplace production deployment in Cloudflare Workers Builds so it cannot bypass this gate. Set the production environment variable `MARKETPLACE_CATALOG_RELEASE_APPROVED_SHA` to the verified current `main` commit, then dispatch **Marketplace & MAX-CHESS CI** on `main`. The job checks the schema, deploys the Marketplace Worker and runs the public smoke check. It does not apply production migrations. If the check fails after deploy, capture the failure, inspect Worker logs and use the previously known good Worker version if a rollback is needed. A Worker rollback does not roll back D1.

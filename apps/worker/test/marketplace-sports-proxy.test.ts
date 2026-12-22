@@ -32,3 +32,17 @@ describe("Marketplace sports mission control proxy", () => {
     expect(await response.json()).toEqual({ error: "Marketplace service is temporarily unavailable" });
   });
 });
+
+it("keeps synthetic staff telemetry, headers and upstream diagnostics out of the storefront", async () => {
+  for (const status of [200, 403]) {
+    const env = { SPORTS_TELEMETRY_TOKEN: "synthetic", SPORTS_API: {
+      fetch: async () => Response.json({ systemHealth: "healthy", icvActivity: ["private"],
+        v2Telemetry: { leaderboard: ["private"] }, error: "private" },
+        { status, headers: { "Set-Cookie": "private=fixture" } }),
+    } } as unknown as Env;
+    const response = await marketplace.fetch(request(), env);
+    expect(response.status).toBe(status === 200 ? 200 : 502);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+    expect(await response.text()).not.toContain("private");
+  }
+});
