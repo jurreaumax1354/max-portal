@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MAX Global Catalogue</title>
+  <link rel="stylesheet" href="/explorer.css">
+  <script type="module" src="/explorer.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container brand"><span class="mark">M</span><strong>MAX / INTELLIGENCE</strong><span class="local">LOCAL REVIEW</span></div>
+  </header>
+  <main class="container">
+    <section class="hero" aria-labelledby="title">
+      <p class="eyebrow">WORK PACKAGE · MAX-MII-WP001</p>
+      <h1 id="title">Global Catalogue</h1>
+      <p>Trace what MAX has, what markets need, and which capabilities warrant investment. This research baseline carries no release authority.</p>
+      <p><a href="/access">Open the MAX access and requirement rehearsal</a></p>
+      <div class="metrics" id="metrics"></div>
+    </section>
+    <section class="workspace" aria-label="Browse the catalogue">
+      <nav id="modules" aria-label="Catalogue modules"></nav>
+      <div class="work">
+        <div class="toolbar">
+          <div><h2 id="module-name">Loading catalogue…</h2><p id="match-count" role="status"></p></div>
+          <label>Search this register <input id="query" type="search" placeholder="Name, ID or keyword"></label>
+          <label>Status <select id="status"><option value="">All statuses</option></select></label>
+        </div>
+        <div class="split">
+          <section aria-label="Result list">
+            <ol id="results"></ol>
+            <button id="more" type="button" hidden>Show more</button>
+          </section>
+          <section class="detail" id="detail" aria-label="Record details"></section>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

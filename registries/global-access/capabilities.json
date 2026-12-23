@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "preparedBy": "CodeRabbit",
+  "scope": "MAX-MII-WP003 local capability overlay; existing operational registries remain authoritative",
+  "baseline": "ce6db3fe13bb40dea03a7717b33733520214f553",
+  "capabilities": [
+    {
+      "id": "research-brief",
+      "title": "Catalogue evidence brief",
+      "responsible": "Portal-OS1 / MAX-INSTITUTE",
+      "classification": "software",
+      "availability": "local-demonstration",
+      "inputs": "Synthetic requirement, selected scope, verified catalogue source references",
+      "outputs": "Downloadable scoped draft with recommendation and constraints",
+      "authority": "Local operator explicitly selects draft assembly; no production authority",
+      "quality": "Preserve references and mark gaps; verify output digest and coverage",
+      "verification": "Match known registry references; independently review factual and commercial use",
+      "limitations": "Deterministic template; no fresh research or fact inference",
+      "dependencies": "Local catalogue and browser",
+      "costResources": "Local compute only; no metered calls",
+      "catalogueRefs": [
+        "demand:science",
+        "architecture:analytics"
+      ],
+      "sourcePath": "portal-os/global-access/realization.mjs"
+    },
+    {
+      "id": "simulation-scope",
+      "title": "Simulation planning brief",
+      "responsible": "MAX-SIM / MAX-INSTITUTE",
+      "classification": "software",
+      "availability": "local-demonstration",
+      "inputs": "Synthetic scenario question and validation criterion",
+      "outputs": "Downloadable scope with assumptions and validation requirements",
+      "authority": "Local draft opt-in; no simulation or provider dispatch",
+      "quality": "Trace proposed inputs and scenario limitations",
+      "verification": "Independent calibration and approved model before real execution",
+      "limitations": "Generates plan only; not a simulation result",
+      "dependencies": "MAX catalogue; no runtime dependency for drafting",
+      "costResources": "Local compute; actual scenario workload unknown",
+      "catalogueRefs": [
+        "capability:max-sim",
+        "architecture:twins"
+      ],
+      "sourcePath": "portal-os/global-access/realization.mjs"
+    },
+    {
+      "id": "founder-governance",
+      "title": "Founder and Governor decisions",
+      "responsible": "MAX Founder / Portal-OS1",
+      "classification": "human",
+      "availability": "permission-required",
+      "inputs": "Identity, scoped request, rights evidence and proposed action",
+      "outputs": "Audited decision and action scope",
+      "authority": "Founder for public launch, commercial commitment, payment and exceptional authority; Governor within approved operations",
+      "quality": "Role, reason and action recorded",
+      "verification": "Confirm accountable actor and separate execution receipt",
+      "limitations": "No inferred consent from catalogue or rehearsal",
+      "dependencies": "Portal identity and decision records",
+      "costResources": "Staff time; schedule unknown",
+      "catalogueRefs": [
+        "capability:portal"
+      ],
+      "sourcePath": "docs/PORTAL_OS1_ARCHITECTURE_AUTHORITY.md"
+    },
+    {
+      "id": "research-icv",
+      "title": "Research ICV",
+      "responsible": "BEEMAX / Research ICV",
+      "classification": "icv",
+      "availability": "conditional",
+      "inputs": "Assigned workflow, source scope, permissions and budget",
+      "outputs": "Cited findings or explicit demonstration result",
+      "authority": "Role/grant/gate checks and explicit execution approval where required",
+      "quality": "Sources tied to claims; demonstration labelled",
+      "verification": "Check receipt, source access, lease, scoped assignment and reviewer",
+      "limitations": "Provider and production registration unverified",
+      "dependencies": "Worker, approved sources, executor binding",
+      "costResources": "Unknown cost and capacity; approve budget first",
+      "catalogueRefs": [
+        "capability:research-icv"
+      ],
+      "sourcePath": "apps/worker/src/research-execution.ts"
+    },
+    {
+      "id": "bemax-reasoning",
+      "title": "BEEMAX provider reasoning",
+      "responsible": "BEEMAX / approved provider",
+      "classification": "ai",
+      "availability": "conditional",
+      "inputs": "Prompt, selected context and approved routing configuration",
+      "outputs": "Model response with known provider or blocked state",
+      "authority": "Explicit provider policy and allowed context; no independent authority",
+      "quality": "Source grounding, data minimisation, fallback visibility",
+      "verification": "Evaluate output and provider/cost receipt separately",
+      "limitations": "No inferred project execution or provider availability",
+      "dependencies": "Configured Worker or optional model adapter",
+      "costResources": "Provider unit cost and quota unverified",
+      "catalogueRefs": [
+        "capability:bemax"
+      ],
+      "sourcePath": "docs/MAX_ECOSYSTEM_OVERVIEW.md"
+    },
+    {
+      "id": "software-factory",
+      "title": "Governed product factory",
+      "responsible": "Portal-OS1 / MAX-CORE / scoped executor",
+      "classification": "hybrid",
+      "availability": "conditional",
+      "inputs": "Authorised lifecycle step, work plan and immutable context",
+      "outputs": "Execution, test and artifact receipts or blocked state",
+      "authority": "Approval, current scoped identity, configured executor",
+      "quality": "Artifact and QA proof for each transition",
+      "verification": "Reproduce build/test/package and verify receipts",
+      "limitations": "No arbitrary production generator shown",
+      "dependencies": "Worker, Factory Actor, executor service binding",
+      "costResources": "Compute and QA capacity unknown",
+      "catalogueRefs": [
+        "capability:portal",
+        "architecture:factory"
+      ],
+      "sourcePath": "apps/worker/src/factory.ts"
+    },
+    {
+      "id": "creative-review",
+      "title": "Artwork and media qualification",
+      "responsible": "Rights Review / MAX-ART / MAX-MEDIA",
+      "classification": "human",
+      "availability": "permission-required",
+      "inputs": "Authentic master, creator, proposed scope, release grants",
+      "outputs": "Signed rights and quality decision",
+      "authority": "Named custodian and independent rights review; Founder approves release",
+      "quality": "Identity, rights, reproduction and attribution proof",
+      "verification": "Compare master, derivatives and edition receipts",
+      "limitations": "No original candidate cleared; no assumed media generator",
+      "dependencies": "Authorised owner exports and reviewers",
+      "costResources": "Review, media and proof costs unknown",
+      "catalogueRefs": [
+        "rights:art"
+      ],
+      "sourcePath": "docs/engineering/PRIVATE_INVENTORY_RESEARCH.md"
+    },
+    {
+      "id": "digital-fulfilment",
+      "title": "Digital fulfilment",
+      "responsible": "MAX Marketplace / MAX-COMMERCE",
+      "classification": "software",
+      "availability": "conditional",
+      "inputs": "Approved revision, authenticated customer, paid order and eligible artifact",
+      "outputs": "Audited authorised download or denial",
+      "authority": "Existing entitlement and hold policy; no payment activation from local demo",
+      "quality": "Exact revision, scope and recorded access",
+      "verification": "Test stale, cross-customer, withdrawal, refund and recovery paths",
+      "limitations": "Live credentials and delivery of an authentic edition unverified",
+      "dependencies": "Marketplace Worker, DB, approved artifact/delivery",
+      "costResources": "Provider and support cost unknown",
+      "catalogueRefs": [
+        "distribution:marketplace",
+        "capability:commerce"
+      ],
+      "sourcePath": "apps/worker/src/marketplace-downloads.ts"
+    },
+    {
+      "id": "physical-fulfilment",
+      "title": "Physical production and fulfilment",
+      "responsible": "MAX-COMMERCE / approved external provider",
+      "classification": "hybrid",
+      "availability": "unverified",
+      "inputs": "Cleared master, SKU, stock, destination, supplier terms",
+      "outputs": "Manufactured and shipped product with proof",
+      "authority": "Founder-approved commercial terms, partner, costs and rights",
+      "quality": "Proof, inventory, shipping and returns SOP",
+      "verification": "Verify edition, packing, destination and service level",
+      "limitations": "No supplier or route qualified",
+      "dependencies": "External production, carrier, settlement and support",
+      "costResources": "Quotes and unit economics unavailable",
+      "catalogueRefs": [
+        "distribution:physical"
+      ],
+      "sourcePath": "docs/09_MARKETPLACE_DEPLOYMENT.md"
+    }
+  ]
+}

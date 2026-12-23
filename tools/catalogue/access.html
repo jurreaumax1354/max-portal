@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>MAX Access · Requirement Rehearsal</title>
+  <link rel="stylesheet" href="/explorer.css">
+  <script type="module" src="/access.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container brand"><span class="mark">M</span><strong>MAX / GLOBAL ACCESS</strong><span class="local">LOCAL REVIEW</span></div>
+  </header>
+  <main class="container access">
+    <section class="hero">
+      <p class="eyebrow">DISCOVER · SCOPE · REVIEW</p>
+      <h1>Find your starting point</h1>
+      <p>Use the catalogue for research, visit MAX Marketplace, or rehearse turning a fictional requirement into a brief for review.</p>
+    </section>
+    <div class="access-grid">
+      <section class="access-card" aria-labelledby="resources-heading">
+        <h2 id="resources-heading">Discover MAX</h2>
+        <h3><a href="/">Global Catalogue</a></h3>
+        <p>Local research on capabilities, demand and distribution.</p>
+        <h3><a href="https://marketplace.maxjurrreau1350.workers.dev/" rel="noreferrer">MAX Marketplace ↗</a></h3>
+        <p>Public storefront. Enquiries are tied to eligible listings and require customer sign-in.</p>
+        <h3>Commercial engagement</h3>
+        <p>This preview has no live general requirements or proposals channel. It does not create a Commerce record or contact anyone.</p>
+      </section>
+      <section class="access-card" aria-labelledby="requirement-heading">
+        <h2 id="requirement-heading">Requirement rehearsal</h2>
+        <p>Use fictional details only. Inputs stay on this page and are discarded when it closes or reloads.</p>
+        <form id="requirement" autocomplete="off">
+          <label>Work required
+            <select name="scope">
+              <option value="research">Evidence and research brief</option>
+              <option value="simulation">Simulation planning brief</option>
+              <option value="manual">Other (requires manual triage)</option>
+            </select>
+          </label>
+          <label>Objective <input name="objective" required minlength="12" maxlength="220" placeholder="Compare channels for a fictional learning service"></label>
+          <label>What would make the brief useful? <input name="acceptance" required minlength="8" maxlength="180" placeholder="List two options and their evidence limits"></label>
+          <label class="confirm"><input type="checkbox" name="synthetic" required> I’m using fictional information.</label>
+          <label class="confirm"><input type="checkbox" name="consent" required> Assemble a local draft for my review.</label>
+          <button id="assemble" type="submit" disabled>Assemble brief</button>
+        </form>
+        <p id="access-status" role="status">Loading catalogue references…</p>
+      </section>
+    </div>
+    <section class="access-card" id="draft" aria-labelledby="draft-heading" hidden>
+      <h2 id="draft-heading" tabindex="-1">Draft for review</h2>
+      <p id="draft-digest"></p>
+      <pre id="draft-text"></pre>
+      <a id="draft-download" download="max-local-requirement-brief.txt">Download draft</a>
+    </section>
+  </main>
+</body>
+</html>
