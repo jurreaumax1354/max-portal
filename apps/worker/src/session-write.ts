@@ -10,3 +10,7 @@ export function allowsUnboundFixture(env: Env) {
   const modes = [env.ENV,env.ENVIRONMENT].filter(Boolean);
   return modes.length > 0 && modes.every(mode => ["test","development"].includes(mode!.toLowerCase()));
 }
+
+// Same bindings as liveWriter, with a Governor role check at mutation time.
+export const liveGovernor = `(? IS NULL OR EXISTS (SELECT 1 FROM staff_sessions auth WHERE auth.id=? AND auth.user_id=?
+  AND auth.role='Governor' AND auth.revoked_at IS NULL AND auth.expires_at>(julianday('now')-2440587.5)*86400000))`;

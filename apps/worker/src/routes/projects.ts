@@ -1,3 +1,4 @@
+import { liveGovernor } from "../session-write.js";
 import { registeredDependency, approvedEvidence, claimCount, completedReceipt, readyDependencies, storedEvidence } from "../project-evidence.js";
 import { factoryGrant } from "../factory-authority.js";
 import { sha256, staffIdentity } from "../access.js";
@@ -8,8 +9,6 @@ import { ConversationRepository } from "../bemax/conversation/repository.js";
 import { maxLayerSteps } from "../../../../icvs/max-layer.js";
 import type { Env } from "../types.js";
 
-const liveGovernor = `(? IS NULL OR EXISTS (SELECT 1 FROM staff_sessions auth WHERE auth.id=? AND auth.user_id=?
-  AND auth.role='Governor' AND auth.revoked_at IS NULL AND auth.expires_at>(julianday('now')-2440587.5)*86400000))`;
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const keyValid = (value: string | null): value is string => !!value && /^[\x21-\x7e]{8,255}$/.test(value);
 async function detail(env: Env, id: string) {
@@ -35,6 +34,11 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
   const identity = await staffIdentity(request, env);
   if (!identity) return json({ code: "AUTH_001", error: "Staff sign-in required" }, 401);
   if (identity.role !== "Governor") return json({ code: "AUTHZ_001", error: "Governor permission required" }, 403);
+  const session = identity.sessionId ?? null;
+  const authority = [session, session, identity.id];
+  const revoked = async () => session !== null &&
+    !await env.DB.prepare(`SELECT 1 WHERE ${liveGovernor}`).bind(...authority).first();
+  const ended = () => json({ code: "AUTH_001", error: "Staff sign-in required" }, 401);
   const match = path.match(/^\/api\/projects\/([^/]+)(?:\/(start|cancel|review|factory-handoff|steps\/([^/]+)\/(?:review|retry)))?$/);
   if (path !== "/api/projects" && (!match || !idValid(match[1]!) || (match[3] && !idValid(match[3])))) return json({ error: "Project not found" }, 404);
   if (request.method === "POST" && !keyValid(request.headers.get("Idempotency-Key"))) return json({ error: "Idempotency-Key must contain 8–255 visible characters" }, 400);
@@ -75,6 +79,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         const prior = await env.DB.prepare("SELECT id,request_hash FROM orchestration_projects WHERE actor=? AND request_key=?").bind(identity.id,key).first<{ id: string; request_hash: string }>();
         return prior ? prior.request_hash === hash ? json({ ...(await detail(env, prior.id))!, replayed: true }, 200) : json({ error: "Idempotency key was used for a different plan" }, 409) : null;
       };
+      if (await revoked()) return ended();
       const prior = await replay(); if (prior) return prior;
       // Rework is a new owner-approved plan. Never copy the previous authority or draft.
       const rejected = reworkOf && await env.DB.prepare(`SELECT p.id projectId,p.correlation_id correlationId,
@@ -92,7 +97,8 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const now = new Date().toISOString(), projectId = crypto.randomUUID(), correlationId = crypto.randomUUID();
       const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
       const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
-        VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+        SELECT ?,?,?,'queued',?,?,?,?,?,?,? WHERE ${liveGovernor}`)
+        .bind(projectId,plan.name,plan.module,identity.id,session,correlationId,key,hash,now,now,...authority)];
       if (rejected) statements.push(env.DB.prepare(`INSERT INTO orchestration_events
         VALUES(?,?,NULL,'rework_requested',?,?,?,?)`)
         .bind(crypto.randomUUID(),projectId,identity.id,correlationId,JSON.stringify(rejected),now));
@@ -116,7 +122,15 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
           VALUES(?,?,?,?,?,?,?,?,'pending',?,?,?)`).bind(id.step,projectId,id.workflow,id.assignment,step.key,step.name,step.capability,capabilityTargets[step.capability],now,now,now));
       }
       for (const step of initialSteps) for (const dependency of step.dependsOn) statements.push(env.DB.prepare("INSERT INTO orchestration_dependencies(project_id,step_id,depends_on) VALUES(?,?,?)").bind(projectId,ids.get(step.key)!.step,ids.get(dependency)!.step));
-      try { await env.DB.batch(statements); } catch (cause) { const concurrent = await replay(); if (concurrent) return concurrent; throw cause; }
+      // The step foreign key rolls the entire batch back if the guarded parent insert was denied.
+      try {
+        await env.DB.batch(statements);
+      } catch (cause) {
+        if (await revoked()) return ended();
+        const concurrent = await replay();
+        if (concurrent) return concurrent;
+        throw cause;
+      }
       return json({ ...(await detail(env, projectId))!, replayed: false }, 201);
     }
     if (match && !match[2] && request.method === "GET") {
@@ -152,14 +166,15 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         // Recheck the entire queued plan in the same statement that records start authority.
         const start = await env.DB.prepare(`INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at)
           SELECT ?,p.id,p.actor,?,?,? FROM orchestration_projects p
-          WHERE p.id=? AND p.actor=? AND p.status IN ('queued','paused')
+          WHERE p.id=? AND p.actor=? AND p.status IN ('queued','paused') AND ${liveGovernor}
             AND EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id)
             AND NOT EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND NOT EXISTS (
               SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
               WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active'))
           RETURNING id`)
-          .bind(crypto.randomUUID(),identity.sessionId ?? null,key,new Date().toISOString(),projectId,identity.id).first();
+          .bind(crypto.randomUUID(),identity.sessionId ?? null,key,new Date().toISOString(),projectId,identity.id,...authority).first();
         if (!start) {
+          if (await revoked()) return ended();
           const replay = await env.DB.prepare("SELECT 1 FROM orchestration_starts WHERE actor=? AND request_key=? AND project_id=?")
             .bind(identity.id,key,projectId).first();
           return replay ? json({ ...(await detail(env,projectId))!, replayed:true }) : json({ error:"Project or ICV capabilities changed; review before starting" },409);
@@ -235,11 +250,16 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
           .bind(identity.id,key).first<{project_id:string;reason:string}>();
         return prior ? prior.project_id===projectId && prior.reason===reason ? json({ ...(await detail(env,projectId))!,replayed:true }) : json({error:"Idempotency key was used for another cancellation"},409) : null;
       };
+      if (await revoked()) return ended();
       const previous=await replay(); if(previous) return previous;
       const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
       if(production && !identity.sessionId) return json({error:"A Governor session is required"},503);
-      try { await env.DB.prepare("INSERT INTO orchestration_cancellations(id,project_id,actor,request_key,reason,created_at) VALUES(?,?,?,?,?,?)")
-        .bind(crypto.randomUUID(),projectId,identity.id,key,reason,new Date().toISOString()).run(); }
+      try {
+        const result = await env.DB.prepare(`INSERT INTO orchestration_cancellations(id,project_id,actor,request_key,reason,created_at)
+          SELECT ?,?,?,?,?,? WHERE ${liveGovernor}`)
+          .bind(crypto.randomUUID(),projectId,identity.id,key,reason,new Date().toISOString(),...authority).run();
+        if (!result.meta.changes) return ended();
+      }
       catch { const concurrent=await replay(); if(concurrent) return concurrent; return json({error:"Project cannot be cancelled"},409); }
       return json({ ...(await detail(env,projectId))!,replayed:false });
     }
@@ -253,6 +273,7 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
           .bind(identity.id,key).first<{project_id:string;step_id:string;reason:string}>();
         return prior ? prior.project_id===projectId && prior.step_id===stepId && prior.reason===reason ? json({ ...(await detail(env,projectId))!,replayed:true }) : json({error:"Idempotency key was used for another retry"},409) : null;
       };
+      if (await revoked()) return ended();
       const previous=await replay(); if(previous) return previous;
       const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
       if(production && (env.PROJECT_ORCHESTRATION_ENABLED!=="true" || !identity.sessionId)) return json({error:"Project execution is not enabled for this session"},503);

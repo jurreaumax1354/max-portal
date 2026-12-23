@@ -68,4 +68,25 @@ describe("runtime module registry", () => {
     registry.register(module("consumer", ["max-sport"]));
     expect(() => registry.resolveDependencies("max-sport")).toThrow("cycle");
   });
+
+  it("orders deep graphs and isolates returned manifests", () => {
+    const registry = new ModuleRegistryImpl();
+    registry.register(module("0"));
+    for (let i = 1; i <= 10000; i++) registry.register(module(String(i), [String(i - 1)]));
+    const resolved = registry.resolveDependencies("10000");
+    expect(resolved).toHaveLength(10000);
+    expect(resolved.every(({ id }, index) => id === String(index))).toBe(true);
+    resolved[1]!.dependencies.length = 0;
+    expect(registry.get("1")?.dependencies).toHaveLength(1);
+  });
+
+  it("checks version constraints even for a previously visited alias target", () => {
+    const registry = new ModuleRegistryImpl();
+    registry.register({ ...module("base"), aliases: ["legacy"] });
+    registry.register(module("first", ["base"]));
+    const root = module("root", ["first", "legacy"]);
+    root.dependencies[1]!.version = "2";
+    registry.register(root);
+    expect(() => registry.resolveDependencies("root")).toThrow("Module version mismatch: legacy");
+  });
 });

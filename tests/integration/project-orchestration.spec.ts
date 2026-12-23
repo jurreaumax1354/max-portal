@@ -8,7 +8,7 @@ import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionC
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
-import { processProject } from "../../apps/worker/src/project-orchestration";
+import { processProject, recoverProjects } from "../../apps/worker/src/project-orchestration";
 import sourceGateway, { WebDomainReader } from "../../apps/worker/src/research-source-gateway";
 import type { Env } from "../../apps/worker/src/types";
 import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
@@ -259,6 +259,26 @@ describe("project recovery and fencing", () => {
     await bindings.DB.prepare("UPDATE orchestration_projects SET status='running',updated_at=? WHERE id=?").bind(new Date().toISOString(),project.id).run();
     return project;
   }
+  it("continues a scheduled pass after one project fails and retries it on the next pass", async () => {
+    const first = await running(), second = await running();
+    await bindings.DB.prepare("UPDATE orchestration_projects SET updated_at='2000-01-01' WHERE id=?").bind(first.id).run();
+    await bindings.DB.prepare(`CREATE TRIGGER synthetic_claim_failure BEFORE UPDATE OF status ON orchestration_steps
+      WHEN NEW.project_id='${first.id}' AND NEW.status='running' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END`).run();
+    const configured = { ...runtime, PROJECT_ICV_EXECUTOR: { fetch: async (_url: string, init: RequestInit) => {
+      const { projectId, stepId, assignmentId, icvId } = JSON.parse(init.body as string);
+      return Response.json({ projectId, stepId, assignmentId, icvId, summary: "Recovered", payload: { value: 1 } });
+    } } as unknown as Fetcher };
+    try {
+      await expect(recoverProjects(configured)).rejects.toThrow("Recovery deferred");
+      expect((await view(first.id)).steps[0]?.status).toBe("pending");
+      expect((await view(second.id)).steps[0]?.status).toBe("review");
+    } finally {
+      await bindings.DB.prepare("DROP TRIGGER synthetic_claim_failure").run();
+    }
+    await recoverProjects(configured);
+    expect((await view(first.id)).steps[0]?.status).toBe("review");
+  });
+
   it("isolates project execution details and lists between Governor owners", async () => {
     const project = await running(), token = "synthetic-second-governor-token";
     expect((await call("/api/projects/"+project.id,undefined,crypto.randomUUID(),runtime,token)).status).toBe(404);
@@ -394,6 +414,28 @@ describe("project controls", () => {
 });
 
 describe("project authorization changes during execution",()=>{
+  it("rolls back project workflows if the Governor session ends immediately before persistence", async () => {
+    const sessionId = crypto.randomUUID(), now = Date.now();
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+      .bind(sessionId,"governor",now,now+60000).run();
+    const signed = { ...runtime, STAFF_JWT_SECRET: "synthetic-only-signing-key-at-least-32-characters" };
+    const token = await signStaffJwt(signed, { userId:"governor", role:"Governor", sessionId, tokenId:crypto.randomUUID() });
+    const key = crypto.randomUUID();
+    const batch = bindings.DB.batch.bind(bindings.DB);
+    const before = await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflows").first();
+    const hook = vi.spyOn(bindings.DB, "batch").mockImplementationOnce(async statements => {
+      await bindings.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(),sessionId).run();
+      return batch(statements);
+    });
+    try {
+      expect((await call("/api/projects",plan,key,signed,token)).status).toBe(401);
+      expect(await bindings.DB.prepare("SELECT id FROM orchestration_projects WHERE request_key=?").bind(key).first()).toBeNull();
+      expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM workflows").first()).toEqual(before);
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
   it("does not let a revoked owner's late response pause or overwrite a resumed session",async()=>{
     const input={ name:"Authorization fencing",module:"max-sport",steps:[{key:"analysis",name:"Analyze input",capability:"analysis",dependsOn:[]}] };
     const created=await call("/api/projects",input);const project=await created.json() as View;

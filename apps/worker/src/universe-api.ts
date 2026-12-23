@@ -243,24 +243,22 @@ function shortestGraphPath(
 ): string[] | null {
   if (start === target) return [start];
 
-  const queue: string[] = [start];
-  const seen = new Set([start]);
+  // Index both directions once. Keep outgoing neighbours first for stable ties.
+  const adjacency = new Map<string, string[]>();
+  function connect(from: string, to: string) {
+    const neighbors = adjacency.get(from);
+    if (neighbors) neighbors.push(to);
+    else adjacency.set(from, [to]);
+  }
+  for (const edge of edges) connect(edge.source, edge.target);
+  for (const edge of edges) connect(edge.target, edge.source);
+
+  const queue = [start];
   const previous = new Map<string, string | null>([[start, null]]);
-
-  while (queue.length) {
-    const current = queue.shift()!;
-    const neighbors = edges
-      .filter((edge) => edge.source === current)
-      .map((edge) => edge.target)
-      .concat(
-        edges
-          .filter((edge) => edge.target === current)
-          .map((edge) => edge.source),
-      );
-
-    for (const candidate of neighbors) {
-      if (seen.has(candidate)) continue;
-      seen.add(candidate);
+  for (let head = 0; head < queue.length; head++) {
+    const current = queue[head];
+    for (const candidate of adjacency.get(current) ?? []) {
+      if (previous.has(candidate)) continue;
       previous.set(candidate, current);
 
       if (candidate === target) {

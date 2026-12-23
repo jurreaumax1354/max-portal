@@ -3,6 +3,7 @@ import { expect, test } from "../fixtures";
 test("recovers product and profile drafts for the same customer only", async ({ page, baseURL }) => {
   let owner = { id: "customer-a", name: "Alice" };
   await page.route("**/api/account", route => route.fulfill({ json: owner }));
+  await page.route("**/api/orders", route => route.fulfill({ json: [] }));
   await page.route("**/api/products/example", route => route.fulfill({ json: { id: "release-one", slug: "example", title: "Example", summary: "Example game", type: "game", priceMinor: 0, currency: "USD", creatorName: "Creator", creatorSlug: "creator", reviews: [] } }));
   await page.goto(new URL("/product/example", baseURL).toString());
   await page.getByLabel("Rating").selectOption("4");

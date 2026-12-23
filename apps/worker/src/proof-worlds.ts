@@ -1,3 +1,4 @@
+import { liveGovernor } from "./session-write.js";
 import { staffIdentity } from "./access.js";
 import { readObject } from "./customer-auth.js";
 import { providerConfig, routeProvider } from "./providers.js";
@@ -49,6 +50,13 @@ export async function proofWorldsApi(request: Request, env: Env): Promise<Respon
   if (identity.role !== "Governor") return json({ error: "Governor permission required" }, 403);
   const raw = await body(request);
   if (raw instanceof Response) return raw;
+  const session = identity.sessionId ?? null;
+  const owner = [session, session, identity.id];
+  const sessionEnded = () => json({ error: "Staff sign-in required" }, 401);
+  // A request body may arrive after logout. Check before replay or provider access,
+  // and fence both writes in SQL against revocation during a concurrent update.
+  const active = async () => !session || !!await env.DB.prepare(`SELECT 1 WHERE ${liveGovernor}`).bind(...owner).first();
+  if (!await active()) return sessionEnded();
   if (!id) {
     if (Object.keys(raw).some((k) => !["name", "playerName"].includes(k)) || !name(raw.name) || !name(raw.playerName))
       return json({ error: "World and player names must be 1–60 characters" }, 400);
@@ -58,8 +66,9 @@ export async function proofWorldsApi(request: Request, env: Env): Promise<Respon
     const newId = crypto.randomUUID();
     const world = createProofWorld(newId, worldName, playerName);
     const result = await env.DB.prepare(`INSERT INTO proof_worlds(id,owner_id,request_key,world_name,player_name,state_json)
-      SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM proof_worlds WHERE owner_id=?)<20
-      ON CONFLICT(owner_id,request_key) DO NOTHING`).bind(newId, identity.id, key, worldName, playerName, JSON.stringify(world), identity.id).run();
+      SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM proof_worlds WHERE owner_id=?)<20 AND ${liveGovernor}
+      ON CONFLICT(owner_id,request_key) DO NOTHING`).bind(newId, identity.id, key, worldName, playerName, JSON.stringify(world), identity.id, ...owner).run();
+    if (!result.meta.changes && !await active()) return sessionEnded();
     const saved = await env.DB.prepare("SELECT id,world_name,player_name,version,state_json FROM proof_worlds WHERE owner_id=? AND request_key=?").bind(identity.id, key).first<Row>();
     if (!saved) return json({ error: "World limit reached" }, 409);
     if (saved.world_name !== worldName || saved.player_name !== playerName) return json({ error: "Idempotency key was already used for different data" }, 409);
@@ -105,6 +114,7 @@ export async function proofWorldsApi(request: Request, env: Env): Promise<Respon
     for (let i = 0; i < elapsedHours; i++) updated = worldSimulation.advance(updated);
   } else updated = applyWorldAction(updated, action);
   const saved = await env.DB.prepare(`UPDATE proof_worlds SET state_json=?, version=version+1, updated_at=CURRENT_TIMESTAMP
-    WHERE id=? AND owner_id=? AND version=? RETURNING id,world_name,player_name,version,state_json`).bind(JSON.stringify(updated), id, identity.id, current.version).first<Row>();
+    WHERE id=? AND owner_id=? AND version=? AND ${liveGovernor} RETURNING id,world_name,player_name,version,state_json`).bind(JSON.stringify(updated), id, identity.id, current.version, ...owner).first<Row>();
+  if (!saved && !await active()) return sessionEnded();
   return saved ? json(response(saved)) : json({ error: "World changed; reload before retrying" }, 409);
 }

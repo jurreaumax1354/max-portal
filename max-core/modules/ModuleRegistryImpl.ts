@@ -56,25 +56,34 @@ export class ModuleRegistryImpl implements ModuleRegistry {
     const result: ModuleManifest[] = [];
     const root = this.get(id);
     if (!root) throw new Error(`Module not found: ${id}`);
-    const visit = (key: string) => {
-      const module = this.get(key);
-      if (!module) throw new Error(`Module not found: ${key}`);
-      const canonicalId = module.id;
-      if (visiting.has(canonicalId)) throw new Error(`Module dependency cycle: ${canonicalId}`);
-      if (visited.has(canonicalId)) return;
-      visiting.add(canonicalId);
-      for (const dependency of module.dependencies) {
-        const target = this.get(dependency.moduleId);
-        if (!target && !dependency.required) continue;
-        if (target && dependency.version !== undefined && target.version !== dependency.version)
-          throw new Error(`Module version mismatch: ${dependency.moduleId}`);
-        visit(dependency.moduleId);
+    // Keep an explicit DFS stack so a long dependency chain cannot exhaust the call stack.
+    const stack = [{ module: root, next: 0 }];
+    visiting.add(root.id);
+    while (stack.length) {
+      const frame = stack[stack.length - 1]!;
+      const dependency = frame.module.dependencies[frame.next++];
+      if (!dependency) {
+        stack.pop();
+        visiting.delete(frame.module.id);
+        visited.add(frame.module.id);
+        if (frame.module !== root) result.push(copyJson(frame.module));
+        continue;
       }
-      visiting.delete(canonicalId);
-      visited.add(canonicalId);
-      if (canonicalId !== root.id) result.push(module);
-    };
-    visit(id);
+
+      const key = dependency.moduleId;
+      const target = this.modules.get(this.aliases.get(key) ?? key);
+      if (!target) {
+        if (dependency.required) throw new Error(`Module not found: ${key}`);
+        continue;
+      }
+      // Each incoming edge can have its own version constraint.
+      if (dependency.version !== undefined && target.version !== dependency.version)
+        throw new Error(`Module version mismatch: ${key}`);
+      if (visiting.has(target.id)) throw new Error(`Module dependency cycle: ${target.id}`);
+      if (visited.has(target.id)) continue;
+      visiting.add(target.id);
+      stack.push({ module: target, next: 0 });
+    }
     return result;
   }
 }

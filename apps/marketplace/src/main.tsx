@@ -494,7 +494,7 @@ function Account() {
       {state.data && !code && !authState && !authError ? (
         <>
           <h2>Hello, {state.data.name}</h2>
-          <AccountProfile key={state.data.id} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
+          <AccountProfile key={`AccountProfile:${state.data.id}`} account={state.data} busy={busy} setBusy={setBusy} setMessage={setMessage} reload={state.reload} />
           <p>
             <Link to="/library">Your library →</Link>
           </p>
@@ -510,7 +510,7 @@ function Account() {
           >
             Sign out
           </button>
-          <Orders key={state.data.id} orderRef={params.get("order")} onSelect={order => setParams(order ? { order } : {})} onExpired={state.reload} />
+          <Orders key={`Orders:${state.data.id}`} orderRef={params.get("order")} onSelect={order => setParams(order ? { order } : {})} onExpired={state.reload} />
         </>
       ) : (
         <>

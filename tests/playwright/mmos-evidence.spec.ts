@@ -131,10 +131,10 @@ test("read-only financial register uses a staff session and shows correction lin
     await page.route("**/*", async (route) => {
       const r = route.request(),
         path = new URL(r.url()).pathname;
-      if (path === "/portal/marketplace")
-        return route.fulfill({ path: "apps/pages/dist/index.html" });
-      if (/^\/assets\/[\w.-]+$/.test(path))
-        return route.fulfill({ path: "apps/pages/dist" + path });
+      // Load only the isolated staff build, never the regular deployment assets.
+      if (new URL(r.url()).origin !== new URL(baseURL!).origin) return route.abort();
+      if (path === "/portal/marketplace" || path.startsWith("/assets/"))
+        return route.continue();
       if (!path.startsWith("/api/")) return route.abort();
       const req = new Request("https://portal.test" + path, {
         method: r.method(),

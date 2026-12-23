@@ -1,3 +1,4 @@
+import { signStaffJwt } from "../src/staff-jwt";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -25,6 +26,30 @@ beforeAll(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); });
 describe("persistent world proof", () => {
+  it("rejects a Governor session revoked while the mutation body is arriving", async () => {
+    const runtime = { ...bindings, STAFF_JWT_SECRET: "synthetic-only-signing-key-at-least-32-characters" };
+    const sessionId = crypto.randomUUID();
+    const now = Date.now();
+    await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+      .bind(sessionId, "governor", now, now + 60000).run();
+    const token = await signStaffJwt(runtime, { userId: "governor", role: "Governor", sessionId, tokenId: crypto.randomUUID() });
+    const init = create("Revocation", "revocation-test");
+    const headers = { ...init.headers, Authorization: "Bearer " + token };
+    const created = await request("/api/proof-worlds", { ...init, headers }, runtime);
+    expect(created.status).toBe(201);
+    const { world } = await created.json() as { world: { id: string } };
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await bindings.DB.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(), sessionId).run();
+        controller.enqueue(new TextEncoder().encode(update(0, { type: "advance" }).body));
+        controller.close();
+      },
+    }, { highWaterMark: 0 });
+    const result = await request("/api/proof-worlds/" + world.id, { method: "PATCH", headers, body }, runtime);
+    expect(result.status).toBe(401);
+    expect(await bindings.DB.prepare("SELECT version FROM proof_worlds WHERE id=?").bind(world.id).first("version")).toBe(0);
+  });
+
   it("blocks unauthorized access and isolates owners", async () => {
     expect((await request("/api/proof-worlds")).status).toBe(401);
     expect((await request("/api/proof-worlds", { ...create(), headers: operator })).status).toBe(403);

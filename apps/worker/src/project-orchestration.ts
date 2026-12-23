@@ -192,5 +192,15 @@ export async function recoverProjects(env: Env): Promise<void> {
     SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND
       ((s.status='pending' AND s.next_attempt_at<=?) OR (s.status='running' AND s.lease_expires_at<=?)) AND (${readyDependencies} OR ${brokenDependency})
     ) ORDER BY p.updated_at,p.id LIMIT 20`).bind(now,now).all<{ id: string }>();
-  for (const project of projects.results) await processProject(env, project.id);
+  let failures = 0;
+  for (const project of projects.results) {
+    try {
+      await processProject(env, project.id);
+    } catch {
+      // Leave existing lease and retry rules in control of the next scheduled pass.
+      failures++;
+      console.error("Project recovery deferred", { projectId: project.id });
+    }
+  }
+  if (failures) throw new Error(`Recovery deferred for ${failures} project(s)`);
 }
