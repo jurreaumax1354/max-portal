@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectStatus, projectStepStatus } from "../../components/project-status";
+import { canActOnProject, projectStatus, projectStepStatus } from "../../components/project-status";
 import type { ProjectStep } from "../projects";
 
 const step = (status: string, failureCode: string | null): ProjectStep => ({
@@ -23,5 +23,35 @@ describe("project recovery status", () => {
     expect(projectStatus({ status: "running", steps: [step("pending", null)] })).toBe("running");
     expect(projectStepStatus(step("review", null)).label).toBe("review");
     expect(JSON.stringify(projectStepStatus(step("failed", "SOME_FUTURE_INTERNAL_CODE")))).not.toContain("SOME_FUTURE_INTERNAL_CODE");
+  });
+});
+
+describe("Mission Control project action readiness", () => {
+  const now = 40_000;
+  const current = {
+    data: { actor: "staff-a", id: "project-a" },
+    loading: false,
+    refreshing: false,
+    updatedAt: now - 1,
+  };
+
+  it("allows a Governor to act on the current owned project", () => {
+    expect(canActOnProject("Governor", "staff-a", "project-a", current, now)).toBe(true);
+  });
+
+  it("holds action while reads are pending, failed, stale, or not yet observed", () => {
+    for (const detail of [
+      { ...current, loading: true }, { ...current, refreshing: true },
+      { ...current, error: "Refresh failed" }, { ...current, updatedAt: now - 30_000 },
+      { ...current, updatedAt: now + 1 }, { ...current, updatedAt: undefined },
+    ]) {
+      expect(canActOnProject("Governor", "staff-a", "project-a", detail, now)).toBe(false);
+    }
+  });
+
+  it("holds action after a role, project or owner change", () => {
+    expect(canActOnProject("Operator", "staff-a", "project-a", current, now)).toBe(false);
+    expect(canActOnProject("Governor", "staff-a", "project-b", current, now)).toBe(false);
+    expect(canActOnProject("Governor", "staff-b", "project-a", current, now)).toBe(false);
   });
 });

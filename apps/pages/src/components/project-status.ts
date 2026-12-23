@@ -2,9 +2,30 @@ import { timestamp } from "../../../../icvs/evidence-time";
 import { capabilityTargets, projectLeaseMs, parseProjectPlan } from "../../../../icvs/project-plan";
 import { orderProjectSteps } from "../pages/mission-control/components/project-step-order";
 import type { Project, ProjectStep } from "../api/projects";
+import { observationFreshness } from "../routes/workspace-context";
 
 export function ambiguousObjective(label: string) {
   return /^(?:tbd|todo|untitled|unknown|\?+)$/i.test(label.trim());
+}
+
+/** UI readiness only; the Worker remains the authority for all project writes. */
+export function canActOnProject(
+  role: string,
+  actorId: string,
+  selected: string,
+  detail: {
+    data?: Pick<Project, "actor" | "id"> | null;
+    error?: string;
+    loading: boolean;
+    refreshing: boolean;
+    updatedAt?: number;
+  },
+  now: number,
+) {
+  return role === "Governor" && !!actorId && !!selected &&
+    detail.data?.id === selected && detail.data.actor === actorId &&
+    !detail.error && !detail.loading && !detail.refreshing &&
+    detail.updatedAt !== undefined && observationFreshness(detail.updatedAt, now) === "current";
 }
 
 /** Present the recorded state without guessing whether an executor call ran. */

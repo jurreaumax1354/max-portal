@@ -12,7 +12,7 @@ const maxProjects: Record<string, string> = {
 
 export const projectLifetimeMs = 30_000;
 
-function observationFreshness(observedAt: number, now: number) {
+export function observationFreshness(observedAt: number, now: number) {
   const age = now - observedAt;
   if (!Number.isFinite(age) || age < 0 || observedAt <= 0) return "unavailable";
   return age >= projectLifetimeMs ? "stale" : "current";
