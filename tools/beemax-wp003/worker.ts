@@ -1,0 +1,214 @@
+// Synthetic-only entry. The production Worker does not import this module.
+import portal from "../../apps/worker/src/index";
+import { staffIdentity } from "../../apps/worker/src/access";
+import { readObject } from "../../apps/worker/src/customer-auth";
+import { projectsApi } from "../../apps/worker/src/routes/projects";
+import { ConversationRepository } from "../../apps/worker/src/bemax/conversation/repository";
+import { ChatTurn, chatTurnId } from "../../apps/worker/src/bemax/conversation/turn";
+import { liveWriter } from "../../apps/worker/src/session-write";
+import { operationHash } from "../../apps/worker/src/project-evidence";
+import { configured, currentGovernor, resolveHost, type LocalEnv, type Plan } from "./host";
+import { model, replay, taskFor, type Evidence } from "./replay";
+
+const local = "/api/local-beemax-wp003";
+const json = (body: unknown, status = 200) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+const idValid = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,128}$/i.test(id);
+const briefing = (a: number, b: number) => `I can count two groups of synthetic crates: ${a} and ${b}. An Analysis ICV will add them on the local host if you approve this proposal below.`;
+
+function interpret(prompt: string): [number, number] | null {
+  const match = prompt.trim().match(/^how many crates (?:do i have|are there)(?: in total)? if i (?:add|combine) (\d{1,3}) and (\d{1,3})(?: crates)?[?.]?$/i);
+  return match ? [Number(match[1]), Number(match[2])] : null;
+}
+
+const byId = (env: LocalEnv, id: string) => env.DB.prepare("SELECT * FROM wp003_plans WHERE id=?").bind(id).first<Plan>();
+const view = (plan: Plan, sessionId: string) => ({
+  id: plan.id, state: plan.state, operands: [plan.left_count, plan.right_count],
+  actionable: plan.state === "proposed" && plan.expires_at > Date.now() && plan.session_id === sessionId,
+  message: plan.message ?? (plan.state === "proposed" && plan.expires_at <= Date.now() ? "Proposal expired." : null),
+  evidence: plan.state === "verified" && plan.evidence ? JSON.parse(plan.evidence) : null,
+});
+
+async function propose(request: Request, env: LocalEnv, owner: string, session: string) {
+  const body = await readObject(request).catch(() => null);
+  if (!body || Object.keys(body).some(key => key !== "conversationId" && key !== "message")
+    || !idValid(body.conversationId) || typeof body.message !== "string" || body.message.length > 200)
+    return json({ error: "This fixture accepts only a local conversation and a bounded request. Web search is unavailable." }, 400);
+  const { conversationId, message } = body;
+  const repository = new ConversationRepository(env.DB);
+  if (!await repository.get(conversationId, owner)) return json({ error: "Conversation not found." }, 404);
+  const key = request.headers.get("Idempotency-Key");
+  if (!idValid(key)) return json({ error: "A request key is required." }, 400);
+  const id = await chatTurnId(owner, conversationId, key);
+  const turn = new ChatTurn(env.DB, owner, conversationId, id, session, message.trim(), false);
+  const saved = await turn.replay();
+  if (saved) return json(saved);
+  const operands = interpret(message);
+  if (!operands) return json({ error: "I could not identify the two crate counts. Try asking how many crates you have if you combine two groups." }, 422);
+  const [a, b] = operands;
+  await env.DB.prepare(`INSERT OR IGNORE INTO wp003_plans
+    (id,conversation_id,owner,session_id,prompt,left_count,right_count,expires_at,state)
+    SELECT ?,?,?,?,?,?,?,?,'proposed' WHERE ${liveWriter}`)
+    .bind(id, conversationId, owner, session, message.trim(), a, b, Date.now() + 300_000, session, session, owner).run();
+  const plan = await byId(env, id);
+  if (!plan || plan.session_id !== session || plan.prompt !== message.trim())
+    return json({ error: "The proposal no longer matches this request or session." }, 409);
+  await turn.begin();
+  return json(await turn.complete({ response: briefing(a,b), confidence: 0, memoriesUsed: [] }));
+}
+
+async function packet(env: LocalEnv, plan: Plan, projectId: string): Promise<Evidence> {
+  const project = await env.DB.prepare(`SELECT g.id approvalId,g.actor,g.request_key requestKey,g.created_at approvedAt,
+    s.id stepId,s.workflow_id workflowId,s.assignment_id assignmentId,s.icv_id icvId,s.attempts,
+    a.status assignmentState,o.status receiptStatus,o.request_hash requestHash,o.response,
+    r.id resultId,r.payload,e.id eventId,e.created_at storedAt
+    FROM orchestration_projects p
+    JOIN orchestration_starts g ON g.project_id=p.id AND g.actor=p.actor AND g.session_id=p.session_id
+    JOIN orchestration_steps s ON s.project_id=p.id
+    JOIN icv_assignments a ON a.id=s.assignment_id AND a.workflow_id=s.workflow_id AND a.icv_id=s.icv_id
+    JOIN project_icv_operations o ON o.step_id=s.id AND o.project_id=p.id
+    JOIN orchestration_results r ON r.step_id=s.id
+    JOIN orchestration_events e ON e.project_id=p.id AND e.step_id=s.id AND e.event_type='result_stored'
+      AND json_extract(e.details,'$.resultId')=r.id
+    WHERE p.id=? AND p.actor=? AND p.session_id=? AND s.step_key='sum' AND s.status='review'
+      AND g.request_key=?`)
+    .bind(projectId, plan.owner, plan.session_id, "wp003-start-" + plan.id)
+    .first<Record<string, string> & { attempts: number }>();
+  if (!project) throw new Error("No complete durable result, receipt and event were available");
+  const p = project;
+  const exactDispatch = { projectId, stepId: p.stepId, workflowId: p.workflowId, assignmentId: p.assignmentId,
+    icvId: p.icvId, capability: "analysis", task: taskFor(plan.left_count, plan.right_count), reviewedInputs: [] };
+  if (p.requestHash !== await operationHash({ ...env, PROJECT_ICV_PROVIDER_ID:"workers-ai", PROJECT_ICV_MODEL:model }, exactDispatch, null))
+    throw new Error("The executor request identity does not match the approved inputs");
+  return {
+    version: "wp003.sum.v1",
+    proposal: { id: plan.id, conversationId: plan.conversation_id, owner: plan.owner, request: plan.prompt, operands: [plan.left_count, plan.right_count] },
+    approval: { id: p.approvalId, actor: p.actor, projectId, requestKey: p.requestKey, at: p.approvedAt },
+    assignment: { id: p.assignmentId, projectId, workflowId: p.workflowId, stepId: p.stepId,
+      icvId: p.icvId, state: p.assignmentState, attempts: p.attempts },
+    receipt: { status: p.receiptStatus, requestHash: p.requestHash, response: JSON.parse(p.response) },
+    result: { id: p.resultId, stepId: p.stepId, payload: JSON.parse(p.payload) },
+    stored: { eventId: p.eventId, projectId, stepId: p.stepId, resultId: p.resultId, at: p.storedAt },
+  };
+}
+
+async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: ExecutionContext) {
+  let stage = "Project creation";
+  try {
+    const action = (path: string, key: string, body: unknown) => {
+      const headers = new Headers({ "Content-Type":"application/json", "Idempotency-Key":key,
+        Authorization:request.headers.get("Authorization") ?? "" });
+      return new Request(new URL(path, request.url), { method:"POST", headers, body:JSON.stringify(body) });
+    };
+    const init = await projectsApi(action("/api/projects", "wp003-create-" + plan.id, {
+      name:"Synthetic crate count", module:"wp003-fixture", steps:[
+        { key:"sum", name:taskFor(plan.left_count, plan.right_count), capability:"analysis", dependsOn:[] },
+      ],
+    }), env, ctx);
+    if (!init?.ok) throw new Error("Creation rejected");
+    const { id: projectId } = await init.json() as { id: string };
+    if (!idValid(projectId)) throw new Error("Missing project identity");
+    await env.DB.prepare("UPDATE wp003_plans SET project_id=? WHERE id=? AND state='executing' AND project_id IS NULL")
+      .bind(projectId, plan.id).run();
+    stage = "Trusted host";
+    const host = resolveHost(env, request, { ...plan, project_id:projectId }, ctx);
+    if (!host || !await currentGovernor(request, env, plan)) throw new Error("Host or authority unavailable");
+
+    stage = "Governor start authorization";
+    const jobs: Promise<unknown>[] = [];
+    const stageContext = { waitUntil(job: Promise<unknown>) { jobs.push(job); } } as ExecutionContext;
+    const start = await projectsApi(action(`/api/projects/${projectId}/start`, "wp003-start-" + plan.id, {}),
+      { ...env, PROJECT_ICV_EXECUTOR:host, PROJECT_ICV_MODEL:model, PROJECT_ICV_PROVIDER_ID:"workers-ai" }, stageContext);
+    if (!start?.ok) throw new Error("Start rejected");
+    stage = "ICV execution";
+    await Promise.all(jobs);
+    const completed = await env.DB.prepare("SELECT 1 FROM project_icv_operations WHERE project_id=? AND status='completed'")
+      .bind(projectId).first();
+    if (!completed) throw new Error("No completed executor receipt");
+    stage = "Result persistence";
+    const evidence = await packet(env, plan, projectId);
+    stage = "Independent replay";
+    const count = replay(evidence);
+    stage = "Conversation publication";
+    if (!await currentGovernor(request, env, plan)) throw new Error("Session changed");
+    const message = `You asked how many crates were in the two groups. After your confirmation, the local Analysis ICV counted ${count} crates in total (${plan.left_count} + ${plan.right_count}). Replay matched the stored result. Evidence: result ${evidence.result.id}. The synthetic project result remains awaiting review.`;
+    // Publish the final receipt and the assistant message in one local D1 commit.
+    const messageId = "wp003-result-" + plan.id;
+    const at = new Date().toISOString();
+    const metadata = JSON.stringify({ proposalId:plan.id, resultId:evidence.result.id, eventId:evidence.stored.eventId });
+    const [, verified] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO bemax_messages(id,conversation_id,role,content,created_at,metadata)
+        SELECT ?,c.id,'assistant',?,?,? FROM bemax_conversations c JOIN wp003_plans q ON q.conversation_id=c.id
+        WHERE q.id=? AND q.state='executing' AND q.session_id=? AND c.owner_id=? AND ${liveWriter}`)
+        .bind(messageId,message,at,metadata,plan.id,plan.session_id,plan.owner,plan.session_id,plan.session_id,plan.owner),
+      env.DB.prepare(`UPDATE wp003_plans SET state='verified', evidence=?, message=? WHERE id=? AND state='executing'
+        AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=? AND conversation_id=wp003_plans.conversation_id)`)
+        .bind(JSON.stringify(evidence),message,plan.id,messageId),
+      env.DB.prepare(`UPDATE bemax_conversations SET updated_at=MAX(updated_at,?) WHERE id=?
+        AND EXISTS (SELECT 1 FROM wp003_plans WHERE id=? AND state='verified')`)
+        .bind(at,plan.conversation_id,plan.id),
+    ]);
+    if (verified?.meta.changes !== 1) throw new Error("Final evidence was not published");
+  } catch {
+    // Preserve receipts after an uncertain outcome. This path never retries.
+    await env.DB.prepare("UPDATE wp003_plans SET state='failed',message=? WHERE id=? AND state='executing'")
+      .bind(`${stage} did not complete. Inspect the local records before another attempt.`, plan.id).run();
+  }
+}
+
+async function qualification(request: Request, env: LocalEnv, ctx: ExecutionContext, conversationId: string, owner: string, session: string) {
+  const history = new ConversationRepository(env.DB);
+  if (!await history.get(conversationId, owner)) return json({ error:"Conversation not found." },404);
+  if (request.method === "GET") {
+    const rows = await env.DB.prepare("SELECT * FROM wp003_plans WHERE conversation_id=? AND owner=? ORDER BY rowid DESC LIMIT 5")
+      .bind(conversationId,owner).all<Plan>();
+    return json(rows.results.map(plan => view(plan,session)));
+  }
+  if (request.method !== "POST") return json({ error:"Method not allowed." },405);
+  const body = await readObject(request).catch(() => null);
+  if (!body || Object.keys(body).sort().join(",") !== "action,id" || !idValid(body.id)
+    || !["confirm","reject","cancel"].includes(String(body.action))) return json({ error:"Explicit decision and proposal required." },400);
+  const plan = await byId(env,body.id);
+  if (!plan || plan.owner !== owner || plan.conversation_id !== conversationId)
+    return json({ error:"Proposal not found." },404);
+  if (plan.session_id !== session || plan.expires_at <= Date.now())
+    return json({ error:"Proposal expired or session changed." },409);
+  if (plan.state !== "proposed") return json({ error:"Proposal already decided." },409);
+  const next = body.action === "cancel" ? "cancelled" : body.action === "reject" ? "rejected" :
+    env.WP003_HOST === "enabled" ? "executing" : "blocked";
+  const detail = next === "blocked" ? "Trusted local host is not configured. Nothing ran." : null;
+  const claimed = await env.DB.prepare(`UPDATE wp003_plans SET state=?,message=?
+    WHERE id=? AND state='proposed' AND expires_at>? AND ${liveWriter}
+      AND EXISTS (SELECT 1 FROM bemax_messages
+        WHERE id='reply-' || wp003_plans.id AND conversation_id=wp003_plans.conversation_id AND role='assistant')`)
+    .bind(next,detail,plan.id,Date.now(),session,session,owner).run();
+  if (!claimed.meta.changes) return json({ error:"Proposal no longer actionable." },409);
+  if (next === "executing") ctx.waitUntil(execute(request,env,plan,ctx));
+  return json(view({ ...plan,state:next,message:detail },session),next === "executing" ? 202 : next === "blocked" ? 503 : 200);
+}
+
+export default {
+  async fetch(request: Request, env: LocalEnv, ctx: ExecutionContext) {
+    if (!configured(env)) return json({ error:"Synthetic adapter is not configured." },503);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/wp003-health") return json({ scope:"synthetic-local" });
+    if (pathname === "/api/bemax/chat" || pathname.startsWith(local + "/")) {
+      try {
+        const identity = await staffIdentity(request,env);
+        if (!identity?.sessionId) return json({ error:"A current staff session is required." },401);
+        if (identity.role !== "Governor") return json({ error:"Governor access is required." },403);
+        if (pathname === "/api/bemax/chat")
+          return request.method === "POST" ? await propose(request,env,identity.id,identity.sessionId) : json({ error:"Method not allowed." },405);
+        const conversationId = pathname.slice(local.length + 1);
+        return idValid(conversationId) ? await qualification(request,env,ctx,conversationId,identity.id,identity.sessionId) : json({ error:"Conversation not found." },404);
+      } catch {
+        return json({ error:"The local proposal or conversation record could not be verified." },503);
+      }
+    }
+    // No general command, provider or project mutation routes are reachable from this harness.
+    if (request.method === "GET" && /^\/api\/(?:session|icvs|provenance|runtime\/health|providers\/health|topology|modules|approvals|telemetry|projects|bemax\/(?:memory|conversations(?:\/[^/]+\/messages)?))$/.test(pathname)
+      || request.method === "POST" && /^\/api\/(?:auth\/(?:login|refresh|revoke)|bemax\/conversations)$/.test(pathname))
+      return portal.fetch(request,env,ctx);
+    return json({ error:"This route is unavailable in the synthetic preview." },404);
+  },
+} satisfies ExportedHandler<LocalEnv>;
