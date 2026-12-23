@@ -25,7 +25,9 @@ export function MainLayout() {
   const full = directConsole || inPlace;
   const [panelPreference, setPanelPreference] = useState<boolean>();
   const [desktop, setDesktop] = useState(() => window.matchMedia(companionRail).matches);
-  const visible = full || (panelPreference ?? desktop);
+  const checkpoint = new URLSearchParams(location.search).has("checkpoint");
+  const pinned = inPlace || (directConsole && (desktop || checkpoint));
+  const visible = pinned || (panelPreference ?? desktop);
   const [opened, setOpened] = useState(visible);
   const previous = useRef<{ pathname: string; hash: string } | null>(null);
   const returnScroll = useRef(0);
@@ -96,7 +98,7 @@ export function MainLayout() {
       <div className="main portal-main">
         <Header group={workspace?.group ?? "Workspace"} title={workspace?.label ?? "Portal-OS1"} companion={
           inPlace ? <button type="button" className="portal-companion-toggle" onClick={returnToWorkspace}>Return to {workspace?.label ?? "workspace"}</button>
-          : directConsole ? null
+          : pinned ? null
           : <button ref={toggle} type="button" className="portal-companion-toggle"
             aria-expanded={visible} aria-controls="portal-companion" onClick={visible ? closeCompanion : openCompanion}>
             <Icon name="spark" size={16} />{visible ? "Hide BE-MAX" : "Ask BE-MAX"}
@@ -113,7 +115,7 @@ export function MainLayout() {
             tabIndex={-1} hidden={!visible} onKeyDown={(event) => {
               if (event.key !== "Escape" || event.defaultPrevented) return;
               if (inPlace) returnToWorkspace();
-              else if (!full) closeCompanion();
+              else if (!pinned) closeCompanion();
             }}>
             {!full && <div className="portal-companion__actions">
               <button ref={expand} type="button" onClick={openIntelligence}><Icon name="expand" size={16} />Open intelligence workspace</button>

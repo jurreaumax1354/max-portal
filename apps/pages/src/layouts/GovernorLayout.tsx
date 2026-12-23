@@ -1,3 +1,6 @@
+import { Orbit } from "../components/Orbit";
+import { Mark } from "../components/Mark";
+import "../styles/command.css";
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, revokeStaffSession, setStaffSession, setStaffToken, type ApiError } from "../api/client";
 import type { StaffRole as Role } from "../security/RolePolicy";
@@ -76,7 +79,8 @@ export function GovernorLayout({ children }: { children: React.ReactNode }) {
     return (
       <main className="portal-login">
         <section className="panel">
-          <div className="eyebrow">MAX ECOSYSTEM · PRIVATE WORKSPACE</div>
+          <div className="os-login-art"><Orbit /></div>
+          <div className="eyebrow"><Mark /> MAX ECOSYSTEM</div>
           <h1>Portal-OS1</h1>
           <p>Sign in with your staff access credential to open the command centre.</p>
           <form onSubmit={(e) => { e.preventDefault(); void signIn(draft.trim()); }}>

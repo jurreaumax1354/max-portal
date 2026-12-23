@@ -21,16 +21,22 @@ export default function Settings() {
           <h1>
             Settings<span className="title-dot">.</span>
           </h1>
-          <p>Manage your connection and governor access.</p>
+          <p>Manage your staff identity and connection.</p>
         </div>
       </div>
       <section className="panel settings-panel">
+        <h2>Identity &amp; access</h2>
+        <dl className="os-identity">
+          <dt>Portal staff</dt><dd>{actorId} · {role}</dd>
+          <dt>External accounts</dt><dd>Linking unavailable. No approved connector is configured here.</dd>
+          <dt>MAX Commerce</dt><dd>Customer memberships and purchases are separate from staff access.</dd>
+        </dl>
         <h2>Worker connection</h2>
         <p className="muted">
           This workspace connects to the API configured at build time.
         </p>
         <code className="endpoint">
-          {API_URL || "Same-origin API /api (local Vite proxy → Worker)"}
+          {API_URL || "Same-origin API /api"}
         </code>
         <h2 className="subheading">Governor access</h2>
         <p className="muted">

@@ -1,4 +1,8 @@
 const paths: Record<string, string> = {
+  controller: "M8 5h8q4 0 5 6l1 6q0 5-6-1H8q-6 6-6 1l1-6q1-6 5-6 M6 11h4 M8 9v4 M15 12h.1 M18 10h.1",
+  media: "M3 5h13v14H3z M16 10l6-4v12l-6-4",
+  layers: "M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5",
+  store: "M4 8h16l1 13H3z M8 10V6a4 4 0 0 1 8 0v4",
   dashboard: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   portfolio: "M3 7h18v14H3z M8 7V3h8v4 M3 12h18 M10 12v3h4v-3",
   products: "m12 3 9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9 M7 5l10 6",
