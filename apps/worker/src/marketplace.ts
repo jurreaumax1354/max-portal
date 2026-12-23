@@ -7,8 +7,9 @@ import { acceptOrder, beginCheckout } from "./marketplace-order-acceptance";
 const columns = `r.id,r.slug,r.title,r.summary,r.type,r.price_minor AS priceMinor,r.currency,r.published_at AS publishedAt,
  c.name AS creatorName,c.slug AS creatorSlug`;
 // Enquiry listings are never joined into the payable release or library queries.
+const visibleRelease = "r.withdrawn_at IS NULL AND unixepoch(r.published_at) <= unixepoch('now')";
 const catalog = `(SELECT ${columns},NULL AS revision,NULL AS mediaId
- FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE r.withdrawn_at IS NULL
+ FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE ${visibleRelease}
  UNION ALL SELECT listing_id,listing_id,title,summary,category,price_minor,currency,published_at,attribution,NULL,revision,media_id
  FROM marketplace_current_listings) r`;
 // Keep the exact legacy release projection for existing catalog consumers.
@@ -71,10 +72,12 @@ export async function settleOrder(env: Env, userId: string, order: Order, purpos
     return order;
   }
   const evidence = await res.json() as {
-    orderId?: unknown; amount?: unknown; currency?: unknown; status?: unknown; testMode?: unknown;
+    orderId?: unknown; sessionId?: unknown; amount?: unknown; currency?: unknown; status?: unknown; testMode?: unknown;
   };
   if (
+    (env.MARKETPLACE_DOMAIN && (evidence.testMode !== true || evidence.sessionId !== order.provider_ref)) ||
     (evidence.testMode === true && env.ENVIRONMENT !== "staging") ||
+    (evidence.sessionId !== undefined && evidence.sessionId !== order.provider_ref) ||
     evidence.orderId !== order.id || evidence.amount !== order.price_minor ||
     evidence.currency !== order.currency ||
     typeof evidence.status !== "string" || !["pending", "paid", "failed", "refunded"].includes(evidence.status)
@@ -152,11 +155,11 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
   if (creator) {
     if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
     const profile = await env.DB.prepare(
-      "SELECT c.name,c.slug,c.bio FROM marketplace_creators c WHERE c.slug=? AND EXISTS(SELECT 1 FROM marketplace_releases r WHERE r.creator_id=c.id AND r.withdrawn_at IS NULL)",
+      `SELECT c.name,c.slug,c.bio FROM marketplace_creators c WHERE c.slug=? AND EXISTS(SELECT 1 FROM marketplace_releases r WHERE r.creator_id=c.id AND ${visibleRelease})`,
     ).bind(creator[1]).first();
     if (!profile) return json({ error: "Creator not found" }, 404);
     const items = (await env.DB.prepare(
-      `SELECT ${columns} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE c.slug=? AND r.withdrawn_at IS NULL ORDER BY r.published_at DESC LIMIT 100`,
+      `SELECT ${columns} FROM marketplace_releases r JOIN marketplace_creators c ON c.id=r.creator_id WHERE c.slug=? AND ${visibleRelease} ORDER BY r.published_at DESC LIMIT 100`,
     ).bind(creator[1]).all()).results;
     return json({ ...profile, items });
   }
@@ -236,8 +239,8 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     if (!grant.ok) return json({ error: "Download could not be prepared" }, 503);
     const result = await grant.json() as { url?: unknown };
     if (typeof result.url !== "string" || !/^https:\/\//.test(result.url)) throw new Error("Invalid download grant");
-    const logged = await env.DB.prepare(`INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance}`).bind(crypto.randomUUID(), user.id, release.id).run();
-    if (logged.meta.changes !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
+    const logged = await env.DB.prepare(`INSERT INTO marketplace_downloads(id,customer_id,release_id) SELECT ?,?,? WHERE ${commercialClearance} RETURNING id`).bind(crypto.randomUUID(), user.id, release.id).all();
+    if (logged.results.length !== 1 || !(await hasCommercialClearance(env.DB.withSession("first-primary"))))
       return json({ error: "Downloads are temporarily unavailable" }, 503);
     return json({ url: result.url });
   }

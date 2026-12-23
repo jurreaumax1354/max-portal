@@ -7,7 +7,7 @@ import { STUDIO_TRANSFER_KEY } from "./ArtStudio";
 
 type Submission = { id: string; title: string; status: string; reviewNote: string | null; fileName: string; priceMinor: number };
 const load = (signal: AbortSignal) => request<{ items: Submission[]; uploadsEnabled: boolean }>("/api/seller/submissions", { signal });
-const loadAccount = (signal: AbortSignal) => request<{ id: string }>("/api/account", { signal });
+const loadAccount = (signal: AbortSignal) => request<{ id: string; name: string }>("/api/account", { signal });
 type SellerDraft = { title: string; summary: string; category: string; priceMinor: string; rights: boolean; file: { name: string; content: string } | null; key: string | null };
 const emptyDraft: SellerDraft = { title: "", summary: "", category: "art", priceMinor: "0", rights: false, file: null, key: null };
 function validDraft(value: unknown): value is SellerDraft {
@@ -70,6 +70,7 @@ function SellerForm({ ownerId, studioArt, discardStudioArt, onComplete }: { owne
 
 export function SellerSubmissions() {
   const state = useApi(useCallback(load, []));
+  const [approvedOnly, setApprovedOnly] = useState(false);
   const account = useApi(useCallback(loadAccount, []));
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -80,11 +81,20 @@ export function SellerSubmissions() {
     {studioArt && <div className="notice">MAX-ART image ready for review. It stays in this browser tab until you submit or remove it. <a className="button" href={`data:image/png;base64,${studioArt}`} download="max-art.png">Download prepared PNG</a>{" "}<button type="button" onClick={() => discardStudioArt()}>Remove prepared image</button></div>}
     {(state.loading || account.loading) && <p>Loading…</p>}
     {(state.error || account.error) && <p>Sign in to manage submissions. <Link to="/account">Open account</Link></p>}
-    {state.data && account.data && <>
+    {state.data && account.data && !state.error && !account.error && <>
+      <h2>Seller account · {account.data.name}</h2>
+      <ol>
+        <li>Submit your own work and confirm distribution rights.</li>
+        <li>Check the review decision below. Approval allows a separate publication review.</li>
+        <li>Publication does not authorise payouts. No payout account is connected here.</li>
+      </ol>
       {!state.data.uploadsEnabled && <p>Seller submissions are not enabled yet.</p>}
       {state.data.uploadsEnabled && <SellerForm key={account.data.id} ownerId={account.data.id} studioArt={studioArt} discardStudioArt={discardStudioArt} onComplete={state.reload} />}
       <h2>Your submissions</h2>{!state.data.items.length && <p>No submissions yet.</p>}
-      {state.data.items.map(item => <div className="list-row" key={item.id}><span><strong>{item.title}</strong> · {item.fileName} · {item.status}</span>{item.reviewNote && <span>{item.reviewNote}</span>}{item.status !== "withdrawn" && <button disabled={busy} onClick={async () => { setBusy(true); try { await request(`/api/seller/submissions/${item.id}/withdraw`, { method: "POST" }); state.reload(); setMessage("Submission withdrawn and file removed."); } catch (error) { setMessage(error instanceof Error ? error.message : "Withdrawal failed"); } finally { setBusy(false); } }}>Withdraw</button>}</div>)}
+      <label><input type="checkbox" checked={approvedOnly}
+        onChange={e => setApprovedOnly(e.target.checked)} /> Approved submissions only</label>
+      {approvedOnly && !state.data.items.some(item => item.status === "approved") && <p>No approved submissions in this list.</p>}
+      {state.data.items.filter(item => !approvedOnly || item.status === "approved").map(item => <div className="list-row" key={item.id}><span><strong>{item.title}</strong> · {item.fileName} · {item.status}</span>{item.reviewNote && <span>{item.reviewNote}</span>}{item.status !== "withdrawn" && <button disabled={busy} onClick={async () => { setBusy(true); try { await request(`/api/seller/submissions/${item.id}/withdraw`, { method: "POST" }); state.reload(); setMessage("Submission withdrawn and file removed."); } catch (error) { setMessage(error instanceof Error ? error.message : "Withdrawal failed"); } finally { setBusy(false); } }}>Withdraw</button>}</div>)}
     </>}
     {message && <p role="status">{message}</p>}
   </section>;

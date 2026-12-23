@@ -92,7 +92,8 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const now = new Date().toISOString(), projectId = crypto.randomUUID(), correlationId = crypto.randomUUID();
       const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
       const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
-        VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+        SELECT ?,?,?,'queued',?,?,?,?,?,?,? WHERE ${liveGovernor}`).bind(projectId,plan.name,plan.module,identity.id,
+          identity.sessionId ?? null,correlationId,key,hash,now,now,identity.sessionId ?? null,identity.sessionId ?? null,identity.id)];
       if (rejected) statements.push(env.DB.prepare(`INSERT INTO orchestration_events
         VALUES(?,?,NULL,'rework_requested',?,?,?,?)`)
         .bind(crypto.randomUUID(),projectId,identity.id,correlationId,JSON.stringify(rejected),now));

@@ -1,0 +1,13 @@
+CREATE TABLE IF NOT EXISTS _rollback_guard (ok INTEGER NOT NULL CHECK(ok=1));
+DELETE FROM _rollback_guard;
+INSERT INTO _rollback_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM marketplace_listing_revisions) OR EXISTS(SELECT 1 FROM marketplace_listing_events) OR EXISTS(SELECT 1 FROM marketplace_opportunities) OR EXISTS(SELECT 1 FROM marketplace_opportunity_activity) THEN 0 ELSE 1 END;
+DROP TABLE _rollback_guard;
+DROP VIEW marketplace_public_media;
+DROP VIEW marketplace_current_listings;
+DROP TRIGGER marketplace_receive;
+DROP TRIGGER marketplace_publish;
+DROP TABLE marketplace_opportunity_activity;
+DROP TABLE marketplace_opportunities;
+DROP TABLE marketplace_listing_events;
+DROP TABLE marketplace_listing_revisions;
+DELETE FROM d1_migrations WHERE name='0059_marketplace_publications.sql';

@@ -4,6 +4,7 @@ import { AsyncState } from "../../components/AsyncState";
 import { useApi } from "../../hooks/useApi";
 import type { RegistrySnapshot } from "./types";
 import { CommandBar } from "./components/CommandBar";
+import { MiiPanel } from "./components/MiiPanel";
 import { EcosystemOverview } from "./components/EcosystemOverview";
 import { ModuleStatusPanel } from "./components/ModuleStatusPanel";
 import { ICVStatusPanel } from "./components/ICVStatusPanel";
@@ -33,6 +34,7 @@ export default function MissionControlPage() {
       </nav>
     </section>
     <AsyncState {...registries} retry={registries.reload} />
+    <MiiPanel />
     <div className="mission-grid mission-command-grid">
       <DeclaredTopologyPanel topology={registries.data?.topology} />
       <CommandBar />

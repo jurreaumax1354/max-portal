@@ -1,7 +1,7 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeEach, describe, expect, it } from "vitest";
-const bindings = env as unknown as { DB: D1Database; TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
+const bindings = env as unknown as { DB: D1Database; OTHER_DB: D1Database; TEST_MIGRATIONS: D1Migration[]; TEST_ROLLBACKS: Record<string, string> };
 beforeEach(async () => { await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS); });
 const exists = async (name: string) => !!await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
 describe("guarded D1 rollbacks", () => {
@@ -35,10 +35,11 @@ describe("guarded D1 rollbacks", () => {
     expect(await exists("bemax_command_events")).toBe(true);
   });
   it("refuses to discard seller submissions and review history", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0059_marketplace_publications"]!);
     await bindings.DB.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('rollback-seller','rollback-subject','Seller')").run();
     await bindings.DB.prepare(`INSERT INTO marketplace_seller_submissions(id,customer_id,request_key,request_hash,title,summary,category,price_minor,currency,file_name,file_bytes,content_sha256,content_base64,rights_confirmed)
       VALUES('rollback-submission','rollback-seller','request-key','hash','Title','Summary','art',0,'USD','test.txt',1,'hash','eA==',1)`).run();
-    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!)).rejects.toThrow(/CHECK/);
+    await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS["0036_marketplace_seller_submissions"]!)).rejects.toThrow(/CHECK constraint failed/);
     expect(await bindings.DB.prepare("SELECT id FROM marketplace_seller_submissions WHERE id='rollback-submission'").first()).not.toBeNull();
     await bindings.DB.prepare("DELETE FROM marketplace_seller_submission_events WHERE submission_id='rollback-submission'").run();
     await bindings.DB.prepare("DELETE FROM marketplace_seller_submissions WHERE id='rollback-submission'").run();
@@ -101,7 +102,37 @@ describe("guarded D1 rollbacks", () => {
     await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
     expect(await exists("bemax_conversation_projects")).toBe(true);
   });
+  it("keeps the publication schema and migration ledger when listing and enquiry history exist", async () => {
+    const db = bindings.OTHER_DB;
+    await applyD1Migrations(db, bindings.TEST_MIGRATIONS);
+    const down = bindings.TEST_ROLLBACKS["0059_marketplace_publications"]!;
+    await db.batch([
+      db.prepare("INSERT INTO customer_accounts(id,identity_subject,name) VALUES('listing-reviewer','listing-subject','Fixture')"),
+      db.prepare(`INSERT INTO marketplace_listing_revisions(listing_id,revision,source,submission_id,title,summary,
+        category,price_minor,currency,attribution,source_digest,media_id,media_digest,derivative,publisher)
+        VALUES('listing',1,'seller','sample','Sample','Summary','course',10,'USD','Seller','digest','media','digest',x'01','governor')`),
+      db.prepare(`INSERT INTO marketplace_opportunities(id,customer_id,listing_id,revision,request_key,submission,team,created_at)
+        VALUES('enquiry','listing-reviewer','listing',1,'fixture','{}','MAX-COMMERCE','2026-12-20')`),
+    ]);
+    await expect(db.exec(down)).rejects.toThrow(/CHECK constraint failed/);
+    expect(await db.prepare("SELECT count(*) AS n FROM marketplace_listing_events").first("n")).toBe(1);
+    expect(await db.prepare("SELECT count(*) AS n FROM marketplace_opportunity_activity").first("n")).toBe(1);
+    expect(await db.prepare("SELECT name FROM d1_migrations WHERE name='0059_marketplace_publications.sql'").first()).not.toBeNull();
+    await db.prepare("SELECT * FROM marketplace_current_listings").all();
+  });
+
+  it("rejects out-of-order submission rollbacks while the publication view depends on them", async () => {
+    for (const key of ["0036_marketplace_seller_submissions", "0051_marketplace_owner_submissions"]) {
+      await expect(bindings.DB.exec(bindings.TEST_ROLLBACKS[key]!)).rejects.toThrow(/CHECK constraint failed/);
+    }
+    await bindings.DB.prepare("SELECT * FROM marketplace_current_listings").all();
+  });
+
   it("removes empty new tables in reverse migration order", async () => {
+    await bindings.DB.exec(bindings.TEST_ROLLBACKS["0059_marketplace_publications"]!);
+    expect(await exists("marketplace_listing_revisions")).toBe(false);
+    expect(await bindings.DB.prepare("SELECT name FROM sqlite_master WHERE name='marketplace_current_listings'").first()).toBeNull();
+    expect(await bindings.DB.prepare("SELECT name FROM d1_migrations WHERE name='0059_marketplace_publications.sql'").first()).toBeNull();
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0052_research_assignment_revocation_reconciliation"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0050_max_layer_sequential_workflows"]!);
     await bindings.DB.exec(bindings.TEST_ROLLBACKS["0049_bemax_conversation_projects"]!);

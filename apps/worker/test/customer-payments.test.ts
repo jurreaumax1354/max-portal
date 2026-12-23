@@ -8,16 +8,22 @@ import type { Env } from "../src/types";
 
 const bindings = env as unknown as Env & { TEST_MIGRATIONS: D1Migration[]; TEST_PAYMENT_MIGRATIONS: D1Migration[] };
 const config = { DB: bindings.DB, STRIPE_SECRET_KEY: "sk_test_synthetic", MARKETPLACE_ORIGIN: "https://market.test" };
-const orderId = "6f3c9e8d-91f0-4521-8b46-77592dbe3ec1";
-const input = { orderId, customerId: `customer:${"a".repeat(64)}`, amount: 1299, currency: "USD", title: "Book", returnUrl: `https://market.test/account?order=${orderId}` };
+let orderId: string, sessionId: string;
+const fixture = (orderId:string) => ({ orderId, customerId: `customer:${"a".repeat(64)}`, amount: 1299, currency: "USD", title: "Book", returnUrl: `https://market.test/account?order=${orderId}` });
+let input: ReturnType<typeof fixture>;
 const checkout = (body: unknown = input, key = orderId, cfg = config) => worker.fetch(new Request("https://payments.internal/checkout", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify(body) }), cfg);
-const check = () => worker.fetch(new Request("https://payments.internal/payments/cs_test_123"), config);
+const check = () => worker.fetch(new Request(`https://payments.internal/payments/${sessionId}`), config);
 
 beforeAll(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
   await applyD1Migrations(bindings.DB, bindings.TEST_PAYMENT_MIGRATIONS);
 });
-beforeEach(async () => { await bindings.DB.prepare("DELETE FROM checkout_sessions").run(); });
+// Preserve the immutable sandbox ledger and its checkout foreign keys.
+beforeEach(() => {
+  orderId = crypto.randomUUID();
+  sessionId = "cs_test_" + orderId.replaceAll("-", "");
+  input = fixture(orderId);
+});
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Stripe test checkout", () => {
@@ -29,16 +35,19 @@ describe("Stripe test checkout", () => {
         expect(new Headers(init.headers).get("Idempotency-Key")).toBe(orderId);
         expect(form.get("line_items[0][price_data][unit_amount]")).toBe("1299");
         expect(form.get("success_url")).toBe(input.returnUrl);
-        return Response.json({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123", livemode: false });
+        return Response.json({ id: sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}`, livemode: false });
       }
       if (unavailable) return new Response(null, { status: 503 });
-      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1299, currency: "usd", status: "complete", payment_status: "paid", payment_intent: { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: mismatch || refunded === 1299, amount_refunded: refunded } } });
+      return Response.json({ id: sessionId, livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1299, currency: "usd", status: "complete", payment_status: "paid", payment_intent: { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: mismatch || refunded === 1299, amount_refunded: refunded } } });
     });
     vi.stubGlobal("fetch", upstream);
-    expect(await (await checkout()).json()).toMatchObject({ id: "cs_test_123" });
-    expect(await (await checkout()).json()).toMatchObject({ id: "cs_test_123" });
+    expect(await (await checkout()).json()).toMatchObject({ id: sessionId });
+    expect(await (await checkout()).json()).toMatchObject({ id: sessionId });
     expect(upstream).toHaveBeenCalledTimes(1);
-    expect(await (await check()).json()).toEqual({ orderId, amount: 1299, currency: "USD", status: "paid", testMode: true });
+    expect(await (await check()).json()).toEqual({
+      orderId, amount: 1299, currency: "USD", status: "paid", testMode: true,
+      sessionId: sessionId, captureId: "ch_fixture",
+    });
     for (refunded of [100, 100, 400]) {
       expect(await (await check()).json()).toMatchObject({ amount: 1299, status: "paid" });
     }
@@ -63,8 +72,8 @@ describe("Stripe test checkout", () => {
   });
 
   it("fails closed when Stripe evidence does not match", async () => {
-    await bindings.DB.prepare("INSERT INTO checkout_sessions(order_id,customer_id,amount,currency,title,return_url,created_at,session_id,session_url) VALUES (?,?,?,?,?,?,?,?,?)").bind(orderId, input.customerId, 1299, "USD", "Book", input.returnUrl, Date.now(), "cs_test_123", "https://checkout.stripe.com/c/pay/cs_test_123").run();
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ id: "cs_test_123", livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1, currency: "usd", payment_status: "paid" })));
+    await bindings.DB.prepare("INSERT INTO checkout_sessions(order_id,customer_id,amount,currency,title,return_url,created_at,session_id,session_url) VALUES (?,?,?,?,?,?,?,?,?)").bind(orderId, input.customerId, 1299, "USD", "Book", input.returnUrl, Date.now(), sessionId, `https://checkout.stripe.com/c/pay/${sessionId}`).run();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ id: sessionId, livemode: false, client_reference_id: orderId, metadata: { orderId }, amount_total: 1, currency: "usd", payment_status: "paid" })));
     expect((await check()).status).toBe(503);
   });
 
@@ -89,9 +98,9 @@ describe("Stripe test checkout", () => {
     vi.stubGlobal("fetch", vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") {
         createdOrder = new URLSearchParams(String(init.body)).get("client_reference_id")!;
-        return Response.json({ id: "cs_test_123", url: "https://checkout.stripe.com/c/pay/cs_test_123", livemode: false });
+        return Response.json({ id: sessionId, url: `https://checkout.stripe.com/c/pay/${sessionId}`, livemode: false });
       }
-      return Response.json({ id: "cs_test_123", livemode: false, client_reference_id: createdOrder, metadata: { orderId: createdOrder }, amount_total: 1299, currency: "usd", status: paid ? "complete" : "open", payment_status: paid ? "paid" : "unpaid", payment_intent: paid ? { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: refunded === 1299, amount_refunded: refunded } } : null });
+      return Response.json({ id: sessionId, livemode: false, client_reference_id: createdOrder, metadata: { orderId: createdOrder }, amount_total: 1299, currency: "usd", status: paid ? "complete" : "open", payment_status: paid ? "paid" : "unpaid", payment_intent: paid ? { livemode: false, status: "succeeded", latest_charge: { id: "ch_fixture", livemode: false, status: "succeeded", paid: true, amount: 1299, currency: "usd", captured: true, amount_captured: 1299, refunded: refunded === 1299, amount_refunded: refunded } } : null });
     }));
     const payments = { fetch: (url: string, init?: RequestInit) => worker.fetch(new Request(url, init), config) } as unknown as Fetcher;
     const marketEnv = { ...bindings, MARKETPLACE_ORIGIN: "https://market.test", ALLOWED_ORIGINS: "https://market.test", ENVIRONMENT: "staging", PAYMENTS: payments };
@@ -105,7 +114,10 @@ describe("Stripe test checkout", () => {
     expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: "pending" });
     expect(await (await market("/api/library")).json()).toEqual([]);
     paid = true;
-    expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: "paid" });
+    const receipt = await (await market(`/api/orders/${createdOrder}`)).json();
+    expect(receipt).toMatchObject({ status: "paid" });
+    expect(receipt).not.toHaveProperty("sessionId");
+    expect(receipt).not.toHaveProperty("captureId");
     for (refunded of [0, 100, 100, 400, 1299, 1299]) {
       const full = refunded === 1299;
       expect(await (await market(`/api/orders/${createdOrder}`)).json()).toMatchObject({ status: full ? "refunded" : "paid" });

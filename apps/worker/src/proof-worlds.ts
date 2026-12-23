@@ -1,6 +1,7 @@
 import { staffIdentity } from "./access.js";
 import { readObject } from "./customer-auth.js";
 import { providerConfig, routeProvider } from "./providers.js";
+import { liveWriter } from "./session-write.js";
 import { applyWorldAction, createProofWorld, guideResponse, worldSimulation, type ProofWorld, type WorldAction } from "../../../max-core/world/proof.js";
 import type { Env } from "./types.js";
 
@@ -27,6 +28,19 @@ function parseAction(raw: unknown): WorldAction | null {
 async function body(request: Request): Promise<Record<string, unknown> | Response> {
   try { return await readObject(request, 4096); }
   catch (error) { return json({ error: error instanceof Error && error.message === "Request is too large" ? "Request is too large" : "Expected a JSON object" }, error instanceof Error && error.message === "Request is too large" ? 413 : 400); }
+}
+
+export const proofWorldLimit = 20;
+
+export function prepareProofWorld(env: Env, id: string, actor: string, key: string,
+  worldName: string, playerName: string, sessionId: string | null = null) {
+  const world = createProofWorld(id, worldName, playerName);
+  return env.DB.prepare(`INSERT INTO proof_worlds(id,owner_id,request_key,world_name,player_name,state_json)
+    SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM proof_worlds WHERE owner_id=?)<?
+    AND ${liveWriter}
+    ON CONFLICT(owner_id,request_key) DO NOTHING`)
+    .bind(id, actor, key, worldName, playerName, JSON.stringify(world), actor, proofWorldLimit,
+      sessionId, sessionId, actor);
 }
 
 export async function proofWorldsApi(request: Request, env: Env): Promise<Response | null> {
@@ -56,10 +70,7 @@ export async function proofWorldsApi(request: Request, env: Env): Promise<Respon
     if (!/^[!-~]{8,255}$/.test(key)) return json({ error: "A valid Idempotency-Key is required" }, 400);
     const worldName = raw.name.trim(), playerName = raw.playerName.trim();
     const newId = crypto.randomUUID();
-    const world = createProofWorld(newId, worldName, playerName);
-    const result = await env.DB.prepare(`INSERT INTO proof_worlds(id,owner_id,request_key,world_name,player_name,state_json)
-      SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM proof_worlds WHERE owner_id=?)<20
-      ON CONFLICT(owner_id,request_key) DO NOTHING`).bind(newId, identity.id, key, worldName, playerName, JSON.stringify(world), identity.id).run();
+    const result = await prepareProofWorld(env, newId, identity.id, key, worldName, playerName, identity.sessionId ?? null).run();
     const saved = await env.DB.prepare("SELECT id,world_name,player_name,version,state_json FROM proof_worlds WHERE owner_id=? AND request_key=?").bind(identity.id, key).first<Row>();
     if (!saved) return json({ error: "World limit reached" }, 409);
     if (saved.world_name !== worldName || saved.player_name !== playerName) return json({ error: "Idempotency key was already used for different data" }, 409);

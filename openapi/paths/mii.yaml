@@ -1,0 +1,174 @@
+get:
+  summary: Read MAX MII state
+  description: Governor-only registry, commercial priority and up to 12 of the requesting Governor's execution receipts. Observations are dated and do not attest current deployment or commercial eligibility.
+  operationId: getMiiState
+  tags: [Governor]
+  x-implementation-status: implemented
+  x-required-role: Governor
+  x-contract-test: { path: /mii, status: 200 }
+  responses:
+    '200':
+      description: Registry, priority and recent executions.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [spaces, priority, recent]
+            properties:
+              spaces: { type: array, items: { type: object } }
+              runtime:
+                type: object
+                properties:
+                  targets: { type: array, items: { type: object } }
+                  unavailable: { type: array, items: { type: string } }
+                  truncated: { type: array, items: { type: string } }
+              priority: { type: object }
+              trace: { type: array, items: { type: object } }
+              academyQualification:
+                type: object
+                description: Private Academy designation and readiness snapshot. The recorded accountable owner and draft provenance do not verify legal ownership or grant release authority.
+                required: [candidateId, title, designation, provenance, technicalReadiness, evidenceReadiness, status]
+                properties:
+                  candidateId: { type: string }
+                  title: { type: string }
+                  designation:
+                    type: object
+                    required: [accountableOwner, authority, releaseAuthority, legalOwnershipVerified]
+                    properties:
+                      accountableOwner: { type: string }
+                      authority: { type: string }
+                      releaseAuthority: { type: string }
+                      legalOwnershipVerified: { type: boolean }
+                  provenance: { type: object }
+                  technicalReadiness: { type: string }
+                  evidenceReadiness: { type: string }
+                  status: { type: string }
+              academyFactory:
+                type: object
+                description: Observed Factory product and audit linkage. Registration never authorises release.
+                properties:
+                  candidateId: { type: string }
+                  state: { type: string, enum: [registered, unregistered, conflict] }
+                  productId: { type: [string, 'null'] }
+                  auditId: { type: [string, 'null'] }
+                  registeredAt: { type: [string, 'null'] }
+                  releaseAuthorised: { type: boolean, const: false }
+                  registrationAvailable: { type: boolean }
+              academyReviewHandling:
+                type: object
+                description: Read-only planning requirements. Does not grant access or appoint reviewers.
+                required: [access, destination, retention, reviewOutput]
+                properties:
+                  access: { type: string }
+                  destination: { type: string }
+                  retention: { type: string }
+                  reviewOutput: { type: string }
+              academyEvidenceRequests:
+                type: array
+                description: Private evidence status and access requirements for the nine WP003 gates. A located source or recorded designation is not an independent verification.
+                minItems: 9
+                maxItems: 9
+                items:
+                  type: object
+                  required: [gate, status, reviewer, reviewerDelegation, custodian, localBasis, sources, access, needed, reviewScope, progress]
+                  properties:
+                    gate: { type: string }
+                    status: { type: string, enum: [VERIFIED, LOCATED, MISSING, AUTHORITY_REQUIRED, NOT_APPLICABLE] }
+                    reviewer: { type: string }
+                    reviewerDelegation: { type: [string, 'null'] }
+                    custodian: { type: string }
+                    localBasis: { type: string }
+                    sources: { type: array, items: { type: string } }
+                    access: { type: string }
+                    needed: { type: string }
+                    reviewScope:
+                      type: object
+                      required: [candidateId, gate, originalRecord, minimumDisclosure, independentOf, verify]
+                      properties:
+                        candidateId: { type: string }
+                        gate: { type: string }
+                        originalRecord: { type: string }
+                        minimumDisclosure: { type: string }
+                        independentOf: { type: string }
+                        verify: { type: string }
+                    progress:
+                      type: object
+                      description: Independently recorded state for required original evidence. Repository provenance and supplied test packets do not advance these fields.
+                      required: [originalRecordId, access, evidenceReviewed, reviewerAppointed, reviewCompleted, gateVerified]
+                      properties:
+                        originalRecordId: { type: [string, 'null'] }
+                        access: { type: string, enum: [not-established] }
+                        evidenceReviewed: { type: boolean }
+                        reviewerAppointed: { type: boolean }
+                        reviewCompleted: { type: boolean }
+                        gateVerified: { type: boolean }
+              recent: { type: array, maxItems: 12, items: { type: object } }
+    '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+    '403': { $ref: ../openapi.yaml#/components/responses/Forbidden }
+post:
+  summary: Execute a registered MAX target command
+  description: Accepts a registered target with an optional BANG suffix. Named commands resolve to a frozen pair of inputs and use the canonical MII snapshot journal. This endpoint returns the compatible named receipt. Runtime targets use a registry prefix, such as PROJECT or ICV, followed by a colon and exact ID. ECOSYSTEM BANG runs the declared targets and up to 12 visible entries from each runtime registry in parallel with up to four active checks on loopback development or test only. An explicit MAX-VIRTUAL command can create a private proof world in that same environment; the ecosystem run can only inspect an existing proof. No hosted activation or commercial action is performed.
+  operationId: executeMiiCommand
+  tags: [Governor]
+  x-implementation-status: implemented
+  x-required-role: Governor
+  x-contract-test:
+    path: /mii
+    status: 201
+    body: { command: MAX-GEOS BANG }
+    headers: { Idempotency-Key: '00000000-0000-4000-8000-000000000000' }
+  parameters:
+    - name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+      description: Version 4 UUID scoped to the Governor and invocation across both MII entry points.
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [command]
+          additionalProperties: false
+          properties:
+            command: { type: string, maxLength: 160 }
+        example: { command: MAX-GEOS BANG }
+  responses:
+    '200':
+      description: Replayed execution receipt.
+    '201':
+      description: Execution receipt, including incomplete or blocked runs.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [run, replayed]
+            properties:
+              run:
+                type: object
+                required: [id, target, observedAt, status, results, priority]
+                properties:
+                  id: { type: string }
+                  target: { type: string }
+                  observedAt: { type: string, format: date-time }
+                  status: { type: string, enum: [blocked, partial, complete] }
+                  results: { type: array, items: { type: object } }
+                  priority: { type: object }
+                  next: { type: string }
+                  execution:
+                    type: object
+                    description: Coverage and per-target readiness for an ecosystem run.
+                    properties:
+                      batches: { type: integer, minimum: 1, description: Number of dispatches that started ready checks. }
+                      widestBatch: { type: integer, minimum: 1, maximum: 4, description: Peak simultaneous checks. }
+                      unavailableRegistries: { type: array, items: { type: string } }
+                      truncatedRegistries: { type: array, items: { type: string } }
+                      targets: { type: array, items: { type: object } }
+              replayed: { type: boolean }
+    '400': { description: Invalid command or idempotency key. }
+    '401': { $ref: ../openapi.yaml#/components/responses/Unauthorized }
+    '403': { $ref: ../openapi.yaml#/components/responses/Forbidden }
+    '404': { description: Unknown target. }
+    '409': { description: Conflicting command reference or world creation blocked. }
+    '503': { description: Execution could not be recorded. }

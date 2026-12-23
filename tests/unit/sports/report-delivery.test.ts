@@ -67,9 +67,17 @@ async function shop() {
   let edition = "",
     approved = "",
     entitled = false,
+    held = false,
     withdrawn = false;
   const env = {
     DB: {
+      withSession(mode: string) {
+        expect(mode).toBe("first-primary");
+        return { prepare(sql: string) {
+          expect(sql).toContain("commerce.exception.review:PERMANENT_HOLD");
+          return { first: async () => ({ clear: held ? 0 : 1 }) };
+        } };
+      },
       prepare(sql: string) {
         return {
           bind(...params: unknown[]) {
@@ -112,8 +120,12 @@ async function shop() {
             }
             if (sql.includes("INSERT INTO marketplace_downloads"))
               return {
-                run: async () =>
-                  audit.push("download:" + params.slice(1).join(":")),
+                all: async () => {
+                  expect(sql).toContain("RETURNING id");
+                  expect(sql).toContain("commerce.exception.review:PERMANENT_HOLD");
+                  if (!held) audit.push("download:" + params.slice(1).join(":"));
+                  return { results: held ? [] : [{ id: params[0] }] };
+                },
               };
             throw Error(sql);
           },
@@ -169,6 +181,7 @@ async function shop() {
       entitled = true;
       audit.push("grant");
     },
+    hold() { held = true; },
     refund() {
       order.status = "refunded";
     },
@@ -236,7 +249,7 @@ test("edition-bound fulfillment with repeat access and one synthetic fulfillment
     "download:buyer:pre-v1",
   ]);
 });
-test.each(["refund", "revoke", "withdraw"] as const)(
+test.each(["refund", "revoke", "withdraw", "hold"] as const)(
   "%s prevents new grants after access",
   async (change) => {
     const s = await shop();
@@ -246,7 +259,7 @@ test.each(["refund", "revoke", "withdraw"] as const)(
     expect((await s.get(s.account)).status).toBe(200);
     s[change]();
     expect((await s.get(s.account)).status).toBe(
-      change === "withdraw" ? 404 : 403,
+      change === "withdraw" ? 404 : change === "hold" ? 503 : 403,
     );
     expect(s.audit.filter((e) => e.startsWith("download"))).toHaveLength(1);
   },

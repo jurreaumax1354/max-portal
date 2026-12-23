@@ -25,17 +25,36 @@ export function sessionCookie(
   return `${name}=${value}; Path=/; HttpOnly; SameSite=None; Max-Age=${seconds}; Secure`;
 }
 
+// Independent staging only. Private operator binding; never take grants from
+// request claims. The issuer is fixed by the dedicated staging identity Worker.
+function customerDeadline(env: Env, id: string): number {
+  if (env.MARKETPLACE_DOMAIN !== "staging") return Number.MAX_SAFE_INTEGER;
+  try {
+    const grants: unknown = JSON.parse(env.MARKETPLACE_STAGING_TESTERS ?? "[]");
+    if (!Array.isArray(grants)) return 0;
+    const matches = grants.filter(g => g?.customer === id);
+    const [grant] = matches;
+    if (matches.length !== 1 || grant.revoked !== false ||
+        grant.environment !== "staging" || grant.project !== "MAX-MARKETPLACE" ||
+        !Number.isSafeInteger(grant.until)) return 0;
+    return grant.until;
+  } catch {
+    return 0;
+  }
+}
+
 export async function customer(
   request: Request,
   env: Env,
 ): Promise<Customer | null> {
   const token = cookie(request, "max_session");
   if (!/^[a-f0-9]{64}$/.test(token)) return null;
-  return env.DB.prepare(
+  const account = await env.DB.prepare(
     "SELECT c.id,c.name FROM customer_sessions s JOIN customer_accounts c ON c.id=s.customer_id WHERE s.token_hash=? AND s.expires_at>?",
   )
     .bind(await sha256(token), Date.now())
     .first<Customer>();
+  return account && customerDeadline(env, account.id) > Date.now() ? account : null;
 }
 
 export async function readObject(
@@ -196,6 +215,10 @@ export async function customerAuth(
   }
 
   const id = `customer:${await sha256(identity.subject)}`;
+  const deadline = customerDeadline(env, id);
+  if (deadline <= Date.now()) {
+    return Response.json({ error: "Sign-in unavailable" }, { status: 403 });
+  }
   const token = randomToken();
   await env.DB.batch([
     env.DB.prepare(
@@ -203,7 +226,7 @@ export async function customerAuth(
     ).bind(id, identity.subject, identity.name.trim()),
     env.DB.prepare("DELETE FROM customer_sessions WHERE expires_at<=?").bind(Date.now()),
     env.DB.prepare("INSERT INTO customer_sessions VALUES (?,?,?)").bind(
-      await sha256(token), id, Date.now() + 86_400_000,
+      await sha256(token), id, Math.min(deadline, Date.now() + 86_400_000),
     ),
   ]);
 

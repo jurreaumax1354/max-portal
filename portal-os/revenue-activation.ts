@@ -36,10 +36,10 @@ function moneyProduct(units: number, amount: number) {
   return total;
 }
 
-const qualificationGates = ["owner", "release", "rights", "demand", "distribution", "delivery",
+export const qualificationGates = ["owner", "release", "rights", "demand", "distribution", "delivery",
   "quote", "marketplace", "attribution"] as const;
 
-function releaseQualification(value: unknown, asOf: number, mode: string, expected: {
+export function releaseQualification(value: unknown, asOf: number, mode: string, expected: {
   operationId?: string; version?: string; digest?: string; ownerId: string | null;
   slug?: string; releaseId?: string; priceMinor?: number; currency?: string;
   project: string; creator?: string; marketplace: boolean;

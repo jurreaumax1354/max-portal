@@ -349,7 +349,7 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
           <StudyImport open={openStudy} />
           {worldDistrict ? <Link to="/max-chess">Open the full MAX-CHESS workspace ↗</Link> : <>
           <div className="chess-actions"><a href="#studio" onClick={() => setManualSeek(value => value + 1)}>Analyze this position</a><a href="#import-review">Prepare a review</a></div>
-          <SharePosition key={source} snapshot={snapshot} />
+          {!(["isolated-preview", "restricted-preview"].includes(import.meta.env.MODE)) && <SharePosition key={source} snapshot={snapshot} />}
           </>}
         </aside>
       </section>

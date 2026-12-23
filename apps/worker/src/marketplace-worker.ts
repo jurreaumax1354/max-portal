@@ -1,3 +1,4 @@
+import { customerStore } from "./marketplace-domain";
 import type { Env } from "./types";
 import { marketplaceApi, reconcilePayments } from "./marketplace";
 import { guardedCheckout, recoverAttempts } from "./marketplace-reconciliation";
@@ -53,9 +54,16 @@ async function proxyMissionControl(request: Request, env: Env): Promise<Response
     Accept: "application/json",
     Authorization: `Bearer ${env.SPORTS_TELEMETRY_TOKEN}`,
   });
-  return env.SPORTS_API.fetch(
-    new Request(targetUrl.toString(), { method: "GET", headers }),
+  const upstream = await env.SPORTS_API.fetch(
+    new Request(targetUrl.toString(), { method: "GET", headers, redirect: "manual" }),
   );
+  // Portal also returns staff activity, model diagnostics and internal headers.
+  // Project only the public preview fields, including on upstream failures.
+  const payload = upstream.ok ? await upstream.json<Record<string, unknown>>().catch(() => null) : null;
+  const health = payload?.systemHealth;
+  if (health !== "healthy" && health !== "degraded" && health !== "critical")
+    return Response.json({ error: "Sports preview unavailable" }, { status: 502 });
+  return Response.json({ systemHealth: health });
 }
 
 // The local migrations are installed as one batch. Refuse partial installation.
@@ -78,6 +86,7 @@ export default {
     env: Env,
     ctx: ExecutionContext,
   ) {
+    if (env.MARKETPLACE_DOMAIN || env.MARKETPLACE_DB) return; // No independent settlement authority yet.
     ctx.waitUntil(scheduledPayments(env));
   },
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -109,6 +118,12 @@ export default {
     if (!url.pathname.startsWith("/api/"))
       return Response.json({ error: "Not found" }, { status: 404, headers });
     try {
+      if (env.MARKETPLACE_DOMAIN || env.MARKETPLACE_DB) {
+        if (env.MARKETPLACE_CONTROL_KEY) return Response.json({ error: "Invalid customer domain" }, { status: 503, headers });
+        const db = await customerStore(env);
+        if (!db) return Response.json({ error: "Marketplace database unavailable" }, { status: 503, headers });
+        env = { ...env, DB: db };
+      }
       let response: Response;
       const checkout = request.method === "POST" && /^\/api\/orders\/[a-f0-9-]{36}\/checkout$/.test(url.pathname);
       const grant = request.method === "POST" && ["/api/downloads", "/api/downloads/grant"].includes(url.pathname);

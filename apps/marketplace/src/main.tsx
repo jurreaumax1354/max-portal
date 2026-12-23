@@ -1,3 +1,4 @@
+import { Cart } from "./components/Cart";
 import SportsReports from "./components/SportsReports";
 import { browseQuery, catalogSearch, collections, commerceReturn, isSlug, readBrowse } from "./world/commerce/catalog";
 import { lazy, Suspense, StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import {
 } from "react-router-dom";
 import { useApi } from "../../pages/src/hooks/useApi";
 import { ApiError, request, post, price, type Item } from "./api";
+import { SandboxBuyer,sandboxHandoff } from "./components/SandboxBuyer";
 import { orderId, parseReview, parseOrder, parseCheckout, type Review } from "./reviewed-offer";
 import { UnifiedHUD } from "./components/UnifiedHUD";
 import { SellerSubmissions } from "./components/SellerSubmissions";
@@ -303,7 +305,23 @@ function Catalog({ category = "products" }: { category?: string }) {
   );
 }
 
-function ReviewedPurchase({ release }: { release: string }) {
+function ShoppingCart({ customer, product }: { customer: string; product?: Item }) {
+  return <Cart key={customer} customer={customer} product={product}
+    purchase={(release, accepted) => <ReviewedPurchase key={release} release={release} accepted={accepted} />} />;
+}
+
+function CartPage() {
+  const account = useApi(accountLoad);
+  return <section className="panel">
+    <h1>Your cart</h1>
+    {account.loading ? <p role="status">Checking account…</p> :
+      account.error || !account.data ? <Link to="/account">Sign in to view your cart</Link> :
+      <ShoppingCart customer={account.data.id} />}
+  </section>;
+}
+
+function ReviewedPurchase({ release, accepted }: { release: string; accepted: () => void }) {
+  const [buyer,setBuyer]=useState<ReturnType<typeof sandboxHandoff>>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [message, setMessage] = useState("");
   const [order, setOrder] = useState<string>();
@@ -338,12 +356,16 @@ function ReviewedPurchase({ release }: { release: string }) {
   }
 
   async function checkout(id: string) {
-    const result = parseCheckout(await post<unknown>(`/api/orders/${id}/checkout`), id);
+    const raw=await post<unknown>(`/api/orders/${id}/checkout`);
+    const h=sandboxHandoff(raw,id);
+    if(h&&mounted.current){setOrder(id);setBuyer(h);return}
+    const result = parseCheckout(raw,id);
     if (!mounted.current) return;
     if (result) window.location.assign(result);
-    else setMessage("Payment confirmed. Open your library.");
+    else { setMessage("Payment confirmed. Open your library."); accepted(); }
   }
 
+  if(buyer&&order)return <SandboxBuyer order={order} handoff={buyer}/>;
   return <section aria-label="Purchase">
     {review ? <>
       <h3>Review offer</h3>
@@ -356,7 +378,7 @@ function ReviewedPurchase({ release }: { release: string }) {
         setOrder(result.id);
         setReview(null);
         setCanContinue(false);
-        if (result.status === "paid") setMessage("Open your library to access this product.");
+        if (result.status === "paid") { setMessage("Open your library to access this product."); accepted(); }
         else if (result.status === "pending" && !result.replayed) await checkout(result.id);
         else setMessage("Check your saved order before continuing.");
       })}>Accept offer</button>{" "}
@@ -427,11 +449,10 @@ function Product() {
               {state.data.revision ? <>
                 <p>Enquiry only · Revision {state.data.revision}</p>
                 {account.data && !account.error ? <ListingInterest key={account.data.id+":"+state.data.id+":"+state.data.revision}
-                  listingId={state.data.id} revision={state.data.revision} submit={input => post("/api/marketplace/interests",input)} />
+                  course={state.data.type === "course"} listingId={state.data.id} revision={state.data.revision} submit={input => post("/api/marketplace/interests",input)} />
                   : <Link to={"/account?returnTo="+encodeURIComponent("/product/"+slug)}>Sign in to enquire</Link>}
               </> : <>
-              {!state.data.previewOnly && account.data && !account.error && <ReviewedPurchase
-                key={JSON.stringify([account.data.id, slug, state.data.id])} release={state.data.id} />}
+              {!state.data.previewOnly && account.data && !account.error && <ShoppingCart customer={account.data.id} product={state.data} />}
               {state.data.previewOnly && <p>Sample preview only; this item cannot be purchased.</p>}
               <p>
                 {(!account.data || account.error) && !state.data.previewOnly && <><Link to={`/account?returnTo=${encodeURIComponent(`/product/${encodeURIComponent(slug ?? "")}`)}`}
@@ -650,6 +671,7 @@ function Orders({ orderRef, onSelect, onExpired }: {
       {orders && (order ? <p role="status">{order.title || "Order"} · {status(order.status)}<br />
         Order reference: {order.id}</p>
         : <p role="status">Order not found in this account’s recent history. (ORDER_NOT_AVAILABLE)</p>)}
+      {order?.status==="pending" && new URLSearchParams(window.location.search).has("PayerID") && <SandboxBuyer order={order.id}/>}
       {order?.status === "pending" && <p>Payment is not confirmed. Reload your saved history before trying again. If you already submitted payment, do not start another checkout.</p>}
       {(order?.status === "failed" || order?.status === "cancelled") && <p>Checkout did not complete. Check for a charge before reviewing the offer again. If a charge appears, contact support with this reference.</p>}
       {order?.status === "refunded" && <p>This order is marked refunded. Check with your payment provider for the credit.</p>}
@@ -845,13 +867,15 @@ function MarketplaceExperience() {
   return <>
     {!immersiveRoute && <Suspense fallback={null}><MarketplaceWorld staticBackdrop={!worldOpen} active={worldOpen} onOpen={openDestination} onBrowse={() => { navigate("/"); setWorldOpen(false); }} /></Suspense>}
     <div className={`marketplace-shell ${!immersiveRoute && worldOpen ? "world-open" : ""}`}>
+      {import.meta.env.MODE === "restricted-preview" && <div className="preview-banner" role="region" aria-label="Preview notice">Restricted local preview · Test identities and test orders only. No payments.</div>}
+      {import.meta.env.MODE === "isolated-preview" && <div className="preview-banner" role="region" aria-label="Preview notice">Local preview · Sign-in and purchases are unavailable.</div>}
       {import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true" && <div className="preview-banner" role="region" aria-label="Preview notice">SAMPLE PREVIEW · Content and account activity are fictional.</div>}
       <a className="skip" href="#main" onClick={() => setWorldOpen(false)}>
         Skip to content
       </a>
       <header onClick={event => { if ((event.target as HTMLElement).closest("a")) setWorldOpen(false); }}>
         <Link className="logo" to="/">
-          MAX<span>DISCOVER YOUR NEXT</span>
+          MAX<span>MARKETPLACE</span>
         </Link>
         <nav aria-label="Main navigation">
           {categories.filter(([slug]) => !immersiveRoute || slug !== "art").map(([slug, title]) => (
@@ -867,6 +891,7 @@ function MarketplaceExperience() {
         {!immersiveRoute && <button className="world-return" type="button" onClick={() => { setWorldOpen(value => !value); window.scrollTo(0, 0); }}>{worldOpen ? "Return to page" : "Explore 3D world"}</button>}
         <div className="account-nav">
           <Link to="/sell">Sell</Link>
+          <Link to="/cart">Cart</Link>
           <Link to="/library">Library</Link>
           <Link to="/account" state={accountState} className="account-link">
             Account ↗
@@ -894,6 +919,7 @@ function MarketplaceExperience() {
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />
           {sportsPreview && <Route path="sports/reports" element={<SportsReports />} />}
+          <Route path="cart" element={<CartPage />} />
           <Route path="library" element={<Library />} />
           <Route path="downloads" element={<Downloads />} />
           <Route path="account" element={<Account />} />

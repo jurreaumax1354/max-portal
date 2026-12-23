@@ -1,3 +1,4 @@
+import report from "../../scripts/marketplace-evidence.sql?raw";
 import { applyD1Migrations, createExecutionContext, env } from "cloudflare:test";
 import { beforeAll, expect, it, vi } from "vitest";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -226,4 +227,38 @@ it("bounds concurrent review issuance, prunes stale rows and retains accepted re
   expect(await db.prepare("SELECT ref_hash FROM marketplace_offer_reviews WHERE ref_hash=?").bind(await sha256(ref)).first()).toBeNull();
   expect(await (await f.accept(ref)).json()).toMatchObject({status:"paid",replayed:true});
   expect(f.provider).not.toHaveBeenCalled();
+});
+
+it("keeps synthetic scheduled and withdrawn releases out of discovery and invalidates old quotes", async () => {
+  const f = await fixture();
+  const setPublication = (date: string) => db.prepare(
+    "UPDATE marketplace_releases SET published_at=? WHERE id=?",
+  ).bind(date, f.release).run();
+  const hidden = async () => {
+    expect((await f.call("/api/products/" + f.release)).status).toBe(404);
+    expect((await f.call("/api/creators/" + f.creator)).status).toBe(404);
+    const page = await (await f.call("/api/media")).json<{ items: { id: string }[] }>();
+    expect(page.items.some(item => item.id === f.release)).toBe(false);
+    expect((await f.review()).ok).toBe(false);
+  };
+  await setPublication("2999-01-01");
+  await hidden();
+  await setPublication("2020-01-01");
+  expect((await f.call("/api/products/" + f.release)).status).toBe(200);
+  const ref = await f.quote();
+  await db.prepare("UPDATE marketplace_releases SET withdrawn_at=CURRENT_TIMESTAMP WHERE id=?").bind(f.release).run();
+  await hidden();
+  expect((await f.accept(ref)).status).toBe(409);
+  expect(f.provider).not.toHaveBeenCalled();
+});
+
+it("reports synthetic reviewed free access separately from paid orders and actual delivery", async () => {
+  const f = await fixture(0);
+  expect((await f.accept(await f.quote())).status).toBe(201);
+  const rows = await db.prepare(report).all<{ reference: string; observations: string }>();
+  const row = rows.results.find(item => item.reference === f.release)!;
+  expect(JSON.parse(row.observations)).toMatchObject({
+    reviewedOrders: 1, free: 1, paidNonzero: 0, successfulResolutions: 0, creatorId: f.creator,
+  });
+  expect(JSON.stringify(row)).not.toContain(f.buyer);
 });
