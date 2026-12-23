@@ -43,7 +43,7 @@ export function LocalCheckpoint() {
     return () => pending.current?.abort();
   }, [search]);
   return (
-    <section aria-label="Local workspace history">
+    <section className="bemax-local-history" aria-label="Local workspace history">
       <form
         onSubmit={(event) => {
           event.preventDefault();
