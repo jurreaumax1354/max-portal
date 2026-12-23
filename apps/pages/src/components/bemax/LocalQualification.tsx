@@ -1,9 +1,10 @@
+import { LocalCheckpoint } from "./LocalCheckpoint";
 import { useCallback, useState } from "react";
 import { api } from "../../api/client";
 import { useApi } from "../../hooks/useApi";
 
 type Proposal = {
-  area: boolean; handoff: string | null; evidence: unknown;
+  recipient:string; writer:boolean; area: boolean; handoff: string | null; evidence: unknown;
   id: string; state: string; operands: [number, number]; actionable: boolean; message: string | null;
 };
 
@@ -23,17 +24,18 @@ export function LocalQualification({ conversationId }: { conversationId: string 
   }
   return <section aria-label="Local execution proposals">
     <h3>Synthetic execution</h3>
+    <LocalCheckpoint />
     {error && <p role="alert">The local proposal service is unavailable.</p>}
     {!error && data && data.length === 0 && <p>Ask about two groups of crates, or try “What is the area of a 3 by 5 metre rectangle?”</p>}
     {!error && data?.map(plan => <div key={plan.id}>
-      <p role="status">{plan.state.charAt(0).toUpperCase() + plan.state.slice(1)} · {plan.area ? `Calculate and check the area of a ${plan.operands[0]} by ${plan.operands[1]} metre rectangle.` : `Count ${plan.operands[0]} and ${plan.operands[1]} crates.`}</p>
+      <p role="status">{plan.state.charAt(0).toUpperCase() + plan.state.slice(1)} · {plan.area ? `Calculate and check the area of a ${plan.operands[0]} by ${plan.operands[1]} metre rectangle.${plan.writer?" Draft a report after approval.":""}` : `Count ${plan.operands[0]} and ${plan.operands[1]} crates.`}</p>
       {plan.message && <p aria-live="polite">{plan.message}</p>}
       {plan.evidence != null && <details><summary>Inspect execution evidence</summary>
         <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(plan.evidence,null,2)}</pre>
       </details>}
       {plan.actionable && <>
         {plan.handoff ?
-        <button type="button" disabled={pending} onClick={() => void decide(plan.id, "handoff",plan.handoff!)}>Approve handoff to Review</button> :
+        <button type="button" disabled={pending} onClick={() => void decide(plan.id, "handoff",plan.handoff!)}>Approve handoff to {plan.recipient}</button> :
         <button type="button" disabled={pending} onClick={() => void decide(plan.id, "confirm")}>{plan.area?"Confirm calculation":"Confirm and count"}</button>}{" "}
         <button type="button" disabled={pending} onClick={() => void decide(plan.id, "reject")}>Reject proposal</button>{" "}
         <button type="button" disabled={pending} onClick={() => void decide(plan.id, "cancel")}>Cancel proposal</button>

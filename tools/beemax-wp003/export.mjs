@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const [, , requestText, destination] = process.argv;
 if (!requestText || !destination) throw new Error("Pass the exact synthetic request and an output directory");
-const { governor } = JSON.parse(await readFile(join(homedir(), ".beemax-wp004-fixture/credentials.json"), "utf8"));
+const { governor } = JSON.parse(await readFile(join(homedir(), ".beemax-wp005-fixture/credentials.json"), "utf8"));
 async function get(path, init) {
   const response = await fetch("http://127.0.0.1:8787" + path, init);
   if (!response.ok) throw new Error(`Local evidence request failed: ${response.status}`);

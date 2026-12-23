@@ -8,15 +8,25 @@ import { replay, taskFor, type Evidence } from "../../tools/beemax-wp003/replay"
 import { resolveHost, type LocalEnv, type Plan } from "../../tools/beemax-wp003/host";
 
 const bindings = env as unknown as LocalEnv & { TEST_MIGRATIONS: D1Migration[]; TEST_RUNTIME_SEED: string };
-const fixture = { ...bindings, ENV:"wp003-local", ENVIRONMENT:"wp003-local",
+// Isolate-local test double; supervisor storage has a separate process test.
+const archive=new Map<string,string>();
+const CUSTODY={async fetch(url:string,init:RequestInit){
+  if(init.method==="POST"){
+    if(archive.has(url)) return new Response(null,{status:409});
+    archive.set(url,String(init.body));
+  }
+  return new Response(archive.get(url));
+}} as unknown as Fetcher;
+const fixture = { CUSTODY, ...bindings, ENV:"wp003-local", ENVIRONMENT:"wp003-local",
   WP003_LOCAL:"synthetic-crates-v1", WP003_HOST:"enabled", STAFF_JWT_SECRET:"wp003-fixture-signing-key-not-for-production",
   PROJECT_ICV_EMBEDDED_ENABLED:"false", RESEARCH_SOURCE_EMBEDDED_ENABLED:"false" };
 beforeAll(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
   await bindings.DB.exec(bindings.TEST_RUNTIME_SEED);
+  await bindings.DB.prepare("CREATE TABLE wp005_pages(owner TEXT PRIMARY KEY,proposal TEXT NOT NULL,active TEXT NOT NULL)").run();
   await bindings.DB.prepare(schema).run();
   await bindings.DB.prepare(validation).run();
-  await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id IN ('analysis-icv','review-icv')").run();
+  await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id IN ('analysis-icv','review-icv','writer-icv')").run();
 });
 
 async function call(path: string, token?: string, body?: unknown, overrides: Partial<LocalEnv> = {}, key = crypto.randomUUID()) {
@@ -143,9 +153,9 @@ it("refuses execution for an inactive unit and never publishes a success", async
 let rectangleSession: Promise<string> | undefined;
 const governor = () => rectangleSession ??= login();
 
-async function rectangle(owner: string) {
+async function rectangle(owner: string, report=false) {
   const { id:conversationId } = await (await call("/api/bemax/conversations",owner,{title:"Rectangle"})).json() as {id:string};
-  const response = await call("/api/bemax/chat",owner,{conversationId,message:"What's the area of a 9 by 13 metre rectangle?"});
+  const response = await call("/api/bemax/chat",owner,{conversationId,message:report?"Write a report on the area of a 9 by 13 metre rectangle.":"What's the area of a 9 by 13 metre rectangle?"});
   expect(await response.json()).toMatchObject({response:expect.stringContaining("9 by 13")});
   const path = "/api/local-beemax-wp003/"+conversationId;
   const read = async () => (await (await call(path,owner)).json() as Array<{id:string;handoff:string;state:string;evidence:Evidence}>)[0]!;
@@ -212,4 +222,67 @@ it("fails closed when Review loses its registration before handoff",async()=>{
   } finally {
     await fixture.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id='review-icv'").run();
   }
+});
+
+it("requires distinct approvals for Review and Writer and refuses a caller-selected tool",async()=>{
+  const token=await governor();
+  const t=await rectangle(token,true);
+  await t.decide("confirm");
+  const first=await t.read();
+  expect(first.state).toBe("handoff");
+  for (const extra of [{recipient:"writer-icv"},{tool:"outside"}])
+    expect((await call(t.path,token,{action:"handoff",id:t.id,resultId:first.handoff,...extra})).status).toBe(400);
+  await t.decide("handoff",first.handoff);
+  const review=await t.read();
+  expect(review).toMatchObject({state:"handoff",recipient:"Writer"});
+  expect((await t.decide("handoff",first.handoff)).status).toBe(409);
+  await t.decide("handoff",review.handoff);
+  const end=await t.read();
+  expect(end).toMatchObject({state:"verified",evidence:{assignment:{icvId:"writer-icv"}}});
+  expect(replay(end.evidence)).toBe(117);
+});
+
+it("refuses active permission removal and lease revocation before persistence",async()=>{
+  const token=await governor();
+  for(const kind of ["permission","lease"]){
+    const t=await rectangle(token);
+    let reached=false;
+    const BARRIER={async fetch(url:string){
+      if(url.endsWith("/computed")){
+        reached=true;
+        await fixture.DB.prepare(kind==="permission"?
+          "UPDATE icv_registry SET permissions='[]' WHERE id='analysis-icv'":
+          "UPDATE orchestration_steps SET lease_expires_at='2000-01-01' WHERE status='running'").run();
+      }
+      return new Response("ok");
+    }} as unknown as Fetcher;
+    try {
+      await call(t.path,token,{action:"confirm",id:t.id},{BARRIER});
+      expect(reached).toBe(true);
+      expect(await t.read()).toMatchObject({state:"failed",evidence:null});
+    } finally {
+      await fixture.DB.prepare(`UPDATE icv_registry SET permissions='["read"]' WHERE id='analysis-icv'`).run();
+    }
+  }
+});
+
+it("keeps Portal home separate from exact last checkpoint across threads and earlier visits",async()=>{
+  const token=await governor();
+  const where=(body:unknown)=>call("/api/local-checkpoint",token,body);
+  expect(await (await where({command:"OPEN PORTAL"})).json()).toEqual({href:"/"});
+  expect((await where({page:"missing"})).status).toBe(404);
+  const first=await propose(token,18,21);
+  const second=await propose(token,30,50);
+  for(const t of [first,second]){
+    await call(t.path,token,{id:t.id,action:"confirm"});
+    expect(await (await where({command:"OPEN LAST"})).json()).toMatchObject({
+      page:t.id,conversation:t.conversationId,project:expect.any(String),node:expect.any(String),
+      checkpoint:expect.any(String),href:"/portal/bemax?checkpoint="+t.id,
+    });
+  }
+  await where({page:first.id});
+  await where({command:"OPEN PORTAL"});
+  expect(await (await where({command:"OPEN LAST"})).json()).toMatchObject({page:first.id,output:expect.stringContaining("39 crates")});
+  archive.delete("https://custody.internal/"+first.id+"-analysis");
+  expect((await where({command:"OPEN LAST"})).status).toBe(503);
 });

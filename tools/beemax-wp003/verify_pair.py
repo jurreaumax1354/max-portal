@@ -31,7 +31,7 @@ def step(packet, scope):
 
 def area(packet):
     p, g, parent, handoff = (packet[k] for k in ("proposal", "approval", "parent", "transfer"))
-    m = re.fullmatch(r"what(?: is|'s) the area of a ([0-9]{1,3}) by ([0-9]{1,3}) met(?:re|er) rectangle[?.]?",
+    m = re.fullmatch(r"(?:what(?: is|'s)|write a report on) the area of a ([0-9]{1,3}) by ([0-9]{1,3}) met(?:re|er) rectangle[?.]?",
                      p["request"], re.I)
     require(m and p["operands"] == list(map(int, m.groups())) and
             all(type(n) is int and n > 0 for n in p["operands"]), "dimensions")

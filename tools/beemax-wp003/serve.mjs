@@ -1,4 +1,5 @@
 // Runs only a disposable local D1 and the synthetic Worker. No Wrangler environment.
+import { custodian } from "./custody.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
@@ -7,7 +8,15 @@ import { build } from "esbuild";
 import { readD1Migrations } from "@cloudflare/vitest-plugin";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
-const state = join(homedir(), ".beemax-wp004-fixture");
+const trial = process.env.WP005_TRIAL;
+if (trial && !/^[a-z0-9-]{1,40}$/.test(trial)) throw new Error("Invalid trial name");
+const state = join(homedir(), ".beemax-wp005-fixture"+(trial?"-"+trial:""));
+const checkpoint = async point => {
+  if (trial && point===process.env.WP005_INTERRUPT) {
+    console.log("BARRIER:"+point);
+    await new Promise(()=>{});
+  }
+};
 await mkdir(state, { recursive: true, mode: 0o700 });
 const privateFile = join(state, "credentials.json");
 try {
@@ -21,7 +30,10 @@ await build({ entryPoints:["tools/beemax-wp003/worker.ts"], outfile:bundle, bund
 const mf = new Miniflare(convertV4MiniflareOptions({
   host:"127.0.0.1", port:8787, resourcePersistencePath:join(state,"d1"), cf:false,
   workers:[{ name:"wp003", modules:true, scriptPath:bundle, modulesRoot:dirname(bundle), compatibilityDate:"2026-10-26",
-    compatibilityFlags:["nodejs_compat"], d1Databases:{ DB:"beemax-wp003-disposable" }, bindings:{
+    compatibilityFlags:["nodejs_compat"], serviceBindings:{
+      CUSTODY:await custodian(join(state,"retained"),checkpoint),
+      ...(trial ? {BARRIER:async request=>{await checkpoint(new URL(request.url).pathname.slice(1));return new Response("ok");}} : {}),
+    }, d1Databases:{ DB:"beemax-wp003-disposable" }, bindings:{
     ENV:"wp003-local", ENVIRONMENT:"wp003-local", WP003_LOCAL:"synthetic-crates-v1", WP003_HOST:"enabled",
     STAFF_JWT_SECRET:jwt, STAFF_CREDENTIALS:JSON.stringify([{
       id:"wp003-governor", role:"Governor", tokenSha256:createHash("sha256").update(governor).digest("hex"),
@@ -35,10 +47,13 @@ try {
     for (const m of await readD1Migrations("apps/worker/d1/migrations"))
       await db.batch(m.queries.map(query => db.prepare(query)));
     await db.exec(await readFile("apps/worker/d1/runtime-icv-seed.sql","utf8"));
-    await db.prepare("UPDATE icv_registry SET status='active',updated_by='wp003-governor' WHERE id IN ('analysis-icv','review-icv')").run();
+    await db.prepare("UPDATE icv_registry SET status='active',updated_by='wp003-governor' WHERE id IN ('analysis-icv','review-icv','writer-icv')").run();
     await db.prepare(await readFile("tools/beemax-wp003/schema.sql","utf8")).run();
   }
   await db.prepare(await readFile("tools/beemax-wp003/validation.sql","utf8")).run();
+  // One local runner owns this disposable DB. Never redispatch an interrupted claim.
+  await db.prepare("UPDATE wp003_plans SET state='blocked',message='Interrupted; inspect recorded evidence. No retry.' WHERE state='executing'").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS wp005_pages(owner TEXT PRIMARY KEY,proposal TEXT NOT NULL,active TEXT NOT NULL)").run();
   console.log("Synthetic BEEMAX Worker ready at http://127.0.0.1:8787/wp003-health");
 } catch (error) { await mf.dispose(); throw error; }
 for (const signal of ["SIGTERM","SIGINT"]) process.once(signal, async () => { await mf.dispose(); process.exit(0); });

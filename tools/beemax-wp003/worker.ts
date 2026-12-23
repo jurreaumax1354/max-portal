@@ -7,8 +7,8 @@ import { ConversationRepository } from "../../apps/worker/src/bemax/conversation
 import { ChatTurn, chatTurnId } from "../../apps/worker/src/bemax/conversation/turn";
 import { liveWriter } from "../../apps/worker/src/session-write";
 import { operationHash } from "../../apps/worker/src/project-evidence";
-import { configured, currentGovernor, resolveHost, type LocalEnv, type Plan } from "./host";
-import { areaModel, dimensions, inputsFor, model, replay, stepFor, type Evidence } from "./replay";
+import { barrier, configured, currentGovernor, resolveHost, type LocalEnv, type Plan } from "./host";
+import { areaModel, dimensions, inputsFor, model, replay, reportRequested, transferKey, unitFor, stepFor, type Evidence } from "./replay";
 
 const local = "/api/local-beemax-wp003";
 const json = (body: unknown, status = 200) =>
@@ -24,6 +24,8 @@ function interpret(prompt: string): [number, number] | null {
 const byId = (env: LocalEnv, id: string) => env.DB.prepare("SELECT * FROM wp003_plans WHERE id=?").bind(id).first<Plan>();
 const view = (plan: Plan, sessionId: string) => ({
   id: plan.id, state: plan.state, operands: [plan.left_count, plan.right_count],
+  writer: reportRequested(plan.prompt),
+  recipient: plan.state==="handoff" && plan.evidence && JSON.parse(plan.evidence).parent ? "Writer":"Review",
   area: !!dimensions(plan.prompt),
   handoff: plan.state==="handoff" && plan.evidence ? JSON.parse(plan.evidence).result.id : null,
   actionable: ["proposed","handoff"].includes(plan.state) && plan.expires_at > Date.now() && plan.session_id === sessionId,
@@ -44,7 +46,7 @@ async function propose(request: Request, env: LocalEnv, owner: string, session: 
   const id = await chatTurnId(owner, conversationId, key);
   const turn = new ChatTurn(env.DB, owner, conversationId, id, session, message.trim(), false);
   const saved = await turn.replay();
-  if (saved) return json(saved);
+  if (saved) return json({...saved,replayed:true,proposalId:id});
   const area = dimensions(message);
   const operands = area ?? interpret(message);
   if (!operands) return json({ error: "I could not identify the two crate counts. Try asking how many crates you have if you combine two groups." }, 422);
@@ -57,12 +59,12 @@ async function propose(request: Request, env: LocalEnv, owner: string, session: 
   if (!plan || plan.session_id !== session || plan.prompt !== message.trim())
     return json({ error: "The proposal no longer matches this request or session." }, 409);
   await turn.begin();
-  return json(await turn.complete({ response: area ? `I can calculate the area of your ${a} by ${b} metre rectangle. After Analysis, you decide whether to send the result to Review for checking.` : briefing(a,b), confidence: 0, memoriesUsed: [] }));
+  return json(await turn.complete({ response: area ? `I can calculate the area of your ${a} by ${b} metre rectangle. After Analysis, you decide whether to send the result to Review for checking.${reportRequested(message)?" Writer needs separate approval to draft a report.":""}` : briefing(a,b), confidence: 0, memoriesUsed: [] }));
 }
 
 async function packet(env: LocalEnv, plan: Plan, projectId: string, parent?:Evidence, approved=false): Promise<Evidence> {
   const area = dimensions(plan.prompt);
-  const step = stepFor(plan.prompt,plan.left_count,plan.right_count,!!parent);
+  const step = stepFor(plan.prompt,plan.left_count,plan.right_count,!!parent,!!parent?.parent);
   const expectedModel = area ? areaModel : model;
   const project = await env.DB.prepare(`SELECT g.id approvalId,g.actor,g.request_key requestKey,g.created_at approvedAt,
     s.id stepId,s.workflow_id workflowId,s.assignment_id assignmentId,s.icv_id icvId,s.attempts,
@@ -108,6 +110,14 @@ async function packet(env: LocalEnv, plan: Plan, projectId: string, parent?:Evid
   };
 }
 
+async function retain(env:LocalEnv,e:Evidence,write=false) {
+  if (!env.CUSTODY) throw new Error("Custody unavailable");
+  const raw = JSON.stringify(e);
+  const response = await env.CUSTODY.fetch("https://custody.internal/"+e.proposal.id+"-"+e.host.scope,
+    write?{method:"POST",body:raw}:{method:"GET"});
+  if (!response.ok || await response.text()!==raw) throw new Error("Custody mismatch");
+}
+
 async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: ExecutionContext) {
   let stage = "Project creation";
   try {
@@ -123,13 +133,18 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
     let parent: Evidence | undefined;
     if (projectId) {
       stage = "Analysis evidence verification";
-      parent = await packet(env,plan,projectId);
+      const prior:Evidence = JSON.parse(plan.evidence!);
+      const first = await packet(env,plan,projectId,undefined,!!prior.parent);
+      await retain(env,first);
+      parent = prior.parent ? await packet(env,plan,projectId,first) : first;
+      if (prior.parent) await retain(env,parent);
       replay(parent);
       if (!area || JSON.stringify(parent)!==plan.evidence) throw new Error("Intermediate result changed");
     } else {
       const init = await projectsApi(action("/api/projects", "wp003-create-" + plan.id, {
         name:area?"Synthetic rectangle":"Synthetic crate count", module:"wp003-fixture",
-        steps:area?[step,stepFor(plan.prompt,plan.left_count,plan.right_count,true)]:[step],
+        steps:area?[step,stepFor(plan.prompt,plan.left_count,plan.right_count,true),
+          ...(reportRequested(plan.prompt)?[stepFor(plan.prompt,plan.left_count,plan.right_count,true,true)]:[])]:[step],
       }), env, ctx);
       if (!init?.ok) throw new Error("Creation rejected");
       projectId = (await init.json() as { id: string }).id;
@@ -137,6 +152,7 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
       await env.DB.prepare("UPDATE wp003_plans SET project_id=? WHERE id=? AND state='executing' AND project_id IS NULL")
         .bind(projectId, plan.id).run();
     }
+    await barrier(env,"authorized");
     stage = "Trusted host";
     const host = resolveHost(env, request, { ...plan, project_id:projectId }, ctx,parent);
     if (!host || !await currentGovernor(request, env, plan)) throw new Error("Host or authority unavailable");
@@ -145,7 +161,7 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
     const jobs: Promise<unknown>[] = [];
     const stageContext = { waitUntil(job: Promise<unknown>) { jobs.push(job); } } as ExecutionContext;
     const start = await projectsApi(parent
-      ? action(`/api/projects/${projectId}/steps/${parent.assignment.stepId}/review`, "handoff-"+plan.id,
+      ? action(`/api/projects/${projectId}/steps/${parent.assignment.stepId}/review`, transferKey(parent),
         {decision:"approved",reason:"Governor confirmed local check of "+parent.result.id})
       : action(`/api/projects/${projectId}/start`, "wp003-start-" + plan.id, {}),
       { ...env, PROJECT_ICV_EXECUTOR:host, PROJECT_ICV_MODEL:expectedModel, PROJECT_ICV_PROVIDER_ID:"workers-ai" }, stageContext);
@@ -156,20 +172,23 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
       .bind(projectId).first();
     if (!completed) throw new Error("No completed executor receipt");
     stage = "Result persistence";
-    if (parent && JSON.stringify(await packet(env,plan,projectId,undefined,true))!==plan.evidence)
+    if (parent && JSON.stringify(await packet(env,plan,projectId,parent.parent,true))!==plan.evidence)
       throw new Error("Parent changed");
     const evidence = await packet(env, plan, projectId,parent);
     stage = "Independent replay";
     const count = replay(evidence);
+    stage = "Evidence custody";
+    await retain(env,evidence,true);
+    await barrier(env,"persisted");
     stage = "Conversation publication";
     if (!await currentGovernor(request, env, plan)) throw new Error("Session changed");
-    if (area && !parent) {
+    if (area && (!parent || (!parent.parent && reportRequested(plan.prompt)))) {
       await env.DB.prepare(`UPDATE wp003_plans SET state='handoff',evidence=?,message=?
         WHERE id=? AND state='executing'`).bind(JSON.stringify(evidence),
-        `Analysis calculated ${count} square metres. Approve sending this result to Review for a local check?`,plan.id).run();
+        parent ? `Review checked ${count} square metres. Send this checked result to Writer for a report?` : `Analysis calculated ${count} square metres. Approve sending this result to Review for a local check?`,plan.id).run();
       return;
     }
-    const message = area ? `After your two confirmations, Analysis calculated ${count} square metres for your ${area[0]} by ${area[1]} metre rectangle. Review checked the area and replay matched both local results. Final review remains pending. Evidence: ${evidence.result.id}.` : `You asked how many crates were in the two groups. After your confirmation, the local Analysis ICV counted ${count} crates in total (${plan.left_count} + ${plan.right_count}). Replay matched the stored result. Evidence: result ${evidence.result.id}. The synthetic project result remains awaiting review.`;
+    const message = parent?.parent ? `After three approvals, Analysis and Review agreed. Writer returned: ${evidence.result.payload.text} Replay matched. Draft pending review. Evidence: ${evidence.result.id}.` : area ? `After your two confirmations, Analysis calculated ${count} square metres for your ${area[0]} by ${area[1]} metre rectangle. Review checked the area and replay matched both local results. Final review remains pending. Evidence: ${evidence.result.id}.` : `You asked how many crates were in the two groups. After your confirmation, the local Analysis ICV counted ${count} crates in total (${plan.left_count} + ${plan.right_count}). Replay matched the stored result. Evidence: result ${evidence.result.id}. The synthetic project result remains awaiting review.`;
     // Publish the final receipt and the assistant message in one local D1 commit.
     const messageId = "wp003-result-" + plan.id;
     const at = new Date().toISOString();
@@ -182,6 +201,8 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
       env.DB.prepare(`UPDATE wp003_plans SET state='verified', evidence=?, message=? WHERE id=? AND state='executing'
         AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=? AND conversation_id=wp003_plans.conversation_id)`)
         .bind(JSON.stringify(evidence),message,plan.id,messageId),
+      env.DB.prepare(`INSERT OR REPLACE INTO wp005_pages(owner,proposal,active)
+        SELECT owner,id,? FROM wp003_plans WHERE id=? AND state='verified'`).bind(at,plan.id),
       env.DB.prepare(`UPDATE bemax_conversations SET updated_at=MAX(updated_at,?) WHERE id=?
         AND EXISTS (SELECT 1 FROM wp003_plans WHERE id=? AND state='verified')`)
         .bind(at,plan.conversation_id,plan.id),
@@ -200,19 +221,21 @@ async function qualification(request: Request, env: LocalEnv, ctx: ExecutionCont
   if (request.method === "GET") {
     const rows = await env.DB.prepare("SELECT * FROM wp003_plans WHERE conversation_id=? AND owner=? ORDER BY rowid DESC LIMIT 5")
       .bind(conversationId,owner).all<Plan>();
-    return json(rows.results.map(plan => {
+    return json(await Promise.all(rows.results.map(async plan => {
       if (plan.state==="verified" || plan.state==="handoff") {
         const evidence:Evidence = JSON.parse(plan.evidence ?? "null");
         if (evidence.proposal.id!==plan.id || evidence.proposal.conversationId!==conversationId
           || evidence.proposal.owner!==owner || evidence.approval.projectId!==plan.project_id
           || evidence.proposal.request!==plan.prompt || evidence.proposal.operands[0]!==plan.left_count
           || evidence.proposal.operands[1]!==plan.right_count
-          || !!evidence.parent!==(plan.state==="verified" && !!dimensions(plan.prompt)))
+          || (plan.state==="verified" && (!!evidence.parent!==!!dimensions(plan.prompt)
+            || !!evidence.parent?.parent!==reportRequested(plan.prompt))))
           throw new Error("Evidence context mismatch");
         replay(evidence);
+        await retain(env,evidence);
       }
       return view(plan,session);
-    }));
+    })));
   }
   if (request.method !== "POST") return json({ error:"Method not allowed." },405);
   const body = await readObject(request).catch(() => null);
@@ -226,6 +249,20 @@ async function qualification(request: Request, env: LocalEnv, ctx: ExecutionCont
   if (body.action==="handoff" && (!plan.evidence || !idValid(body.resultId) || JSON.parse(plan.evidence).result.id!==body.resultId))
     return json({error:"Review the exact result before transfer."},409);
   if (!(plan.state==="proposed" && body.action!=="handoff" || plan.state==="handoff" && body.action!=="confirm")) return json({ error:"Proposal already decided." },409);
+  if (body.action==="handoff") {
+    const previous:Evidence=JSON.parse(plan.evidence!);
+    const scope=previous.parent?"writing":"review";
+    const allowed=await env.DB.prepare(`SELECT 1 FROM icv_registry i JOIN capability_registry c ON c.default_icv_id=i.id
+      WHERE i.id=? AND i.role=? AND c.capability_name=i.role AND i.status='active'
+      AND i.supervisor='bemax' AND i.permissions='["read"]'`).bind(unitFor(scope),scope).first();
+    if(!allowed){
+      await env.DB.prepare(`UPDATE wp003_plans SET state='failed',message='Recipient authority unavailable. Nothing transferred.'
+        WHERE id=? AND state='handoff' AND evidence IS ? AND ${liveWriter}`)
+        .bind(plan.id,plan.evidence,session,session,owner).run();
+      return json({error:"Recipient authority unavailable."},403);
+    }
+  }
+  if (!env.CUSTODY) return json({error:"Evidence custodian unavailable."},503);
   const next = body.action === "cancel" ? "cancelled" : body.action === "reject" ? "rejected" :
     env.WP003_HOST === "enabled" ? "executing" : "blocked";
   const detail = next === "blocked" ? "Trusted local host is not configured. No new step ran." : null;
@@ -239,16 +276,51 @@ async function qualification(request: Request, env: LocalEnv, ctx: ExecutionCont
   return json(view({ ...plan,state:next,message:detail },session),next === "executing" ? 202 : next === "blocked" ? 503 : 200);
 }
 
+// This hierarchy covers synthetic project result pages only. Never accept caller URLs.
+async function checkpoint(request:Request,env:LocalEnv,owner:string,session:string) {
+  if(request.method!=="POST") return json({error:"POST required"},405);
+  const body=await readObject(request);
+  if(Object.keys(body).length!==1) return json({error:"One command required"},400);
+  const command=typeof body.command==="string"?body.command.trim().toUpperCase():"";
+  if(command==="OPEN PORTAL") return json({href:"/"});
+  const visiting=idValid(body.page);
+  if(!visiting && command!=="OPEN LAST") return json({error:"Unknown command"},400);
+  const saved=await env.DB.prepare("SELECT proposal,active FROM wp005_pages WHERE owner=?")
+    .bind(owner).first<{proposal:string;active:string}>();
+  const page=visiting?String(body.page):saved?.proposal;
+  const plan=page && await byId(env,page);
+  if(!plan || plan.owner!==owner || plan.state!=="verified" || !plan.evidence)
+    return json({error:"No exact checkpoint"},404);
+  const e:Evidence=JSON.parse(plan.evidence);
+  replay(e);
+  await retain(env,e);
+  const reply=await env.DB.prepare(`SELECT content FROM bemax_messages m JOIN bemax_conversations c ON c.id=m.conversation_id
+    WHERE c.owner_id=? AND c.id=? AND m.id=? AND m.role='assistant' AND json_extract(m.metadata,'$.resultId')=?`)
+    .bind(owner,plan.conversation_id,"wp003-result-"+page,e.result.id).first<{content:string}>();
+  if(!reply || reply.content!==plan.message || e.proposal.id!==page || e.proposal.conversationId!==plan.conversation_id
+    || e.proposal.owner!==owner || e.approval.projectId!==plan.project_id) return json({error:"Page mismatch"},409);
+  const active=visiting?new Date().toISOString():saved?.active;
+  if(visiting){
+    const updated=await env.DB.prepare(`INSERT OR REPLACE INTO wp005_pages(owner,proposal,active)
+      SELECT ?,?,? WHERE ${liveWriter}`).bind(owner,page,active,session,session,owner).run();
+    if(!updated.meta.changes) return json({error:"Session changed"},403);
+  }
+  return json({account:owner,project:plan.project_id,node:e.assignment.workflowId,page,checkpoint:e.result.id,
+    state:plan.state,active,source:e.stored.eventId,conversation:plan.conversation_id,output:reply.content,
+    href:"/portal/bemax?checkpoint="+encodeURIComponent(plan.id)});
+}
+
 export default {
   async fetch(request: Request, env: LocalEnv, ctx: ExecutionContext) {
     if (!configured(env)) return json({ error:"Synthetic adapter is not configured." },503);
     const { pathname } = new URL(request.url);
     if (pathname === "/wp003-health") return json({ scope:"synthetic-local" });
-    if (pathname === "/api/bemax/chat" || pathname.startsWith(local + "/")) {
+    if (pathname === "/api/local-checkpoint" || pathname === "/api/bemax/chat" || pathname.startsWith(local + "/")) {
       try {
         const identity = await staffIdentity(request,env);
         if (!identity?.sessionId) return json({ error:"A current staff session is required." },401);
         if (identity.role !== "Governor") return json({ error:"Governor access is required." },403);
+        if (pathname === "/api/local-checkpoint") return await checkpoint(request,env,identity.id,identity.sessionId);
         if (pathname === "/api/bemax/chat")
           return request.method === "POST" ? await propose(request,env,identity.id,identity.sessionId) : json({ error:"Method not allowed." },405);
         const conversationId = pathname.slice(local.length + 1);

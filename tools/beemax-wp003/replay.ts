@@ -21,18 +21,23 @@ export function taskFor(a: number, b: number) {
 }
 
 export const areaModel = "wp004-rectangle-v1";
+export const reportRequested = (prompt:string) => /^write a report on /i.test(prompt);
+export const transferKey = (parent:Evidence) => (parent.parent ? "write-" : "handoff-")+parent.proposal.id;
+export const unitFor = (scope:string) => scope==="writing"?"writer-icv":scope+"-icv";
 export function dimensions(prompt:string) {
-  const m = prompt.trim().match(/^what(?: is|'s) the area of a (\d{1,3}) by (\d{1,3}) (?:metre|meter) rectangle[?.]?$/i);
+  const m = prompt.trim().match(/^(?:what(?: is|'s)|write a report on) the area of a (\d{1,3}) by (\d{1,3}) (?:metre|meter) rectangle[?.]?$/i);
   return m && +m[1] && +m[2] ? [+m[1], +m[2]] as [number, number] : null;
 }
-export function stepFor(prompt:string,a:number,b:number,review=false) {
+export function stepFor(prompt:string,a:number,b:number,review=false,write=false) {
   if (!dimensions(prompt)) return {key:"sum",name:taskFor(a,b),capability:"analysis",dependsOn:[]};
+  if (write && reportRequested(prompt))
+    return {key:"report",name:`Summarize checked area: ${a} by ${b}`,capability:"writing",dependsOn:["check"]};
   return review
     ? {key:"check",name:`Check rectangle area: ${a} by ${b}`,capability:"review",dependsOn:["area"]}
     : {key:"area",name:`Calculate rectangle area: ${a} by ${b}`,capability:"analysis",dependsOn:[]};
 }
 export function inputsFor(parent?: Evidence) {
-  return parent ? [{stepKey:"area",summary:parent.receipt.response.summary,payload:parent.result.payload}] : [];
+  return parent ? [{stepKey:parent.parent?"check":"area",summary:parent.receipt.response.summary,payload:parent.result.payload}] : [];
 }
 
 /** Separate verifier: it imports neither the trusted host nor the executor. */
@@ -42,7 +47,7 @@ export function replay(e: Evidence): number {
   const values = p.operands;
   const area = dimensions(p.request);
   const expectedModel = area ? areaModel : model;
-  const capability = e.parent ? "review" : "analysis";
+  const capability = e.parent?.parent ? "writing" : e.parent ? "review" : "analysis";
   const h = e.host;
   const checked = Date.parse(h.checked);
   if (e.version !== (area ? "wp004.area.v1" : "wp003.sum.v1")
@@ -52,7 +57,7 @@ export function replay(e: Evidence): number {
     || values.length !== 2 || !values.every(v => Number.isInteger(v) && v >= 0 && v <= 999)
     || !p.request || g.actor !== p.owner || g.projectId !== a.projectId || g.requestKey !== "wp003-start-" + p.id
     || !Number.isFinite(Date.parse(g.at)) || !Number.isFinite(Date.parse(s.at)) || Date.parse(g.at) > Date.parse(s.at)
-    || a.icvId !== capability + "-icv" || a.attempts !== 1 || a.state !== "completed" || r.status !== "completed"
+    || a.icvId !== unitFor(capability) || a.attempts !== 1 || a.state !== "completed" || r.status !== "completed"
     || !/^[a-f0-9]{64}$/.test(r.requestHash) || r.response.projectId !== a.projectId
     || r.response.stepId !== a.stepId || r.response.workflowId !== a.workflowId
     || r.response.assignmentId !== a.id || r.response.icvId !== a.icvId
@@ -65,14 +70,17 @@ export function replay(e: Evidence): number {
   if (e.parent) {
     const t = e.transfer;
     if (!area || !t?.id || !t.eventId || t.actor !== g.actor || t.decision !== "approved"
-      || t.requestKey !== "handoff-" + p.id || t.resultId !== e.parent.result.id
+      || t.requestKey !== transferKey(e.parent) || t.resultId !== e.parent.result.id
       || !(Date.parse(e.parent.stored.at) <= Date.parse(t.at) && Date.parse(t.at) <= checked)
-      || e.parent.parent || JSON.stringify(e.parent.proposal)!==JSON.stringify(p)
+      || (e.parent.parent && (!reportRequested(p.request) || e.parent.parent.parent)) || JSON.stringify(e.parent.proposal)!==JSON.stringify(p)
       || JSON.stringify(e.parent.approval)!==JSON.stringify(g)
       || e.parent.assignment.id===a.id || e.parent.assignment.stepId===a.stepId)
       throw new Error("Handoff lineage did not match");
     const total = replay(e.parent);
-    if (d.payload.text !== `Checked ${total} square metres`) throw new Error("Review mismatch");
+    const expected = e.parent.parent
+      ? `Report: ${area[0]} by ${area[1]} metres covers ${total} square metres.`
+      : `Checked ${total} square metres`;
+    if (d.payload.text !== expected) throw new Error("Review mismatch");
     return total;
   }
   if (e.transfer) throw new Error("Unexpected transfer");
