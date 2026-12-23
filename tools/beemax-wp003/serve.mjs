@@ -11,8 +11,11 @@ import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 const trial = process.env.WP005_TRIAL;
 if (trial && !/^[a-z0-9-]{1,40}$/.test(trial)) throw new Error("Invalid trial name");
 const state = join(homedir(), ".beemax-wp005-fixture"+(trial?"-"+trial:""));
+// Select the Nth matching boundary in a supervised multi-step trial.
+let occurrences = 0;
 const checkpoint = async point => {
-  if (trial && point===process.env.WP005_INTERRUPT) {
+  if (trial && point===process.env.WP005_INTERRUPT &&
+      ++occurrences===Number(process.env.WP007_STAGE ?? 1)) {
     console.log("BARRIER:"+point);
     await new Promise(()=>{});
   }

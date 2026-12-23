@@ -35,12 +35,12 @@ def snapshot(state):
     return row
 
 
-def case(point):
+def case(point, stage=None):
     trial=uuid.uuid4().hex
     state=Path.home()/(".beemax-wp005-fixture-"+trial)
     def start(fault):
         proc=subprocess.Popen(["node","tools/beemax-wp003/serve.mjs"],start_new_session=True,
-            env=dict(os.environ,WP005_TRIAL=trial,WP005_INTERRUPT=fault),stdout=subprocess.PIPE,text=True)
+            env=dict(os.environ,WP005_TRIAL=trial,WP005_INTERRUPT=fault,WP007_STAGE=str(stage or 1)),stdout=subprocess.PIPE,text=True)
         if "ready" not in proc.stdout.readline():
             proc.kill()
             raise RuntimeError("Runner failed")
@@ -66,14 +66,14 @@ def case(point):
         thread=call("bemax/conversations",{"title":"Recovery"},token)[1]["id"]
         route="local-beemax-wp003/"+thread
         body=dict(conversationId=thread,message="How many crates do I have if I combine 31 and 8?")
-        if point=="revocation":
+        if stage or point=="revocation":
             body["message"]="Write a report on the area of a 5 by 8 metre rectangle."
         assert call("bemax/chat",body,token,trial)[0]==200
         proposal=call(route,token=token)[1][0]["id"]
         duplicate=call("bemax/chat",body,token,trial)[1]
         assert duplicate["replayed"] and duplicate["proposalId"]==proposal
         decision=dict(id=proposal,action="confirm")
-        if point=="revocation":
+        if stage or point=="revocation":
             def read(expected):
                 for _ in range(80):
                     current=call(route,token=token)[1][0]
@@ -82,6 +82,19 @@ def case(point):
                     time.sleep(.1)
                 raise RuntimeError("Missing transition")
             assert call(route,decision,token)[0]==202
+            for _ in range(1,stage or 1):
+                approval=dict(id=proposal,action="handoff",resultId=read("handoff")["handoff"])
+                assert call(route,approval,token)[0]==202
+            if stage:
+                from multi_recovery import check_restart, interrupt, reconcile, recover
+                interrupt(p,point)
+                before=reconcile(state,stage,point)
+                p=start("")
+                result=recover(before,call,login,token,route,proposal)
+                p.terminate()
+                p.wait(timeout=10)
+                p=start("")
+                return check_restart(result,call,login,state,route,thread,proposal)
             review=dict(id=proposal,action="handoff",resultId=read("handoff")["handoff"])
             assert call(route,review,token)[0]==202
             pending=read("handoff")
