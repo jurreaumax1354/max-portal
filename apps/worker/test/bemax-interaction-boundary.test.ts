@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";

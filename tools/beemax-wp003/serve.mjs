@@ -7,7 +7,7 @@ import { build } from "esbuild";
 import { readD1Migrations } from "@cloudflare/vitest-plugin";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 
-const state = join(homedir(), ".beemax-wp003-fixture");
+const state = join(homedir(), ".beemax-wp004-fixture");
 await mkdir(state, { recursive: true, mode: 0o700 });
 const privateFile = join(state, "credentials.json");
 try {
@@ -35,9 +35,10 @@ try {
     for (const m of await readD1Migrations("apps/worker/d1/migrations"))
       await db.batch(m.queries.map(query => db.prepare(query)));
     await db.exec(await readFile("apps/worker/d1/runtime-icv-seed.sql","utf8"));
-    await db.prepare("UPDATE icv_registry SET status='active',updated_by='wp003-governor' WHERE id='analysis-icv'").run();
+    await db.prepare("UPDATE icv_registry SET status='active',updated_by='wp003-governor' WHERE id IN ('analysis-icv','review-icv')").run();
     await db.prepare(await readFile("tools/beemax-wp003/schema.sql","utf8")).run();
   }
+  await db.prepare(await readFile("tools/beemax-wp003/validation.sql","utf8")).run();
   console.log("Synthetic BEEMAX Worker ready at http://127.0.0.1:8787/wp003-health");
 } catch (error) { await mf.dispose(); throw error; }
 for (const signal of ["SIGTERM","SIGINT"]) process.once(signal, async () => { await mf.dispose(); process.exit(0); });

@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS wp003_plans (
   left_count INTEGER NOT NULL CHECK(left_count BETWEEN 0 AND 999),
   right_count INTEGER NOT NULL CHECK(right_count BETWEEN 0 AND 999),
   expires_at INTEGER NOT NULL,
-  state TEXT NOT NULL CHECK(state IN ('proposed','executing','cancelled','rejected','blocked','failed','verified')),
+  state TEXT NOT NULL CHECK(state IN ('proposed','handoff','executing','cancelled','rejected','blocked','failed','verified')),
   project_id TEXT UNIQUE REFERENCES orchestration_projects(id),
   evidence TEXT CHECK(evidence IS NULL OR json_valid(evidence)),
   message TEXT

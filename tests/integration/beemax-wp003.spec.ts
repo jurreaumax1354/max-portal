@@ -1,3 +1,4 @@
+import validation from "../../tools/beemax-wp003/validation.sql?raw";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, expect, it } from "vitest";
@@ -14,7 +15,8 @@ beforeAll(async () => {
   await applyD1Migrations(bindings.DB, bindings.TEST_MIGRATIONS);
   await bindings.DB.exec(bindings.TEST_RUNTIME_SEED);
   await bindings.DB.prepare(schema).run();
-  await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id='analysis-icv'").run();
+  await bindings.DB.prepare(validation).run();
+  await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id IN ('analysis-icv','review-icv')").run();
 });
 
 async function call(path: string, token?: string, body?: unknown, overrides: Partial<LocalEnv> = {}, key = crypto.randomUUID()) {
@@ -134,5 +136,80 @@ it("refuses execution for an inactive unit and never publishes a success", async
     expect(history).toHaveLength(2);
   } finally {
     await bindings.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id='analysis-icv'").run();
+  }
+});
+
+// Model a single signed-in Governor opening multiple local threads.
+let rectangleSession: Promise<string> | undefined;
+const governor = () => rectangleSession ??= login();
+
+async function rectangle(owner: string) {
+  const { id:conversationId } = await (await call("/api/bemax/conversations",owner,{title:"Rectangle"})).json() as {id:string};
+  const response = await call("/api/bemax/chat",owner,{conversationId,message:"What's the area of a 9 by 13 metre rectangle?"});
+  expect(await response.json()).toMatchObject({response:expect.stringContaining("9 by 13")});
+  const path = "/api/local-beemax-wp003/"+conversationId;
+  const read = async () => (await (await call(path,owner)).json() as Array<{id:string;handoff:string;state:string;evidence:Evidence}>)[0]!;
+  const {id} = await read();
+  return {read,id,path,decide:(action:string,resultId?:string)=>call(path,owner,{id,action,resultId})};
+}
+
+it("requires two scoped decisions and links the reviewed parent to the check",async()=>{
+  const trial = await rectangle(await governor());
+  expect((await trial.decide("handoff","unknown")).status).toBe(409);
+  expect((await trial.decide("confirm")).status).toBe(202);
+  const pending = await trial.read();
+  expect(pending).toMatchObject({state:"handoff",message:expect.stringContaining("117")});
+  expect((await trial.decide("confirm")).status).toBe(409);
+  expect((await trial.decide("handoff","wrong")).status).toBe(409);
+  expect((await trial.decide("handoff",pending.handoff)).status).toBe(202);
+  expect((await trial.decide("handoff",pending.handoff)).status).toBe(409);
+  const final = await trial.read();
+  expect(final).toMatchObject({state:"verified",evidence:{assignment:{icvId:"review-icv"},parent:{result:{id:pending.handoff}}}});
+  expect(replay(final.evidence)).toBe(117);
+  const bad=structuredClone(final.evidence);
+  bad.parent!.result.payload.text="118";
+  expect(()=>replay(bad)).toThrow();
+});
+
+it("refuses expired and interrupted proposals and abstains on missing intermediate evidence",async()=>{
+  const owner=await governor();
+  const a=await rectangle(owner);
+  await fixture.DB.prepare("UPDATE wp003_plans SET expires_at=0 WHERE id=?").bind(a.id).run();
+  expect((await a.decide("confirm")).status).toBe(409);
+  const b=await rectangle(owner);
+  await fixture.DB.prepare("UPDATE wp003_plans SET state='executing' WHERE id=?").bind(b.id).run();
+  expect((await b.decide("confirm")).status).toBe(409);
+  const c=await rectangle(owner);
+  await c.decide("confirm");
+  const {handoff}=await c.read();
+  await fixture.DB.prepare("DELETE FROM wp004_validation WHERE proposal=?").bind(c.id).run();
+  await c.decide("handoff",handoff);
+  expect(await c.read()).toMatchObject({state:"failed",evidence:null});
+});
+
+it("refuses evidence substituted from another owned conversation",async()=>{
+  const token=await governor();
+  const a=await rectangle(token);
+  const b=await rectangle(token);
+  for (const t of [a,b]) await t.decide("confirm");
+  await fixture.DB.prepare("UPDATE wp003_plans SET evidence=(SELECT evidence FROM wp003_plans WHERE id=?) WHERE id=?").bind(a.id,b.id).run();
+  expect((await call(b.path,token)).status).toBe(503);
+  expect((await b.decide("handoff",(await a.read()).handoff)).status).toBe(202);
+  expect(await b.read()).toMatchObject({state:"failed",evidence:null});
+});
+
+it("fails closed when Review loses its registration before handoff",async()=>{
+  const trial=await rectangle(await governor());
+  await trial.decide("confirm");
+  const {handoff}=await trial.read();
+  expect(handoff).toBeTruthy();
+  await fixture.DB.prepare("UPDATE icv_registry SET status='suspended',updated_by='governor' WHERE id='review-icv'").run();
+  try {
+    await trial.decide("handoff",handoff);
+    expect(await trial.read()).toMatchObject({state:"failed",evidence:null});
+    const count=await fixture.DB.prepare("SELECT COUNT(*) n FROM wp004_validation WHERE proposal=? AND scope='review'").bind(trial.id).first("n");
+    expect(count).toBe(0);
+  } finally {
+    await fixture.DB.prepare("UPDATE icv_registry SET status='active',updated_by='governor' WHERE id='review-icv'").run();
   }
 });
