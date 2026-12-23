@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures";
+import { test, expect } from "./staff-build";
 
 test("keeps the evidence read private and lets a keyboard user recover from a failed read", async ({ page, baseURL }) => {
   let fail = true;

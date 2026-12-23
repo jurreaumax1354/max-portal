@@ -1,6 +1,6 @@
-import { expect, test } from "./fixtures";
+import { expect, test } from "./staff-build";
 
-test("department directory remains behind staff sign-in and links implemented workspaces", async ({ page }) => {
+test("department directory remains behind staff sign-in and links implemented workspaces", async ({ page, baseURL }) => {
   let directoryReads = 0;
   const department = (id: string, name: string, description: string) => ({
     id, name, description, status: "Healthy", health: "", kpis: { queued: 0, pendingApprovals: null },
@@ -16,7 +16,7 @@ test("department directory remains behind staff sign-in and links implemented wo
   });
   await page.route("**/api/departments/*/history", route => route.fulfill({ json: [] }));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("http://localhost:5173/portal/departments");
+  await page.goto(new URL("/portal/departments", baseURL).href);
   await expect(page.getByLabel("Access credential")).toBeVisible();
   expect(directoryReads).toBe(0);
   await page.getByLabel("Access credential").fill("synthetic");

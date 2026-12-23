@@ -46,6 +46,7 @@ test("carries the same conversation and draft across workspaces and sends only o
 test("opens and collapses the mobile companion by keyboard without covering the workspace", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(new URL("/portal/ecosystem", baseURL).href);
+  await page.getByRole("link", { name: "Skip to content" }).waitFor({ state: "attached" });
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
   await page.keyboard.press("Enter");
