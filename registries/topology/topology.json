@@ -25,6 +25,26 @@
       "id": "max-sport",
       "type": "domain",
       "status": "unknown"
+    },
+    {
+      "id": "portal-os1",
+      "type": "governance",
+      "status": "unknown"
+    },
+    {
+      "id": "icvs",
+      "type": "execution",
+      "status": "unknown"
+    },
+    {
+      "id": "max-games",
+      "type": "domain",
+      "status": "unknown"
+    },
+    {
+      "id": "max-media",
+      "type": "domain",
+      "status": "unknown"
     }
   ],
   "edges": [
@@ -47,6 +67,36 @@
       "from": "max-sim",
       "to": "max-sport",
       "type": "simulates"
+    },
+    {
+      "from": "portal-os1",
+      "to": "icvs",
+      "type": "governs"
+    },
+    {
+      "from": "icvs",
+      "to": "max-core",
+      "type": "depends_on"
+    },
+    {
+      "from": "portal-os1",
+      "to": "max-core",
+      "type": "depends_on"
+    },
+    {
+      "from": "icvs",
+      "to": "bemax",
+      "type": "feeds"
+    },
+    {
+      "from": "portal-os1",
+      "to": "max-games",
+      "type": "routes"
+    },
+    {
+      "from": "portal-os1",
+      "to": "max-media",
+      "type": "routes"
     }
   ]
 }

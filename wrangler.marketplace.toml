@@ -42,8 +42,8 @@ ALLOWED_ORIGINS = "https://marketplace-worker-staging2.maxjurrreau1350.workers.d
 
 [[env.staging.services]]
 binding = "SPORTS_API"
-# Staging uses the Portal Worker service binding for sports mission control.
-service = "max-portal"
+# Staging telemetry must resolve only to the dedicated Portal staging Worker.
+service = "max-portal-os1-staging"
 
 [[env.staging.d1_databases]]
 binding = "DB"

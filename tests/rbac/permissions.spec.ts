@@ -28,6 +28,11 @@ describe("private API authorization", () => {
   for (const [index, role] of ["Admin", "Operator", "Read Only"].entries()) {
     it(`denies ${role} security access and workflow requeue, and audits the verified role`, async () => {
       const token = `staff-token-${index}`;
+      expect((await call("/api/projects", token)).status).toBe(403);
+      expect((await call("/api/projects/private-project/start", token, "POST", {})).status).toBe(403);
+      const projectDenial = await bindings.DB.prepare(`SELECT role,resource,action FROM authorization_audit
+        WHERE user_id=? AND resource='project.orchestration' ORDER BY rowid DESC LIMIT 1`).bind(`staff-${index}`).first();
+      expect(projectDenial).toEqual({ role, resource: "project.orchestration", action: "POST" });
       expect((await call("/api/security/metrics", token)).status).toBe(403);
       const denial = await call("/api/workflows/requeue/wf-1", token, "POST", { reason: "recovery" });
       expect(denial.status).toBe(403);

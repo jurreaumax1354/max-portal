@@ -65,6 +65,19 @@ async function releaseFixture(price = 0) {
 }
 
 describe("Ecosystem access boundaries", () => {
+  it("keeps project commands private across Portal and Marketplace entry points", async () => {
+    const customer = await customerFixture();
+    const routes = ["", "/p/start", "/p/steps/s/review", "/p/steps/s/retry", "/p/review", "/p/cancel", "/p/factory-handoff"];
+    for (const suffix of routes) {
+      const path = "/api/projects" + suffix;
+      const init = { method: "POST", headers: { ...customer.headers, "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID() }, body: "{}" };
+      expect((await SELF.fetch("https://portal.test" + path, init)).status, path).toBe(401);
+      expect((await market(path, init)).status, path).toBe(404);
+    }
+    expect((await SELF.fetch("https://portal.test/api/projects", { headers: customer.headers })).status).toBe(401);
+    expect((await market("/api/projects", { headers: { Authorization: "Bearer synthetic-test-token" } })).status).toBe(404);
+  });
   it("denies anonymous and customer access to every operational surface", async () => {
     for (const path of [
       "/",

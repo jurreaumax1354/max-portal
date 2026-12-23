@@ -24,7 +24,8 @@ describe("ecosystem registry and routing", () => {
     const response = await request("/api/registries");
     expect(response.status).toBe(200);
     const data = await response.json() as { modules: { id: string; status: string; health: { status: string } }[]; icvs: { id: string; status: string }[]; workflows: { id: string; sequence: string[]; status: string }[] };
-    expect(data.modules).toHaveLength(15);
+    expect(data.modules).toHaveLength(17);
+    expect(data.modules.slice(15).map(module => module.id)).toEqual(["portal-os1", "icvs"]);
     expect(data.modules.find((x) => x.id === "max-sport")).toMatchObject({ canonicalId: "max-sports", aliases: ["max-sport"], status: "planned", health: { status: "unknown" } });
     expect(data.modules.every((x) => x.health.status === "unknown")).toBe(true);
     expect(data.icvs).toHaveLength(8);
@@ -32,7 +33,12 @@ describe("ecosystem registry and routing", () => {
     expect(data.workflows[0]).toMatchObject({ id: "report-generation", status: "planned" });
     expect(data.workflows[0].sequence.every((id) => data.icvs.some((icv) => icv.id === id))).toBe(true);
     const topology = (data as unknown as { topology: { nodes: { id: string }[]; edges: { from: string; to: string }[] } }).topology;
-    expect(topology.nodes.map((node) => node.id)).toEqual(["max-compute", "max-core", "bemax", "max-sim", "max-sport"]);
+    expect(topology.nodes.map((node) => node.id)).toEqual(["max-compute", "max-core", "bemax", "max-sim", "max-sport", "portal-os1", "icvs", "max-games", "max-media"]);
+    for (const target of ["max-games", "max-media"]) {
+      expect(data.modules.some(module => module.id === target)).toBe(true);
+      expect(topology.edges).toContainEqual({ from: "portal-os1", to: target, type: "routes" });
+    }
+    expect(topology.edges).toContainEqual({ from: "portal-os1", to: "icvs", type: "governs" });
     expect(topology.edges.every((edge) => [edge.from, edge.to].every((id) => topology.nodes.some((node) => node.id === id)))).toBe(true);
   });
   it("returns a proposed route without executing or inventing an outcome", async () => {

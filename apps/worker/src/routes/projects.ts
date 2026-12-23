@@ -92,7 +92,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const now = new Date().toISOString(), projectId = crypto.randomUUID(), correlationId = crypto.randomUUID();
       const ids = new Map(plan.steps.map((step) => [step.key, { step: crypto.randomUUID(), workflow: crypto.randomUUID(), assignment: crypto.randomUUID() }]));
       const statements = [env.DB.prepare(`INSERT INTO orchestration_projects(id,name,module,status,actor,session_id,correlation_id,request_key,request_hash,created_at,updated_at)
-        VALUES(?,?,?,'queued',?,?,?,?,?,?,?)`).bind(projectId,plan.name,plan.module,identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
+        VALUES(?,?,?,'queued',CASE WHEN ${liveGovernor} THEN ? END,?,?,?,?,?,?)`)
+        .bind(projectId,plan.name,plan.module,identity.sessionId ?? null,identity.sessionId ?? null,identity.id,
+          identity.id,identity.sessionId ?? null,correlationId,key,hash,now,now)];
       if (rejected) statements.push(env.DB.prepare(`INSERT INTO orchestration_events
         VALUES(?,?,NULL,'rework_requested',?,?,?,?)`)
         .bind(crypto.randomUUID(),projectId,identity.id,correlationId,JSON.stringify(rejected),now));
@@ -152,13 +154,13 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         // Recheck the entire queued plan in the same statement that records start authority.
         const start = await env.DB.prepare(`INSERT INTO orchestration_starts(id,project_id,actor,session_id,request_key,created_at)
           SELECT ?,p.id,p.actor,?,?,? FROM orchestration_projects p
-          WHERE p.id=? AND p.actor=? AND p.status IN ('queued','paused')
+          WHERE p.id=? AND p.actor=? AND p.status IN ('queued','paused') AND ${liveGovernor}
             AND EXISTS (SELECT 1 FROM orchestration_steps WHERE project_id=p.id)
             AND NOT EXISTS (SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND NOT EXISTS (
               SELECT 1 FROM capability_registry c JOIN icv_registry i ON i.id=c.default_icv_id
               WHERE c.capability_name=s.capability AND i.id=s.icv_id AND i.role=s.capability AND i.status='active'))
           RETURNING id`)
-          .bind(crypto.randomUUID(),identity.sessionId ?? null,key,new Date().toISOString(),projectId,identity.id).first();
+          .bind(crypto.randomUUID(),identity.sessionId ?? null,key,new Date().toISOString(),projectId,identity.id,identity.sessionId ?? null,identity.sessionId ?? null,identity.id).first();
         if (!start) {
           const replay = await env.DB.prepare("SELECT 1 FROM orchestration_starts WHERE actor=? AND request_key=? AND project_id=?")
             .bind(identity.id,key,projectId).first();
@@ -221,8 +223,29 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
         const concurrent = await replay(); if (concurrent) return concurrent;
         return json({ error: "Project handoff is unavailable or already exists" }, 409);
       }
-      // Existing scheduled reconciliation repairs an interrupted actor activation.
-      try { await env.FACTORY_ACTOR.get(env.FACTORY_ACTOR.idFromName(productId)).fetch("https://factory.internal/run", { method: "POST", body: JSON.stringify({ productId }) }); } catch { /* Idea remains queued for reconciliation. */ }
+      // Intake is already durable. Keep the receipt stable if activation needs reconciliation.
+      let issue: { outcome: "refused"; status: number } | { outcome: "unknown" } | undefined;
+      try {
+        const response = await env.FACTORY_ACTOR.get(env.FACTORY_ACTOR.idFromName(productId))
+          .fetch("https://factory.internal/run", { method: "POST", body: JSON.stringify({ productId }) });
+        if (!response.ok) issue = { outcome: "refused", status: response.status };
+      } catch {
+        issue = { outcome: "unknown" };
+      }
+      if (issue) {
+        if (issue.outcome === "refused") console.error("Project factory activation refused", { projectId, productId, status: issue.status });
+        else console.error("Project factory activation outcome unknown", { projectId, productId });
+        // A diagnostic failure must never turn committed intake into a retryable submission.
+        try {
+          await env.DB.prepare(`INSERT INTO orchestration_events(id,project_id,step_id,event_type,actor,correlation_id,details,created_at)
+            SELECT ?,p.id,NULL,'factory_activation_issue',h.actor,p.correlation_id,?,?
+            FROM orchestration_projects p JOIN project_factory_handoffs h ON h.project_id=p.id AND h.actor=p.actor
+            WHERE p.id=? AND h.product_id=?`)
+            .bind(crypto.randomUUID(),JSON.stringify({ productId, ...issue }),new Date().toISOString(),projectId,productId).run();
+        } catch {
+          console.error("Project factory diagnostic unavailable", { projectId, productId });
+        }
+      }
       return json({ projectId, productId, replayed: false }, 201);
     }
     if (match && request.method === "POST" && match[2] === "cancel") {
@@ -238,8 +261,9 @@ export async function projectsApi(request: Request, env: Env, ctx: ExecutionCont
       const previous=await replay(); if(previous) return previous;
       const production=env.ENV?.toLowerCase()==="production" || env.ENVIRONMENT?.toLowerCase()==="production";
       if(production && !identity.sessionId) return json({error:"A Governor session is required"},503);
-      try { await env.DB.prepare("INSERT INTO orchestration_cancellations(id,project_id,actor,request_key,reason,created_at) VALUES(?,?,?,?,?,?)")
-        .bind(crypto.randomUUID(),projectId,identity.id,key,reason,new Date().toISOString()).run(); }
+      try { const cancelled = await env.DB.prepare("INSERT INTO orchestration_cancellations(id,project_id,actor,request_key,reason,created_at) SELECT ?,?,?,?,?,? WHERE " + liveGovernor + " RETURNING id")
+        .bind(crypto.randomUUID(),projectId,identity.id,key,reason,new Date().toISOString(),identity.sessionId ?? null,identity.sessionId ?? null,identity.id).first();
+        if (!cancelled) return json({error:"Live Governor session required"},409); }
       catch { const concurrent=await replay(); if(concurrent) return concurrent; return json({error:"Project cannot be cancelled"},409); }
       return json({ ...(await detail(env,projectId))!,replayed:false });
     }

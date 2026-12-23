@@ -188,9 +188,17 @@ export async function processProject(env: Env, projectId: string): Promise<void>
 
 export async function recoverProjects(env: Env): Promise<void> {
   const now = new Date().toISOString();
-  const projects = await env.DB.prepare(`SELECT p.id FROM orchestration_projects p WHERE p.status='running' AND EXISTS (
+  const projects = await env.DB.prepare(`SELECT p.id FROM orchestration_projects p WHERE p.status='running' AND (
+    NOT ${liveSession} OR EXISTS (
     SELECT 1 FROM orchestration_steps s WHERE s.project_id=p.id AND
       ((s.status='pending' AND s.next_attempt_at<=?) OR (s.status='running' AND s.lease_expires_at<=?)) AND (${readyDependencies} OR ${brokenDependency})
-    ) ORDER BY p.updated_at,p.id LIMIT 20`).bind(now,now).all<{ id: string }>();
-  for (const project of projects.results) await processProject(env, project.id);
+    )) ORDER BY p.updated_at,p.id LIMIT 20`).bind(now,now).all<{ id: string }>();
+  for (const project of projects.results) {
+    try {
+      await processProject(env, project.id);
+    } catch {
+      // Preserve the lease for reconciliation; one incident must not stop other spaces.
+      console.error("Project recovery failed", { projectId: project.id });
+    }
+  }
 }

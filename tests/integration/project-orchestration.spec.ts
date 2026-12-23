@@ -1,3 +1,4 @@
+import { projectsApi } from "../../apps/worker/src/routes/projects";
 import { projectFindings } from "../../apps/worker/src/bemax/evidence/project";
 import { investigationPlan } from "../../icvs/project-plan";
 import { projectObjective } from "../../apps/pages/src/components/project-status";
@@ -8,7 +9,7 @@ import { applyD1Migrations, createExecutionContext, env, reset, waitOnExecutionC
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
-import { processProject } from "../../apps/worker/src/project-orchestration";
+import { processProject, recoverProjects } from "../../apps/worker/src/project-orchestration";
 import sourceGateway, { WebDomainReader } from "../../apps/worker/src/research-source-gateway";
 import type { Env } from "../../apps/worker/src/types";
 import { signStaffJwt } from "../../apps/worker/src/staff-jwt";
@@ -637,4 +638,100 @@ it('replays fixed records with incomplete, disputed and failed outcomes independ
   expect(snapshot?.baselines).toMatchObject([{previous:{rejected:1,attribution:{value:1},correctness:null},
     current:{failures:1,unreviewed:2,missingEvidence:2,delivery:{count:2,total:3},approval:{value:null},completeness:{value:0}}}]);
   expect(snapshot?.baselines?.[0].changes).toContainEqual({metric:'attribution',delta:-1,regression:true});
+});
+
+
+it("continues scheduled recovery in another space after a project read fails", async () => {
+  await reset();
+  await seed();
+  const first = await createProject();
+  const second = await (await call("/api/projects", { ...plan, module: "portal-os1" })).json<View>();
+  for (const [index, project] of [first, second].entries()) {
+    await bindings.DB.prepare("UPDATE orchestration_projects SET status='running', updated_at=? WHERE id=?")
+      .bind(`2025-01-0${index + 1}`, project.id).run();
+  }
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const db = new Proxy(bindings.DB, {
+    get(target, key) {
+      if (key === "prepare") return (sql: string) => {
+        const stmt = target.prepare(sql);
+        if (!sql.includes("SELECT id,actor,session_id,status FROM orchestration_projects")) return stmt;
+        return { bind(id: string) {
+          if (id === first.id) throw new Error("Synthetic read failure");
+          return stmt.bind(id);
+        }};
+      };
+      return Reflect.get(target, key);
+    },
+  });
+  try {
+    await recoverProjects({ ...runtime, DB: db });
+    expect(log).toHaveBeenCalledWith("Project recovery failed", { projectId: first.id });
+    expect((await view(first.id)).steps.every(step => !step.resultId)).toBe(true);
+    expect((await view(second.id)).steps.find(step => step.stepKey === "research")?.status).toBe("review");
+  } finally { log.mockRestore(); }
+});
+
+it.each(["queue", "start", "cancel"])("refuses %s when the session ends between sign-in and persistence", async action => {
+  await reset();
+  await seed();
+  const project = await createProject();
+  const sessionId = crypto.randomUUID(), now = Date.now();
+  const production = { ...runtime, ENV:"production", ENVIRONMENT:"production", PROJECT_ORCHESTRATION_ENABLED:"true",
+    STAFF_JWT_SECRET:"synthetic-only-signing-key-at-least-32-characters" };
+  await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+    .bind(sessionId,"governor",now,now+60000).run();
+  const token = await signStaffJwt(production,{userId:"governor",role:"Governor",sessionId,tokenId:crypto.randomUUID()});
+  let revoked = false;
+  const db = new Proxy(bindings.DB, {
+    get(target, key) {
+      if (key === "prepare") return (sql: string) => {
+        const stmt = target.prepare(sql);
+        if (!sql.startsWith("SELECT user_id,role,expires_at,revoked_at FROM staff_sessions")) return stmt;
+        return { bind(id: string) { return { async first() {
+          const session = await stmt.bind(id).first();
+          await target.prepare("UPDATE staff_sessions SET revoked_at=? WHERE id=?").bind(Date.now(),id).run();
+          revoked = true;
+          return session;
+        } }; } };
+      };
+      if (key === "batch") return target.batch.bind(target);
+      return Reflect.get(target,key);
+    },
+  });
+  const ctx = createExecutionContext();
+  const path = action === "queue" ? "" : `/${project.id}/${action}`;
+  const response = await projectsApi(new Request(`https://portal.test/api/projects${path}`, {
+    method:"POST", headers:{ Authorization:`Bearer ${token}`, "Content-Type":"application/json", "Idempotency-Key":crypto.randomUUID() },
+    body:JSON.stringify(action === "queue" ? plan : action === "cancel" ? {reason:"Stop"} : {}),
+  }),{...production,DB:db},ctx);
+  await waitOnExecutionContext(ctx);
+  expect(revoked).toBe(true);
+  expect(response?.status).toBe(action === "queue" ? 503 : 409);
+  expect(await bindings.DB.prepare("SELECT count(*) AS n FROM orchestration_projects").first()).toEqual({n:1});
+  expect((await view(project.id)).status).toBe("queued");
+});
+
+it.each(["revoked_at", "expires_at"] as const)("pauses work waiting for review after session %s changes", async (column) => {
+  await reset();
+  await seed();
+  const project = await createProject();
+  const sessionId = crypto.randomUUID(), now = Date.now();
+  await bindings.DB.prepare("INSERT INTO staff_sessions(id,user_id,role,created_at,expires_at) VALUES(?,?,'Governor',?,?)")
+    .bind(sessionId,"governor",now,now+60000).run();
+  const local = { ...runtime, STAFF_JWT_SECRET:"synthetic-only-signing-key-at-least-32-characters" };
+  const jwt = await signStaffJwt(local,{userId:"governor",role:"Governor",sessionId,tokenId:crypto.randomUUID()});
+  expect((await call(`/api/projects/${project.id}/start`,{},crypto.randomUUID(),local,jwt)).status).toBe(202);
+  const before = await view(project.id);
+  expect(before.steps.find(step => step.stepKey === "research")?.status).toBe("review");
+  await recoverProjects(local);
+  expect((await view(project.id)).status).toBe("running");
+  await bindings.DB.prepare(`UPDATE staff_sessions SET ${column}=? WHERE id=?`).bind(now - 1,sessionId).run();
+  await recoverProjects(local);
+  await recoverProjects(local);
+  const after = await view(project.id);
+  expect(after.status).toBe("paused");
+  expect(after.steps).toEqual(before.steps);
+  expect(after.events.filter(event => event.eventType === "project_paused")).toHaveLength(1);
+  expect(after.events.filter(event => event.eventType === "inputs_bound")).toHaveLength(1);
 });

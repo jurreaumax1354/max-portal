@@ -1,0 +1,73 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+# MAX-PORTAL-OS1-MII-WP003 — operational acceptance
+
+**Decision: NO-GO for hosted rehearsal, live activation or production.** Local checks below cover the existing Portal authority boundary. No independent party has signed an acceptance record. No general inter-space permissions, hosted state, legal rights or budget are implied by tests. The deployment owner must first resolve the five manifest findings and supply the evidence below.
+
+Branch: coderabbit/portal-os1-command-infrastructure/0f25a75d. Starting HEAD: f6f35fa7d9c45db8360eb2ea79b12f193bcc6705, with WP001 and WP002 work in the same uncommitted checkout. Reference tips 9632f8cb9336351d064d2d5d861e3d60321757a4 and 2120ff916b427e184c26d5a372ba383069e24993 observed and preserved. No changes to the independent MAX-MII-WP002 track.
+
+## What changed since WP002
+
+| Boundary | Implementation and observable contract | Evidence |
+|---|---|---|
+| Command and audit | apps/worker/src/security-audit.ts classifies project denials as project.orchestration without putting submitted IDs, keys or payloads in the resource label. Worker role checks still own decisions. | tests/rbac/permissions.spec.ts checks Admin, Operator and Read Only refusals and stored role/action. |
+| Customer isolation | A valid local Marketplace session cannot list Portal projects or invoke create, start, step review, retry, final review, cancellation or factory handoff. Marketplace exposes none of those project writes even for its own customer. | apps/worker/test/api.test.ts exercises both entry points (Portal 401, Marketplace 404) and staff credential on Marketplace project listing. |
+| Recovery | apps/worker/src/project-orchestration.ts considers running projects with invalid stored sessions even when no child is due. The existing authorisation check runs again; a lost grant pauses work and records project_paused. | tests/integration/project-orchestration.spec.ts retains the unapproved result, sees one pause after two recovery passes and no second dispatch. The scan is bounded to 20, not a latency guarantee. No automatic session replacement. |
+| Factory continuity | apps/worker/src/routes/projects.ts records factory_activation_issue against the exact committed product and owner when initial activation returns non-success or its result is unknown. The existing event shape carries the product reference, outcome and optional status, never the raw response. | tests/integration/project-factory-handoff.spec.ts verifies retained receipt, single activation and replay. Diagnostic persistence is best effort after commit; loss of that write must not invite resubmission. Logs are a fallback; silence is not evidence of success. |
+| Staff decision support | apps/pages/src/pages/mission-control/components/ProjectPanel.tsx shows the first activation warning for the linked product. It describes the historical attempt; inspect the product for current state. | Cloud Chromium on the shared local preview displayed the warning and Open product link with synthetic project detail. No action was sent to a hosted actor. |
+| Registry and integration | registries/topology/topology.json appends max-games and max-media from registries/modules/index.json with portal-os1 routes. registries/topology/lifecycle-dependencies.md records rights and failure boundaries. No new identity, grant or global publication. | apps/worker/test/ecosystem-routing.test.ts checks membership and edges. Health stays unknown. tests/acceptance/embedded-project-services.spec.ts covers approved MII and sports projects refused Games intake; domain routing does not transfer evidence. |
+| Offline staging check | scripts/check-portal-staging.py reads the Portal, Marketplace and project executor TOML locally. Python 3.11+ standard library. | tests/test_portal_staging.py exercises synthetic cross-environment collisions, duplicate DB bindings, active schedules, executor mismatch and initial activation settings. |
+
+## Staging blockers from source
+
+Run `python3 scripts/check-portal-staging.py` from repo root. Exit 1 means stop. The supplied configuration reported:
+
+1. No distinct named staging Worker for Portal.
+2. No explicit Portal staging environment declaration.
+3. No distinct Portal staging DB database_id.
+4. No distinct Portal staging DB database_name.
+5. Marketplace staging SPORTS_API names the default max-portal service. Disconnect or bind to the isolated approved peer before testing.
+
+The default Portal and Marketplace manifests target the same database name. The standalone executor manifest references a different production database. Do not use those defaults as a staging topology. These are source observations, not a deployed inventory. The check evaluates selected manifest properties only. It does not resolve actual account resources, establish access, validate all routes, apply changes or authorise deployment. A zero exit still requires independent review.
+
+## Required evidence and approval owners
+
+All named roles are responsibilities to assign. No named approver or hosted secret presence has been inferred. Obtain names-only binding and credential metadata, never values.
+
+| Owner | Required before authorised rehearsal |
+|---|---|
+| Founder / governance delegate | Designate space owners and registry steward; approve canonical tenant/project identities, allowed operations per sender/recipient, delegation, revocation, evidence retention and retirement. Specify shared registry destination and signing/publishing authority. D02 portable contract is metadata-only. A project module label is not tenancy enforcement. |
+| Portal API and data owners | Resolve WP002 reworkOf discrepancy (Worker accepts an owned rejected result reference; closed OpenAPI schema omits it). Agree compatibility, versioning, migration and rollback before any contract change. Existing project APIs remain the only command interface. |
+| Cloudflare infrastructure and release owners | Approve a bounded synthetic run against a named account, revision and bundle hashes. Verify separate Worker, ASSETS, private entry, ALLOWED_ORIGINS, routes, environment markers, Durable Object namespaces, outbound allowlist and rollback version. Keep login bypass disabled. Use separate control-plane credentials for metadata and separately approved release operations. No production binding or fallback. |
+| DBA | Bind DB to isolated D1; attest ordered migrations, indexes and triggers against apps/worker/d1, including staff sessions, assignment, project, operation, audit and factory records. Prove snapshot, isolated restoration and receipt counts. A separate executor using D1 must share the isolated project ledger, never the public store. |
+| Staff security | Provision approved synthetic staff via STAFF_CREDENTIALS or designated Governor bootstrap GOVERNOR_API_TOKEN, STAFF_JWT_SECRET, session/refresh storage and WORKFLOW_CURSOR_SIGNING_KEY where needed. Verify role removal, expiry, revocation and rotation. AUTOMATION_CREDENTIALS cannot stand in for staff. Production-specific checks depend on ENV/ENVIRONMENT; a staging label alone does not prove production parity. Test production-mode policy in isolation and require JWT-backed execution. |
+| ICVS and deployment operators | Bind four active role-matched entries (research-icv, analysis-icv, writer-icv, review-icv) plus capability mappings, workflow/assignment ownership and approved PROJECT_ORCHESTRATION_ENABLED. Verify MICROKERNEL_ACTOR, FACTORY_ACTOR and any INSTANT_SPACE namespace separately. Provider selection must match the approved service. |
+| Research, licensing and privacy owners | Supply approved RESEARCH_SOURCE or opt-in RESEARCH_SOURCE_EMBEDDED_ENABLED with RESEARCH_SOURCE_CATALOG, WEB_ALLOWED_DOMAINS, WEB_DOMAIN_READER, BROWSER, RESEARCH_READER_QUOTA and bounded positive RESEARCH_READER_DAILY_LIMIT. Embedded source is off and quota zero in source. RESEARCH_RUNTIME_ENABLED concerns separate jobs. Document usage, processing, retention and outbound rights. No private-inventory or paid web access is assumed. |
+| Model and budget owners | Bind PROJECT_ICV_EXECUTOR or approved embedded PROJECT_ICV_EMBEDDED_ENABLED and PROJECT_ICV_EXECUTOR_ENABLED. Verify PROJECT_ICV_PROVIDER_ID, PROJECT_ICV_MODEL, BEEMAX_REASONING_PROVIDER/MODEL. Workers AI REST requires scoped CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN apart from AI, free neuron cap BEEMAX_DAILY_FREE_NEURON_LIMIT and explicit BEEMAX_MAX_BILLED_USD zero. Keep PROJECT_ICV_ALLOW_BILLABLE_PROVIDER off. Other routes require explicit separate approval: INTELLIGENCE_PROVIDERS, BEEMAX_MODEL with private origin/token or INTELLIGENCE_GATEWAY and gateway-owned credentials. Disable optional Exa/search routes and any billable fallback. |
+| Factory and incident owners | Verify isolated actor, issuer grant, per-product journal, bounded alarms and ICVS_EXECUTION_SLOTS. Real build/QA, release and compensation require separately approved ICVS_EXECUTOR, ICVS_PUBLISHER and ICVS_COMPENSATOR with evidence and receipts. No downstream activation under this package. Confirm incident destination, redaction, retention, escalation, grant renewal and compensation authority. |
+| Marketplace owner | Verify separate origin, store DB and SPORTS_API destination with SPORTS_TELEMETRY_TOKEN scoped to the approved read. No production customer, payment or delivery bindings. If customer flows enter a later rehearsal require separate CUSTOMER_IDENTITY, PAYMENTS, DOWNLOADS and DOWNLOADS_SECRET test resources, entitlements and legal approval. |
+
+
+## Local acceptance record
+
+Source: above HEAD plus working tree. Tracked diff SHA-256 (git diff --binary): 7d55b7ac36c987a5f5ecd4d743b984ca40a94cf868d7efd86262e82e40da7262. Additional offline checker and Python test SHA-256 respectively: dce3386c70094ed60a85ec3ceba3853839810f7d86ea07d162f517c3a06a1560 and 9556c59034e8423a5e85b528f1cea51e09d613f9c78a0e7db98f01f931979863. Run from repository root with locked dependencies, Node 24.21.0, npm 11.19, Vitest 5.0.5 and Python 3.14.4. Use local fixtures only.
+
+| Check | Observed |
+|---|---|
+| `npx vitest run --maxWorkers=2` | 1,073 passed in 141 files. Includes security boundaries, lifecycle, recovery, routing and embedded service fixtures. |
+| `npx vitest run --maxWorkers=2 tests/integration/project-factory-handoff.spec.ts` | 8 passed on final file including the diagnostic outage case added during regression. Overlaps full run; results are not additive. |
+| `python3 -B -m unittest discover -s tests -p test_portal_staging.py` | 5 passed. Repository manifest gate separately fails with the five findings above. |
+| `npm run typecheck`, `NODE_ENV=production npm run build -w @portal/pages`, `npx --no-install wrangler deploy --dry-run` | All exited 0. Compilation and packaging only. |
+| Shared Chromium | Targeted linked-product warning display passed with synthetic detail. No full browser suite or hosted end-to-end execution. |
+| Prior evidence reused | Unchanged MAX-CORE suite: 101 passed. OpenAPI lint, rules and runtime checks passed with 15 bundle and 13 runtime warnings. Lint does not resolve the rework contract discrepancy. |
+
+## Independent acceptance procedure — pending approval
+
+1. Have a verifier independent of implementation sign the scope with the release and security owners. Capture revision, artifact hashes, account, resource IDs, approved routes, test window, cost ceiling, incident contact, recovery objectives and expiry. Reject unknown or shared resources. Repeat the offline check and independently compare deployed metadata to the approved inventory before any traffic.
+2. Keep timers, external writes and paid integrations off. Current Portal cron list is empty. Establish a baseline backup and receipt counts; provision disposable, separately owned Governor projects, other staff, customer and automation identities. Use synthetic evidence and deterministic test doubles first. Record expected outcomes before each test.
+3. Verify denied commands for missing, expired, revoked, customer and insufficient-role sessions, and isolation between Governors. Check both origins, no business writes on refusal, and applicable audit labels. Under valid authority exercise create, duplicate/replayed command, start, step review, bounded retry, final review, reject/rework where contractually allowed, cancellation and final reporting. Confirm dependencies, ownership and absence of duplicate execution on concurrent requests.
+4. Revoke during review, run approved recovery twice, verify one pause and intact evidence. Exercise provider timeout, lease recovery and unrelated-project progress. Confirm BEEMAX sees only approved owned results. Verify MII and sports cannot use Games intake. With a synthetic Games product simulate rejection, ambiguous activation and unavailable diagnostics. Compare the one linked receipt, event history and actor journal before deciding on remediation. Never blindly replay a side effect. Prove scheduler coverage and backlog handling separately before relying on unattended recovery.
+5. On unexpected access, drift, spend, lost receipts or duplicate work, stop ingress and dispatch, revoke rehearsal grants, preserve redacted logs and freeze retries. Return to the approved previous Worker and Pages versions after compatibility review. Restore D1 backup into a separate isolated copy, compare ownership, approvals, pending leases, event counts and product receipts against the actor journal. Reconcile uncertain external effects with their owner before resumption; no destructive database rollback. Follow docs/architecture/readiness/MAX-OPERATIONAL-ROLLBACK-PLAN.md and docs/architecture/recovery/MAX-EXECUTION-RECOVERY-MODEL.md.
+6. Archive redacted UTC timestamps, role, correlation/project/product IDs, response status, before/after state, audit references, recovery timings, artifact hashes and verifier signature. Revoke test credentials, remove synthetic data under approved retention rules, confirm no residual jobs or routes and obtain cleanup attestation. Require separate explicit decisions for staging, live providers and production.
+
+**Disposition:** Local command, Governor enforcement, session isolation, recovery selection and routing checks verified within the fixtures. Factory diagnostics remain best effort. Shared registry lifecycle, provider interoperability, sustained recovery and incident handling are partial. Hosted operation and independent acceptance are blocked. See docs/architecture/readiness/MAX-PORTAL-OS1-MII-WP001.md and MAX-PORTAL-OS1-MII-WP002.md for the baseline matrix and unresolved ownership decisions. No new API, schema, migration or privileged execution path.

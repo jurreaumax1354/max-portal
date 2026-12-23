@@ -1,6 +1,6 @@
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import worker from "../../apps/worker/src/index";
 import { sha256 } from "../../apps/worker/src/access";
 import type { Env } from "../../apps/worker/src/types";
@@ -81,5 +81,70 @@ describe("reviewed project factory handoff", () => {
     expect((await call(path, { name: "x", description: "short" })).status).toBe(400);
     expect((await call(path, brief, crypto.randomUUID(), { ...runtime, FACTORY_ACTOR: undefined })).status).toBe(503);
     expect(await bindings.DB.prepare("SELECT COUNT(*) AS n FROM project_factory_handoffs WHERE project_id=?").bind(project.id).first()).toEqual({ n: 0 });
+  });
+  it("preserves the committed receipt if the post-intake diagnostic cannot be saved", async () => {
+    const project = await createProject();
+    await completeProject(project);
+    const path = `/api/projects/${project.id}/factory-handoff`, key = crypto.randomUUID();
+    const fetch = vi.fn(async () => new Response(null, { status: 503 }));
+    const factory = { idFromName: (id: string) => id, get: () => ({ fetch }) } as unknown as DurableObjectNamespace;
+    const db = new Proxy(bindings.DB, {
+      get(target, key) {
+        if (key === "prepare") return (sql: string) => {
+          if (sql.includes("'factory_activation_issue'")) throw new Error("Synthetic journal outage");
+          return target.prepare(sql);
+        };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const first = await call(path, brief, key, { ...runtime, DB: db, FACTORY_ACTOR: factory });
+      expect(first.status).toBe(201);
+      const receipt = await first.json<{ productId: string }>();
+      expect(log).toHaveBeenCalledWith("Project factory diagnostic unavailable", {
+        projectId: project.id, productId: receipt.productId,
+      });
+      const replay = await call(path, brief, key, { ...runtime, FACTORY_ACTOR: factory });
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toMatchObject({ productId: receipt.productId, replayed: true });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally { log.mockRestore(); }
+  });
+  it.each(["refused", "outcome unknown"])("keeps a single intake when activation is %s", async (outcome) => {
+    const project = await createProject();
+    await completeProject(project);
+    const fetch = vi.fn(async () => {
+      if (outcome === "refused") return new Response("Synthetic private actor detail", { status: 403 });
+      throw new Error("Synthetic lost acknowledgement");
+    });
+    const factory = { idFromName: (id: string) => id, get: () => ({ fetch }) } as unknown as DurableObjectNamespace;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const path = `/api/projects/${project.id}/factory-handoff`, key = crypto.randomUUID();
+      const configured = { ...runtime, FACTORY_ACTOR: factory };
+      const first = await call(path, brief, key, configured);
+      expect(first.status).toBe(201);
+      const receipt = await first.json<{ productId: string }>();
+      const replay = await call(path, brief, key, configured);
+      expect(replay.status).toBe(200);
+      expect(await replay.json()).toEqual({ projectId: project.id, productId: receipt.productId, replayed: true });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(log.mock.calls).toEqual([[`Project factory activation ${outcome}`, {
+        projectId: project.id, productId: receipt.productId, ...(outcome === "refused" ? { status: 403 } : {}),
+      }]]);
+      expect(await bindings.DB.prepare("SELECT stage FROM products WHERE id=?").bind(receipt.productId).first()).toEqual({ stage: "Idea" });
+      const detail = await (await call(`/api/projects/${project.id}`)).json<Project>();
+      expect(detail.status).toBe("completed");
+      expect(detail.factoryHandoff?.productId).toBe(receipt.productId);
+      expect(detail.events.filter(event => event.eventType === "factory_handoff")).toHaveLength(1);
+      const issues = detail.events.filter(event => event.eventType === "factory_activation_issue");
+      expect(issues).toHaveLength(1);
+      expect(issues[0]).toMatchObject({ actor: "governor", stepId: null, details: {
+        productId: receipt.productId, outcome: outcome === "refused" ? "refused" : "unknown",
+      } });
+      expect(JSON.stringify(issues)).not.toMatch(/Synthetic private|lost acknowledgement/);
+    } finally { log.mockRestore(); }
   });
 });

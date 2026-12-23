@@ -60,3 +60,13 @@ export function investigationPlan(name: string, module: string): ProjectPlan {
     { key: "analysis", name: `Analyze ${name}`, capability: "analysis", dependsOn: ["research"] },
   ] };
 }
+
+/** Ordinary project graph: no additional execution privileges or provider routes. */
+export function miiPlan(name: string, module: string): ProjectPlan {
+  return { name, module, steps: [
+    { key: "research", name: `Research ${name}`, capability: "research", dependsOn: [] },
+    { key: "dependencies", name: "Map dependencies, owners and unverified interfaces from the evidence", capability: "analysis", dependsOn: ["research"] },
+    { key: "continuity", name: "Draft incident, recovery and verification criteria; flag missing evidence", capability: "writing", dependsOn: ["research"] },
+    { key: "readiness", name: "Assess readiness against the evidence and both plans; identify blockers and required approvals", capability: "review", dependsOn: ["research", "dependencies", "continuity"] },
+  ] };
+}

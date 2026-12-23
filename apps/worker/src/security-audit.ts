@@ -17,6 +17,7 @@ export async function auditSecurityDenial(env: Env, request: Request, status: nu
   const resource = path === "/api/session" ? "session" : path.startsWith("/api/security/") ? "security.audit" : path.startsWith("/api/governor/") ? "governor" : path === "/api/workflows/history" ? "workflow.history.read"
     : /^\/api\/workflows\/history\//.test(path) ? "workflow.history.detail"
     : /^\/api\/workflows\/requeue\//.test(path) ? "workflow.requeue" : /^\/api\/workflows(?:\/|$)/.test(path) ? "workflow.manage"
+    : /^\/api\/projects(?:\/|$)/.test(path) ? "project.orchestration"
     : /^\/api\/registry\/icvs(?:\/|$)/.test(path) ? "icv.registry"
     : /^\/api\/(?:assignments|results|runtime\/(?:assignments|workflows))(?:\/|$)/.test(path) ? "research.runtime" : "api.other";
   const type = status === 401 ? "auth_failure" : "permission_denied";

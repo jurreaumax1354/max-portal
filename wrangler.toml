@@ -79,3 +79,34 @@ storage = "sqlite"
 [triggers]
 # Temporarily paused before release; restore the schedule "* * * * *" before launch.
 crons = []
+
+# Local rehearsal specification. Keep ingress off; provisioning requires approval.
+[env.staging]
+name = "max-portal-os1-staging"
+workers_dev = false
+preview_urls = false
+routes = []
+
+[env.staging.vars]
+# Use the same safety checks as production on the isolated staging Worker.
+ENV = "production"
+ENVIRONMENT = "staging"
+PROJECT_ORCHESTRATION_ENABLED = "false"
+PROJECT_ICV_EMBEDDED_ENABLED = "false"
+PROJECT_ICV_EXECUTOR_ENABLED = "false"
+PROJECT_ICV_ALLOW_BILLABLE_PROVIDER = "false"
+RESEARCH_RUNTIME_ENABLED = "false"
+RESEARCH_SOURCE_EMBEDDED_ENABLED = "false"
+RESEARCH_READER_DAILY_LIMIT = "0"
+EXA_SEARCH_ENABLED = "false"
+BEEMAX_MAX_BILLED_USD = "0.00"
+
+[env.staging.triggers]
+crons = []
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "max-portal-os1-staging-db"
+# Intentionally invalid. The infrastructure owner must supply an approved D1 ID.
+database_id = "REPLACE_WITH_APPROVED_PORTAL_STAGING_D1_ID"
+migrations_dir = "apps/worker/d1/migrations"
