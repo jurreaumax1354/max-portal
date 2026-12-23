@@ -1,4 +1,5 @@
 // Synthetic-only entry. The production Worker does not import this module.
+import { checkpointVersion } from "../../contracts/local-checkpoint";
 import portal from "../../apps/worker/src/index";
 import { staffIdentity } from "../../apps/worker/src/access";
 import { readObject } from "../../apps/worker/src/customer-auth";
@@ -357,7 +358,7 @@ async function checkpoint(request:Request,env:LocalEnv,owner:string,session:stri
       SELECT ?,?,? WHERE ${liveWriter}`).bind(owner,page,active,session,session,owner).run();
     if(!updated.meta.changes) return json({error:"Session changed"},403);
   }
-  return json({account:owner,project:plan.project_id,node:e.assignment.workflowId,page,checkpoint:e.result.id,
+  return json({version:checkpointVersion,account:owner,project:plan.project_id,node:e.assignment.workflowId,page,checkpoint:e.result.id,
     state:plan.state,active,source:e.stored.eventId,conversation:plan.conversation_id,output:reply.content,
     href:"/portal/bemax?checkpoint="+encodeURIComponent(plan.id)});
 }
@@ -367,11 +368,19 @@ export default {
     if (!configured(env)) return json({ error:"Synthetic adapter is not configured." },503);
     const { pathname } = new URL(request.url);
     if (pathname === "/wp003-health") return json({ scope:"synthetic-local" });
-    if (pathname === "/api/local-checkpoint" || pathname === "/api/bemax/chat" || pathname.startsWith(local + "/")) {
+    const detail = request.method === "GET" && /^\/api\/projects\/([a-z0-9-]+)$/i.exec(pathname);
+    if (detail || pathname === "/api/local-checkpoint" || pathname === "/api/bemax/chat" || pathname.startsWith(local + "/")) {
       try {
         const identity = await staffIdentity(request,env);
         if (!identity?.sessionId) return json({ error:"A current staff session is required." },401);
         if (identity.role !== "Governor") return json({ error:"Governor access is required." },403);
+        if (detail) {
+          const owned = await env.DB.prepare(
+            "SELECT 1 FROM orchestration_projects WHERE id=? AND actor=? AND module='wp003-fixture'"
+          ).bind(detail[1], identity.id).first();
+          if (!owned) return json({ error: "Project unavailable" }, 404);
+          return await portal.fetch(request, env, ctx);
+        }
         if (pathname === "/api/local-checkpoint") return await checkpoint(request,env,identity.id,identity.sessionId);
         if (pathname === "/api/bemax/chat")
           return request.method === "POST" ? await propose(request,env,identity.id,identity.sessionId) : json({ error:"Method not allowed." },405);

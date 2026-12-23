@@ -1,3 +1,4 @@
+import { readDestination } from "../../contracts/local-checkpoint";
 import validation from "../../tools/beemax-wp003/validation.sql?raw";
 import { applyD1Migrations, createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
@@ -87,6 +88,13 @@ it("links a natural request, scoped confirmation, ICV result and verified respon
   const rows = await (await call(plan.path,reader)).json() as Array<{ state:string; evidence:Evidence; message:string }>;
   expect(rows).toMatchObject([{ state:"verified", message:expect.stringContaining("45 crates") }]);
   const evidence = rows[0]!.evidence;
+  const detail = "/api/projects/" + evidence.assignment.projectId;
+  expect((await call(detail)).status).toBe(401);
+  expect((await call(detail, other)).status).toBe(404);
+  expect((await call(detail + "/start", reader, {})).status).toBe(404);
+  expect(await (await call(detail, reader)).json()).toMatchObject({
+    id: evidence.assignment.projectId, steps: [{ id: evidence.assignment.stepId }],
+  });
   expect(replay(evidence)).toBe(45);
   expect(evidence.proposal.conversationId).toBe(plan.conversationId);
   expect(await bindings.DB.prepare("SELECT COUNT(*) n FROM project_icv_operations WHERE step_id=?").bind(evidence.assignment.stepId).first("n")).toBe(1);
@@ -275,7 +283,17 @@ it("keeps Portal home separate from exact last checkpoint across threads and ear
   const second=await propose(token,30,50);
   for(const t of [first,second]){
     await call(t.path,token,{id:t.id,action:"confirm"});
-    expect(await (await where({command:"OPEN LAST"})).json()).toMatchObject({
+    const query = { command: "OPEN LAST" };
+    const destination = await (await where(query)).json<Record<string, unknown>>();
+    expect(destination.version).toBe("max.beemax.checkpoint.v1");
+    const { version, ...legacy } = destination;
+    expect(readDestination(query, legacy)).toEqual(legacy);
+    expect(() => readDestination({ page: "different" }, destination)).toThrow();
+    expect(() => readDestination(query, { href: "/" })).toThrow();
+    for (const change of [{ version: "unknown" }, { source: "" }, { state: "blocked" }, { href: "/" }]) {
+      expect(() => readDestination(query, { ...destination, ...change })).toThrow();
+    }
+    expect(readDestination(query, destination)).toMatchObject({
       page:t.id,conversation:t.conversationId,project:expect.any(String),node:expect.any(String),
       checkpoint:expect.any(String),href:"/portal/bemax?checkpoint="+t.id,
     });
