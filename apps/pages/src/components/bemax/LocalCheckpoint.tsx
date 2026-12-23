@@ -43,6 +43,7 @@ export function LocalCheckpoint() {
     {error && <p role="alert">{error}</p>}
     {target && <div style={{overflowWrap:"anywhere"}}>
       <Link to={target.href}>{target.page?"Resume verified checkpoint":"Open Portal home"}</Link>
+      {target.href==="/" && <p><a href="https://max-portal.maxjurrreau1350.workers.dev/portal/bemax" target="_blank" rel="noreferrer">Open hosted Portal-OS1</a></p>}
       {target.output && <><p>{target.output}</p><small>Project {target.project} · Node {target.node} · Page {target.page} · Checkpoint {target.checkpoint}</small></>}
     </div>}
   </section>;

@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { useApi } from "../../hooks/useApi";
 
 type Proposal = {
+  recovery?: {resultId:string; request:string; text:string; eventId:string};
   recipient:string; writer:boolean; area: boolean; handoff: string | null; evidence: unknown;
   id: string; state: string; operands: [number, number]; actionable: boolean; message: string | null;
 };
@@ -15,7 +16,7 @@ export function LocalQualification({ conversationId }: { conversationId: string 
   const { data, error, reload } = useApi(load, 750);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState("");
-  async function decide(id: string, action: "confirm" | "reject" | "cancel" | "handoff", resultId?:string) {
+  async function decide(id: string, action: "confirm" | "reject" | "cancel" | "handoff" | "recover", resultId?:string) {
     setPending(true);
     setFailure("");
     try { await api(url, { method:"POST", body:JSON.stringify({ id, action,resultId }) }); }
@@ -33,6 +34,13 @@ export function LocalQualification({ conversationId }: { conversationId: string 
       {plan.evidence != null && <details><summary>Inspect execution evidence</summary>
         <pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{JSON.stringify(plan.evidence,null,2)}</pre>
       </details>}
+      {plan.recovery && <div style={{overflowWrap:"anywhere"}}>
+        <p>{plan.recovery.request} — retained draft: {plan.recovery.text}</p>
+        <p>Result {plan.recovery.resultId} · Event {plan.recovery.eventId}</p>
+        <button type="button" disabled={pending} onClick={()=>void decide(plan.id,"recover",plan.recovery!.resultId)}>
+          Approve delivery without rerunning
+        </button>
+      </div>}
       {plan.actionable && <>
         {plan.handoff ?
         <button type="button" disabled={pending} onClick={() => void decide(plan.id, "handoff",plan.handoff!)}>Approve handoff to {plan.recipient}</button> :

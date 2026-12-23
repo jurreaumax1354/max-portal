@@ -1,3 +1,5 @@
+import { SignJWT } from "jose";
+import { localAccess, linkSchema } from "../../tools/beemax-wp003/hybrid";
 import { applyD1Migrations, env } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -189,6 +191,7 @@ async function fixture() {
   const location = redirect.headers.get("Location")!;
   return {
     orderId,
+    payments,
     url,
     location,
     resolve,
@@ -302,4 +305,38 @@ it("checks refunds without a customer order refresh and holds delivery during pr
       "SELECT status FROM marketplace_orders WHERE id=?",
     ).bind(f.orderId).first(),
   ).toEqual({ status: "refunded" });
+});
+
+it("shares one commercial decision across direct and consented synthetic access until revocation",async()=>{
+  const f=await fixture();
+  await DB.prepare(linkSchema).run();
+  const key=crypto.getRandomValues(new Uint8Array(32));
+  const access=localAccess({...bindings,ENV:"wp006-local",ENVIRONMENT:"staging",PAYMENTS:f.payments},key);
+  const direct=new Request(origin,{headers:{cookie:"max_session="+owner}});
+  const stranger=new Request(origin,{headers:{cookie:"max_session="+other}});
+  const sign=(scope:string,grant:string,exp="3m")=>new SignJWT({scope,grant,account:"a"})
+    .setProtectedHeader({alg:"HS256"}).setIssuedAt().setExpirationTime(exp)
+    .setSubject("synthetic-principal").setIssuer("https://synthetic-connector.invalid")
+    .setAudience("urn:max:wp006:local").sign(key);
+  const consent=await sign("link","one");
+  const linked=await sign("entitlements:read","one");
+  expect(await access.link(stranger,consent,true)).toBe(false);
+  expect(await access.link(direct,consent,false)).toBe(false);
+  expect(await access.entitled({linked},"r")).toBe(false);
+  expect(await access.link(direct,consent,true)).toBe(true);
+  expect(await access.entitled({direct},"r")).toBe(true);
+  expect(await access.entitled({linked},"r")).toBe(true);
+  await expect(access.entitled({linked:consent},"r")).rejects.toThrow();
+  await expect(access.entitled({linked:await sign("entitlements:read","one","-1m")},"r")).rejects.toThrow();
+  expect(await access.unlink(stranger,"one")).toBe(false);
+  expect(await access.unlink(direct,"one")).toBe(true);
+  expect(await access.link(direct,consent,true)).toBe(false);
+  expect(await access.entitled({direct},"r")).toBe(true);
+  expect(await access.link(direct,await sign("link","two"),true)).toBe(true);
+  expect(await access.entitled({linked},"r")).toBe(false);
+  const next=await sign("entitlements:read","two");
+  expect(await access.entitled({linked:next},"r")).toBe(true);
+  await f.settle(1299);
+  expect(await access.entitled({linked:next},"r")).toBe(false);
+  expect(await access.entitled({direct},"r")).toBe(false);
 });

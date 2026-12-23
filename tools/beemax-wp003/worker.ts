@@ -188,31 +188,71 @@ async function execute(request: Request, env: LocalEnv, plan: Plan, ctx: Executi
         parent ? `Review checked ${count} square metres. Send this checked result to Writer for a report?` : `Analysis calculated ${count} square metres. Approve sending this result to Review for a local check?`,plan.id).run();
       return;
     }
-    const message = parent?.parent ? `After three approvals, Analysis and Review agreed. Writer returned: ${evidence.result.payload.text} Replay matched. Draft pending review. Evidence: ${evidence.result.id}.` : area ? `After your two confirmations, Analysis calculated ${count} square metres for your ${area[0]} by ${area[1]} metre rectangle. Review checked the area and replay matched both local results. Final review remains pending. Evidence: ${evidence.result.id}.` : `You asked how many crates were in the two groups. After your confirmation, the local Analysis ICV counted ${count} crates in total (${plan.left_count} + ${plan.right_count}). Replay matched the stored result. Evidence: result ${evidence.result.id}. The synthetic project result remains awaiting review.`;
-    // Publish the final receipt and the assistant message in one local D1 commit.
-    const messageId = "wp003-result-" + plan.id;
-    const at = new Date().toISOString();
-    const metadata = JSON.stringify({ proposalId:plan.id, resultId:evidence.result.id, eventId:evidence.stored.eventId });
-    const [, verified] = await env.DB.batch([
-      env.DB.prepare(`INSERT INTO bemax_messages(id,conversation_id,role,content,created_at,metadata)
-        SELECT ?,c.id,'assistant',?,?,? FROM bemax_conversations c JOIN wp003_plans q ON q.conversation_id=c.id
-        WHERE q.id=? AND q.state='executing' AND q.session_id=? AND c.owner_id=? AND ${liveWriter}`)
-        .bind(messageId,message,at,metadata,plan.id,plan.session_id,plan.owner,plan.session_id,plan.session_id,plan.owner),
-      env.DB.prepare(`UPDATE wp003_plans SET state='verified', evidence=?, message=? WHERE id=? AND state='executing'
-        AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=? AND conversation_id=wp003_plans.conversation_id)`)
-        .bind(JSON.stringify(evidence),message,plan.id,messageId),
-      env.DB.prepare(`INSERT OR REPLACE INTO wp005_pages(owner,proposal,active)
-        SELECT owner,id,? FROM wp003_plans WHERE id=? AND state='verified'`).bind(at,plan.id),
-      env.DB.prepare(`UPDATE bemax_conversations SET updated_at=MAX(updated_at,?) WHERE id=?
-        AND EXISTS (SELECT 1 FROM wp003_plans WHERE id=? AND state='verified')`)
-        .bind(at,plan.conversation_id,plan.id),
-    ]);
-    if (verified?.meta.changes !== 1) throw new Error("Final evidence was not published");
+    if (!await publish(env,plan,evidence,plan.session_id,false)) throw new Error("Final evidence was not published");
   } catch {
     // Preserve receipts after an uncertain outcome. This path never retries.
     await env.DB.prepare("UPDATE wp003_plans SET state='failed',message=? WHERE id=? AND state='executing'")
       .bind(`${stage} did not complete. Inspect the local records before another attempt.`, plan.id).run();
   }
+}
+
+// Delivery has no executor binding or project mutation. The message ID is stable
+// across normal delivery and recovery. Only the winning insert can advance the page.
+async function publish(env:LocalEnv,plan:Plan,evidence:Evidence,session:string,recovery:boolean) {
+    const state = recovery ? "blocked" : "executing";
+    const area = dimensions(plan.prompt);
+    const parent = evidence.parent;
+    const count = replay(evidence);
+    const message = recovery ? `You approved delivery of the retained draft. ${evidence.result.payload.text}${area ? "" : " crates"}. No new execution. Final review remains pending. Evidence: ${evidence.result.id}.` : parent?.parent ? `After three approvals, Analysis and Review agreed. Writer returned: ${evidence.result.payload.text} Replay matched. Draft pending review. Evidence: ${evidence.result.id}.` : area ? `After your two confirmations, Analysis calculated ${count} square metres for your ${area[0]} by ${area[1]} metre rectangle. Review checked the area and replay matched both local results. Final review remains pending. Evidence: ${evidence.result.id}.` : `You asked how many crates were in the two groups. After your confirmation, the local Analysis ICV counted ${count} crates in total (${plan.left_count} + ${plan.right_count}). Replay matched the stored result. Evidence: result ${evidence.result.id}. The synthetic project result remains awaiting review.`;
+    // Publish the final receipt and the assistant message in one local D1 commit.
+    const messageId = "wp003-result-" + plan.id;
+    const at = new Date().toISOString();
+    const approval = recovery ? {id:crypto.randomUUID(),actor:plan.owner,at,action:"deliver-only"} : undefined;
+    const metadata = JSON.stringify({approval, proposalId:plan.id, resultId:evidence.result.id, eventId:evidence.stored.eventId });
+    const [, verified] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO bemax_messages(id,conversation_id,role,content,created_at,metadata)
+        SELECT ?,c.id,'assistant',?,?,? FROM bemax_conversations c JOIN wp003_plans q ON q.conversation_id=c.id
+        WHERE q.id=? AND q.state=? AND q.session_id=? AND c.owner_id=? AND q.owner=c.owner_id AND q.project_id=?
+          AND q.evidence IS ? AND NOT EXISTS(SELECT 1 FROM bemax_messages WHERE id=?)
+          AND EXISTS(SELECT 1 FROM staff_sessions WHERE id=? AND role='Governor') AND ${liveWriter}`)
+        .bind(messageId,message,at,metadata,plan.id,state,plan.session_id,plan.owner,evidence.approval.projectId,plan.evidence,messageId,session,session,session,plan.owner),
+      env.DB.prepare(`UPDATE wp003_plans SET state='verified', evidence=?, message=? WHERE id=? AND state=?
+        AND EXISTS (SELECT 1 FROM bemax_messages WHERE id=? AND metadata=? AND conversation_id=wp003_plans.conversation_id)`)
+        .bind(JSON.stringify(evidence),message,plan.id,state,messageId,metadata),
+      env.DB.prepare(`INSERT OR REPLACE INTO wp005_pages(owner,proposal,active)
+        SELECT owner,id,? FROM wp003_plans WHERE id=? AND state='verified' AND changes()=1`).bind(at,plan.id),
+      env.DB.prepare(`UPDATE bemax_conversations SET updated_at=MAX(updated_at,?) WHERE id=?
+        AND EXISTS (SELECT 1 FROM wp003_plans WHERE id=? AND state='verified') AND changes()=1`)
+        .bind(at,plan.conversation_id,plan.id),
+    ]);
+    return verified?.meta.changes === 1;
+}
+
+// Rebuild the entire chain from project records, then compare every stage
+// with its immutable supervisor copy. Never deliver an intermediate draft.
+async function recoverable(env:LocalEnv,plan:Plan) {
+  const project=plan.project_id;
+  if (!project || plan.state!=="blocked") return null;
+  const area=dimensions(plan.prompt);
+  const report=reportRequested(plan.prompt);
+  if (!area && !interpret(plan.prompt)) return null;
+  const request=await env.DB.prepare(`SELECT 1 FROM bemax_messages WHERE id=? AND conversation_id=?
+    AND role='user' AND content=? AND NOT EXISTS(SELECT 1 FROM bemax_messages WHERE id=?)`)
+    .bind(plan.id,plan.conversation_id,plan.prompt,"wp003-result-"+plan.id).first();
+  if (!request) return null;
+  let evidence=await packet(env,plan,project,undefined,!!area);
+  await retain(env,evidence);
+  if (area) {
+    evidence=await packet(env,plan,project,evidence,report);
+    await retain(env,evidence);
+    if (report) {
+      evidence=await packet(env,plan,project,evidence);
+      await retain(env,evidence);
+    }
+  }
+  if ((evidence.parent ? JSON.stringify(evidence.parent) : null)!==plan.evidence) return null;
+  replay(evidence);
+  return evidence;
 }
 
 async function qualification(request: Request, env: LocalEnv, ctx: ExecutionContext, conversationId: string, owner: string, session: string) {
@@ -222,6 +262,11 @@ async function qualification(request: Request, env: LocalEnv, ctx: ExecutionCont
     const rows = await env.DB.prepare("SELECT * FROM wp003_plans WHERE conversation_id=? AND owner=? ORDER BY rowid DESC LIMIT 5")
       .bind(conversationId,owner).all<Plan>();
     return json(await Promise.all(rows.results.map(async plan => {
+      if (plan.state==="blocked" && plan.project_id) {
+        const draft=await recoverable(env,plan).catch(()=>null);
+        if (draft) return {...view(plan,session), recovery:{resultId:draft.result.id,request:plan.prompt,
+          text:draft.result.payload.text,eventId:draft.stored.eventId}};
+      }
       if (plan.state==="verified" || plan.state==="handoff") {
         const evidence:Evidence = JSON.parse(plan.evidence ?? "null");
         if (evidence.proposal.id!==plan.id || evidence.proposal.conversationId!==conversationId
@@ -239,11 +284,17 @@ async function qualification(request: Request, env: LocalEnv, ctx: ExecutionCont
   }
   if (request.method !== "POST") return json({ error:"Method not allowed." },405);
   const body = await readObject(request).catch(() => null);
-  if (!body || typeof body.action!=="string" || Object.keys(body).sort().join(",") !== (body.action==="handoff"?"action,id,resultId":"action,id") || !idValid(body.id)
-    || !["confirm","handoff","reject","cancel"].includes(String(body.action))) return json({ error:"Explicit decision and proposal required." },400);
+  if (!body || typeof body.action!=="string" || Object.keys(body).sort().join(",") !== (["handoff","recover"].includes(body.action)?"action,id,resultId":"action,id") || !idValid(body.id)
+    || !["confirm","handoff","reject","cancel","recover"].includes(String(body.action))) return json({ error:"Explicit decision and proposal required." },400);
   const plan = await byId(env,body.id);
   if (!plan || plan.owner !== owner || plan.conversation_id !== conversationId)
     return json({ error:"Proposal not found." },404);
+  if (body.action==="recover") {
+    const draft=await recoverable(env,plan).catch(()=>null);
+    if (!draft || draft.result.id!==body.resultId || !await publish(env,plan,draft,session,true))
+      return json({error:"No matching undelivered verified result. No operation was started."},409);
+    return json({state:"verified",deliveryOnly:true,resultId:draft.result.id});
+  }
   if (plan.session_id !== session || plan.expires_at <= Date.now())
     return json({ error:"Proposal expired or session changed." },409);
   if (body.action==="handoff" && (!plan.evidence || !idValid(body.resultId) || JSON.parse(plan.evidence).result.id!==body.resultId))

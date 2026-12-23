@@ -126,6 +126,29 @@ def case(point):
             assert (e["stored"]["eventId"],e["result"]["id"],e["receipt"]["requestHash"],e["proposal"]["id"])==(
                 after["event"],after["result"],after["request_hash"],proposal)
             result.update(recoveredDraft=verify(e),receipt=record)
+            preview=call(route,token=reader)[1][0]["recovery"]
+            assert preview["resultId"]==after["result"]
+            recover=dict(id=proposal,action="recover",resultId=preview["resultId"])
+            assert call(route,dict(recover,resultId="wrong"),reader)[0]==409
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses=sorted(pool.map(lambda _:call(route,recover,reader)[0],range(2)))
+            assert statuses==[200,409],statuses
+            p.terminate()
+            p.wait(timeout=10)
+            p=start("")
+            fresh=login()
+            assert call(route,recover,fresh)[0]==409
+            delivered=snapshot(state)
+            assert delivered==dict(after,state="verified",deliveries=1)
+            answers=call("bemax/conversations/"+thread+"/messages",token=fresh)[1]
+            reply=answers[-1]
+            assert reply["metadata"]["approval"]["action"]=="deliver-only" and "39 crates" in reply["content"]
+            result.update(delivery=reply,afterRecovery=delivered,concurrent=statuses,repeatedAfterRestart=409)
+        else:
+            assert call(route,dict(id=proposal,action="recover",resultId=after["result"] or "missing"),reader)[0]==409
+            assert snapshot(state)==after
+            result.update(recoveryRefused=409)
         return result
     finally:
         if p.poll() is None:
