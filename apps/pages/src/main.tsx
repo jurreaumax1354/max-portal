@@ -126,6 +126,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="analytics" element={<Analytics />} />
         <Route path="departments" element={<Departments />} />
         <Route path="forecasting" element={<Forecasting />} />
+        <Route path="portal/governance" element={<Navigate to="/governance" replace />} />
         <Route path="governance" element={<GovernorOnly><Governance /></GovernorOnly>} />
         <Route path="publishing" element={<Publishing />} />
         <Route path="revenue" element={<Revenue />} />

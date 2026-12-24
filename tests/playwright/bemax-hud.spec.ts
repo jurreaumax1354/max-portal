@@ -144,3 +144,21 @@ test("host preflight keeps rejected and malformed reads separate from execution 
   await expect(panel).toContainText("Provenance unavailable");
   await expect(ops).not.toContainText(/private-host-error|private-event|fully verified/);
 });
+
+test("keeps navigation available after conversation initialization fails", async ({ page, baseURL }) => {
+  await page.route("**/api/bemax/conversations", route => route.fulfill({ status: 503, json: { error: "Unavailable" } }));
+  await page.goto(new URL("/portal/bemax", baseURL).toString());
+  const hud = page.getByRole("region", { name: "BEEMAX command surface" });
+  await expect(hud.getByText("Conversation unavailable")).toBeVisible();
+  const prompt = hud.getByLabel("Ask BEEMAX");
+  for (const query of ["HELLO", "WHO IS BEEMAX", "search web", "MAX-MEDIA discovery: Harmony Before The Record"]) {
+    await prompt.fill(query);
+    await prompt.press("Enter");
+    await expect(hud.getByRole("alert").filter({ hasText: "No active conversation" })).toBeVisible();
+    await expect(hud.getByRole("region", { name: "Confirm project" })).toHaveCount(0);
+  }
+  await prompt.fill("open governance");
+  await prompt.press("Enter");
+  await expect(page).toHaveURL(/\/governance$/);
+  await expect(page.getByRole("heading", { name: /Governor console/ })).toBeVisible();
+});

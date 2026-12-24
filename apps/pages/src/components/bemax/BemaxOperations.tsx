@@ -62,7 +62,7 @@ function GovernorDecisions() {
   </section>;
 }
 
-export function BemaxOperations({ run }: { run?: RunEvidence }) {
+export function BemaxOperations({ run, children }: { run?: RunEvidence; children?: (health: ReturnType<typeof useApi<SystemHealth>>) => React.ReactNode }) {
   const { role, actorId } = useGovernor();
   const [, refreshVerdict] = useReducer((revision: number) => revision + 1, 0);
   const expiresAt = role === "Governor" ? run?.expiresAt : undefined;
@@ -90,7 +90,7 @@ export function BemaxOperations({ run }: { run?: RunEvidence }) {
   const modules = useApi(getModules, 30000);
   const provenance = useApi(getProvenance, 15000);
   const reasoning = providerHealth.data?.providers.filter(provider => provider.capabilities.some(item => item === "reasoning" || item === "chat"));
-  return <aside className="bemax-operations" aria-label="Evidence, ICVs and runtime">
+  return <>{children?.(health)}<aside className="bemax-operations" aria-label="Evidence, ICVs and runtime">
     <section className="bemax-operation-panel">
       <div className="bemax-operation-title"><h2>Reasoning provider</h2><button type="button" onClick={providerHealth.reload}>Refresh status</button></div>
       <p>Configuration and recorded observations. Refreshing this list does not contact the provider.</p>
@@ -155,5 +155,5 @@ export function BemaxOperations({ run }: { run?: RunEvidence }) {
         {topology.data.nodes.length ? <ul>{topology.data.nodes.slice(0, 6).map((node) => <li key={node.id}><strong>{node.label}</strong><span className={statusTone(node.status || "")}>{node.kind} · {node.status || "Unknown"}</span></li>)}</ul> : <p>No topology records reported.</p>}
       </>}
     </section>
-  </aside>;
+  </aside></>;
 }

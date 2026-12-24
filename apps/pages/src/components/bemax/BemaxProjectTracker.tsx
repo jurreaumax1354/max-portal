@@ -1,3 +1,4 @@
+import { LocalQualification } from "./LocalQualification";
 import { ProjectObjective } from "../ProjectObjective";
 import { ProjectStepEvidence } from "../ProjectStepEvidence";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -109,6 +110,7 @@ export function BemaxProjectTracker({ conversationId, actorId, newProjectId }: {
   const items = list.data?.items.filter(project => project.actor === actorId) ?? [];
   const id = selected || items[0]?.id;
   return <section className="bemax-projects" aria-label="MAX-MEDIA projects in this conversation">
+    {import.meta.env.VITE_BEEMAX_WP003 === "true" && <LocalQualification key={conversationId} conversationId={conversationId} />}
     <h3>MAX-MEDIA projects</h3>
     <AsyncState {...list} retry={list.reload} />
     {list.data && !id && <p>No discovery projects in this conversation.</p>}

@@ -268,6 +268,7 @@
 .portal-shell .bemax-console .page-heading,
 .portal-shell .bemax-operation-title,
 .portal-shell .bemax-operation-panel li { flex-wrap: wrap; }
+.portal-shell .bemax-operation-panel > h2,
 .portal-shell .bemax-operation-title h2 { color: var(--portal-text); }
 .portal-shell .bemax-operation-title button,
 .portal-shell .bemax-console .page-heading > .button { white-space: nowrap; }
@@ -277,6 +278,7 @@
 .portal-shell dialog { box-shadow: var(--portal-elevation); }
 .portal-shell dialog::backdrop { background: #080b14b3; }
 .portal-shell :is(.bemax-work-areas, .bemax-command-operations) a { color: var(--portal-blue); text-decoration: underline; }
+.portal-shell .bemax-local-history a { text-decoration: underline; text-underline-offset: .18em; }
 .portal-shell .bemax-work-areas { margin-bottom: calc(var(--portal-step) * 3); }
 .bemax-work-areas h2 { margin-top: 0; }
 .bemax-work-areas ul { list-style: none; padding: 0; margin: 0; display: grid; gap: calc(var(--portal-step) * 2); }

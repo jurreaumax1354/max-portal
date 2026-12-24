@@ -10,6 +10,6 @@ export function BemaxResponsePanel({ response, confidence, evidence = [], webSou
     {confidence !== undefined && <p className="bemax-response-panel__confidence">Confidence: {Math.round(confidence * 100)}%</p>}
     {evidence.length > 0 && <div><h4>Evidence</h4><ul>{evidence.map((item) => <li key={item.id}>{item.label}</li>)}</ul></div>}
     {webSources && <BemaxWebSources sources={webSources} />}
-    {error && <div className="bemax-hud__error" role="alert"><strong>BEEMAX API failure:</strong> {error}{onRetry && <button type="button" onClick={onRetry}>Retry</button>}</div>}
+    {error && <div className="bemax-hud__error" role="alert"><strong>BEEMAX:</strong> {error}{onRetry && <button type="button" onClick={onRetry}>Retry</button>}</div>}
   </section>;
 }

@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { useGovernor } from "../layouts/GovernorLayout";
 import { Link } from "react-router-dom";
-import { canShowWorkspace, workspaceGroups } from "../routes/workspaces";
+import { navigation } from "../routes/launchers";
+import { Mark } from "./Mark";
 import { Icon } from "./Icon";
 
 export function Sidebar({ activeId }: { activeId?: string }) {
@@ -18,15 +19,13 @@ export function Sidebar({ activeId }: { activeId?: string }) {
   return (
     <aside className="sidebar portal-nav" aria-label="MAX workspaces">
       <Link className="brand" to="/" aria-label="Portal OS1 home">
-        <span className="portal-mark" aria-hidden="true"><i /><i /><i /></span>
-        <span>PORTAL<span className="brand-os">OS1</span></span>
+        <Mark /><span>MAX <span className="brand-os">OS1</span></span>
       </Link>
       <details ref={disclosure} className="portal-nav__disclosure">
         <summary>Workspace navigation</summary>
         <nav aria-label="Main navigation">
-          {workspaceGroups.map(({ label, tone, items }) => ({ label, tone, items: items.filter((item) => canShowWorkspace(item, role)) }))
-            .filter(({ items }) => items.length > 0).map(({ label, tone, items }) => (
-            <div key={label} className="portal-nav__group" data-tone={tone}>
+          {navigation(role).map(({ label, items }) => (
+            <div key={label} className="portal-nav__group">
               <h2>{label}</h2>
               {items.map(({ id, to, icon, label }) => (
                 <Link key={id} to={to} className={activeId === id ? "active" : undefined} aria-current={activeId === id ? "page" : undefined} onClick={(event) => {
@@ -34,7 +33,7 @@ export function Sidebar({ activeId }: { activeId?: string }) {
                   if (disclosure.current) disclosure.current.open = false;
                   requestAnimationFrame(() => document.getElementById("main-content")?.focus({ preventScroll: true }));
                 }}>
-                  <Icon name={icon} size={16} />{label}
+                  <Icon name={id === "bemax" ? "dashboard" : id === "dashboard" ? "analytics" : icon} size={17} />{id === "bemax" ? "Command center" : label}
                 </Link>
               ))}
             </div>
