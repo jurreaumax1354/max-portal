@@ -1,3 +1,4 @@
+import { resolveWorkspace } from "../../routes/workspaces";
 import { describe, expect, it } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
@@ -107,5 +108,16 @@ it("requires an explicit named domain and a creation request for a bounded inves
   });
   for (const input of ["Investigate sales", "Create investigation: News", "Do not create MAX-MEDIA investigation: News", "Create MAX-GAMES investigation: "]) {
     expect(projectCommand(input)).toBeNull();
+  }
+});
+
+it("resolves every command destination and respects workspace visibility", () => {
+  for (const route of Object.values(PortalRegistry)) {
+    const url = new URL(route.path, "https://portal.test");
+    const resolve = (role: "Governor" | "Operator") => resolveWorkspace(url.pathname, url.search, role, url.hash);
+    expect(resolve("Governor"), route.path).toBeDefined();
+    if (["governance", "max-media", "mission-control", "architect", "security-center", "governor-dashboard"].includes(route.key))
+      expect(resolve("Operator"), route.path).toBeUndefined();
+    else expect(resolve("Operator"), route.path).toBeDefined();
   }
 });

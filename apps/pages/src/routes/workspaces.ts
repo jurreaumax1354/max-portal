@@ -29,7 +29,7 @@ export const workspaceGroups: { label: string; tone: string; items: Workspace[] 
   ] },
   { label: "Governance & approvals", tone: "amber", items: [
     { id: "approvals", label: "Approvals", to: "/approvals", icon: "approvals", aliases: ["/portal/approvals"] },
-    { id: "governance", label: "Governance", to: "/governance", icon: "governance", governor: true },
+    { id: "governance", label: "Governance", to: "/governance", aliases: [PortalRegistry.governance.path], icon: "governance", governor: true },
   ] },
   { label: "Projects & workspaces", tone: "mint", items: [
     { id: "projects", label: "Projects", to: "/portal/mission-control#projects", icon: "portfolio", governor: true },

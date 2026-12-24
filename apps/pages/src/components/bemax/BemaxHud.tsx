@@ -1,3 +1,5 @@
+import { resolveWorkspace } from "../../routes/workspaces";
+import { rolePolicy } from "../../security/RolePolicy";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit, type MaxLayerFormat } from "../../../../../icvs/max-layer";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -47,6 +49,7 @@ function restoreMessages(history: BemaxConversationMessage[]): ChatMessage[] {
 export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }) {
   const navigate = useNavigate();
   const { role, actorId } = useGovernor();
+  const { canConverse } = rolePolicy(role);
   const [lastConversation, setLastConversation] = useTabDraft(`staff:${actorId}`, "bemax-conversation", "", isString);
   const [sportsForm, setSportsForm] = useTabDraft(`staff:${actorId}`, "bemax-sports-form-open", false, isBoolean);
   const [simulationOpen, setSimulationOpen] = useState(false);
@@ -91,7 +94,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     let cancelled = false;
     initialization.current ??= (async () => {
       const conversations = await listConversations();
-      const conversation = conversations.find(item => item.id === lastConversation) ?? conversations[0] ?? (role !== "Read Only" ? await createConversation() : undefined);
+      const conversation = conversations.find(item => item.id === lastConversation) ?? conversations[0] ?? (canConverse ? await createConversation() : undefined);
       const history = conversation ? await getConversationMessages(conversation.id) : [];
       return { conversation, conversations: conversations.length || !conversation ? conversations : [conversation], history };
     })();
@@ -114,7 +117,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
   }, []);
 
   const switchConversation = useCallback(async (id?: string) => {
-    if ((!id && role === "Read Only") || conversationInFlight.current || loading || conversationBusy || (id && id === conversationId)) return;
+    if ((!id && !canConverse) || conversationInFlight.current || loading || conversationBusy || (id && id === conversationId)) return;
     conversationInFlight.current = true; setConversationBusy(true); setError("");
     try {
       const nextId = id ?? (await createConversation()).id;
@@ -130,7 +133,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to open the conversation."); setActionError(true);
     } finally { conversationInFlight.current = false; setConversationBusy(false); }
-  }, [conversationId, conversationBusy, loading, refreshConversations, role, setLastConversation]);
+  }, [conversationId, conversationBusy, loading, refreshConversations, canConverse, setLastConversation]);
 
   const handlePrompt = useCallback(async (prompt: string) => {
     scrollBody.current?.scrollTo(0, 0);
@@ -141,7 +144,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setMemories([]); setMemoryError("");
       const match = /^evidence(?:\[(project|game):([^\]]+)\])?:\s*(.+)$/is.exec(prompt.trim());
       if (!match || !match[3]?.trim()) { setError("Use Evidence: question or Evidence[project:ID]: question."); return; }
-      if (!conversationId || role === "Read Only") { setError("An active conversation with write access is required."); return; }
+      if (!conversationId || !canConverse) { setError("An active conversation with write access is required."); return; }
       const scope = match[1]?.toLowerCase();
       const id = match[2]?.trim();
       setLoading(true); setActiveTools("running");
@@ -195,6 +198,11 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     if (project) {
       setMemories([]); setMemoryError("");
       if (role !== "Governor") { setError("Governor permission required to create a project."); setActionError(true); return; }
+      if (project.discoveryIdea && !conversationId) {
+        setError("Open or create a conversation before proposing a discovery.");
+        setActionError(true);
+        return;
+      }
       if (project.discoveryIdea && project.discoveryIdea.length > maxLayerIdeaLimit) { setError("Raw ideas must be 2,000 characters or fewer."); setActionError(true); return; }
       if (project.investigation && ambiguousObjective(project.name)) { setError("Specify what the investigation should establish."); setActionError(true); return; }
       if (project.name.length > 150) { setError("Project objectives must be 150 characters or fewer."); setActionError(true); return; }
@@ -254,12 +262,22 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
         setError("BEEMAX could not determine a valid Portal destination.");
         return;
       }
+      const destination = new URL(PortalRegistry[target].path, window.location.origin);
+      if (!resolveWorkspace(destination.pathname, destination.search, role, destination.hash)) {
+        setError("This workspace is unavailable for your role.");
+        setActionError(true);
+        return;
+      }
       setMessages((previous) => [...previous, { role: "user", content: prompt }, { role: "assistant", content: `Opening ${target === "max-sim" ? "MAX-SIM scenarios" : target}.` }]);
       routePortalIntent(target, navigate);
       return;
     }
-    if (role === "Read Only") { setError("Write access required for BEEMAX chat. You can still open workspaces."); setActionError(true); return; }
-    if (!conversationId) { setError("BEEMAX is still creating your secure conversation. Please try again in a moment."); return; }
+    if (!canConverse) { setError("Governor access required for BEEMAX chat. You can still open workspaces."); setActionError(true); return; }
+    if (!conversationId) {
+      setError("No active conversation. Open a recent conversation or start a new one before sending.");
+      setActionError(true);
+      return;
+    }
 
     const message = workspaceMessage(prompt, context);
     if (message.length > 20_000) {
@@ -291,7 +309,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       setError(cause instanceof Error ? cause.message : "BEEMAX could not complete the request.");
       setActiveTools("failed");
     } finally { setLoading(false); }
-  }, [actorId, conversationId, context, navigate, role, webSearch, refreshConversations]);
+  }, [actorId, canConverse, conversationId, context, navigate, role, webSearch, refreshConversations]);
 
   const confirmSports = useCallback(async () => {
     if (!pendingSports || workflowInFlight.current || role !== "Governor") return;
@@ -374,14 +392,14 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
             {portalContext.project ? <><dt>Project ID</dt><dd>{portalContext.project.id}</dd></>
               : portalContext.reference && <><dt>{portalContext.reference.kind} reference from URL</dt><dd>{portalContext.reference.id}</dd></>}
           </dl>
-          <p>BE-MAX can open workspaces. {role === "Read Only" ? "Chat is read only." : "Chat and web search rely on configured services."} {role === "Governor" && "Governed commands use existing permission checks."}</p>
+          <p>BE-MAX can open workspaces. {!canConverse ? "Chat is read only." : "Chat and web search rely on configured services."} {role === "Governor" && "Governed commands use existing permission checks."}</p>
         </details>
-        {(workspace || includeWorkspace) && role !== "Read Only" && <label><input type="checkbox" checked={includeWorkspace}
+        {(workspace || includeWorkspace) && canConverse && <label><input type="checkbox" checked={includeWorkspace}
           disabled={!includeWorkspace && (loading || context.freshness !== "current")}
           onChange={(event) => setIncludeWorkspace(event.target.checked)} /> Include workspace name in chat</label>}
       </div>}
       <div className="bemax-conversations">
-        {role !== "Read Only" && <button type="button" onClick={() => void switchConversation()} disabled={loading || conversationBusy}>New conversation</button>}
+        {canConverse && <button type="button" onClick={() => void switchConversation()} disabled={loading || conversationBusy}>New conversation</button>}
         <details><summary>Recent conversations</summary>
           <p>Up to 50 recent conversations; each shows the latest 100 saved messages. AI chat and linked MAX-MEDIA projects stay with the conversation.</p>
           {historyError && <p role="alert">{historyError} <button type="button" onClick={() => void refreshConversations()}>Retry history</button></p>}
@@ -393,7 +411,7 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
         </details>
       </div>
       <BemaxPromptInput key={conversationId} conversationId={conversationId} onSubmit={handlePrompt} loading={loading || conversationBusy} />
-      {role !== "Read Only" && <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>}
+      {canConverse && <label className="bemax-web-option"><input type="checkbox" checked={webSearch} disabled={loading} onChange={(event) => setWebSearch(event.target.checked)} /> Search the web for answers (sends your question to the search service)</label>}
       <div className="bemax-hud__body" ref={scrollBody}>
       <BemaxResponsePanel response={response} confidence={confidence} evidence={memories} webSources={webSources} loading={loading} error={error} onRetry={actionError || !lastPrompt ? undefined : retryLast} />
       {role === "Governor" && <p className="bemax-media-shortcut"><Link to={PortalRegistry["max-media"].path}>Open MAX-MEDIA</Link>{" · "}To queue a discovery, type <code>Create MAX-MEDIA discovery: your idea</code>.</p>}
@@ -423,14 +441,14 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
       {createdWorkflowId && <p><Link to={`/mission-control/history/${encodeURIComponent(createdWorkflowId)}`}>View workflow in Mission Control</Link></p>}
       {sportsForm && role === "Governor" && <SportsGameForm onClose={() => setSportsForm(false)} />}
       <div className="bemax-hud__messages" role="log" aria-live="polite" aria-relevant="additions">
-        {messages.length === 0 && <p className="bemax-hud__empty">Ask BEEMAX to open a Portal workspace or answer a question.</p>}
+        {messages.length === 0 && <p className="bemax-hud__empty">{canConverse ? "Ask BEEMAX to open a Portal workspace or answer a question." : "Open a workspace or read prior conversations."}</p>}
         {messages.map((message, index) => <article className={`bemax-hud__message is-${message.role}`} key={`${index}-${message.role}`}><span>{message.role === "user" ? "YOU" : "BEEMAX"}</span><p><BemaxLinkedText text={message.content} sources={message.webSources} /></p>{message.webSources && <details><summary>Sources for this answer</summary><BemaxWebSources sources={message.webSources} /></details>}</article>)}
       </div>
       <p><button type="button" onClick={() => setSimulationOpen((open) => !open)} aria-expanded={simulationOpen} aria-controls={simulationOpen ? "bemax-simulation" : undefined}>{simulationOpen ? "Close MAX-SIM comparison" : "Try a MAX-SIM comparison"}</button></p>
       {simulationOpen && <div id="bemax-simulation" ref={toolStart}><ScenarioLab /><p><Link to="/portal/max-sim">Open MAX-SIM workspace</Link></p></div>}
       <div className="bemax-hud__support-panels"><BemaxMemoryPanel memories={memories} loading={memoryLoading} error={memoryError} /><BemaxToolPanel onStatus={setActiveTools} /></div>
       <p className="bemax-hud__tool-status" aria-live="polite">Request status: {activeTools === "completed" ? "response received" : activeTools}</p>
-      <footer className="bemax-hud__footer">Ask a question, or try “Show me my model accuracy”.</footer>
+      <footer className="bemax-hud__footer">{canConverse ? "Ask a question, or try “Show me my model accuracy”." : "Try “show runtime” or “show topology”."}</footer>
       </div>
     </section>
   );
