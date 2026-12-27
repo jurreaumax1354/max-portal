@@ -13,6 +13,7 @@ import { icvRegistryApi } from "./icv-registry.js";
 import { securityApi } from "./security.js";
 import { projectsApi } from "./projects.js";
 import { researchRuntimeApi } from "./research-runtime.js";
+import { dossier } from "../../../../services/sports-data/twins/quarterback.js";
 import { maxSimApi } from "../max-sim.js";
 import { sportsObservationsApi } from "../sports-observations.js";
 import { sportsApi } from "./sports.js";
@@ -41,6 +42,13 @@ export async function routeApi(request: Request, env: Env, ctx: ExecutionContext
   if (sportsObservations) return sportsObservations;
   const sports = await sportsApi(request, env);
   if (sports) return withMissionControlV2Telemetry(request, sports, env);
+  if (path === "/api/max-sim/quarterback") {
+    const identity = await staffIdentity(request, env);
+    if (!identity) return json({ error: "Staff sign-in required" }, 401);
+    if (identity.role !== "Governor" || identity.id === "dev-bypass") return json({ error: "Governor required" }, 403);
+    if (request.method !== "GET") return json({ error: "GET required" }, 405);
+    return Response.json(dossier(), { headers: { "Cache-Control": "private, no-store" } });
+  }
   const simulation = await maxSimApi(request, env);
   if (simulation) return simulation;
   const sellerReview = await office(request, env) ?? await sellerReviewApi(request, env);
