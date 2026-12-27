@@ -1,5 +1,5 @@
 .development :is(.lens-question, .practice-turn, .trend-window) {
-  background: #14281f;
+  background: #111d30;
   border-left: 3px solid #86dfbb;
   margin: 1rem 0;
   padding: 0.5rem 1rem;
@@ -19,8 +19,8 @@
   gap: 0.25rem;
   text-align: left;
   color: #efe8d9;
-  background: #1c3027;
-  border: 1px solid #536a59;
+  background: #1b2b43;
+  border: 1px solid #354764;
   border-radius: 0.75rem;
   font-size: 0.85rem;
   padding: 0.8rem;

@@ -1,9 +1,8 @@
-import { chessSpaces } from "../../../../contracts/globe";
 import { claimReason, describeResult, draw, finish, opponent, recordMove, winAgainst } from "./match";
 import { Tournament } from "./Tournament";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
-import { Link } from "react-router-dom";
+import { Link, useMatch } from "react-router-dom";
 import { SharePosition } from "./SharePosition";
 import { destinations, position } from "./spatialContract";
 import { gameStatus } from "./battle";
@@ -14,6 +13,7 @@ import ValidationLab from "./ValidationLab";
 import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
 import "./max-chess.css";
 import "./journey.css";
+import "./signature.css";
 import StudyImport from "./StudyImport";
 import { replayAt } from "./study";
 import SquareBoard from "./SquareBoard";
@@ -22,13 +22,33 @@ import { preparePracticeRequest } from "./practiceRequest";
 import AcademyDrill from "./AcademyDrill";
 import { downloadRecord } from "./replayArchive";
 import { redoGroup, undoGroup, type RedoGroup } from "./moveHistory";
+import LocalPlayerCameras from "./LocalPlayerCameras";
+import StockfishAnalysis from "./StockfishAnalysis";
 
-export default function MaxChess({ worldDistrict = false }: { worldDistrict?: boolean }) {
-  useEffect(() => {
-    const anchor = location.hash.slice(1);
-    if (anchor === "play" || anchor === "validation" || chessSpaces.some(([, , id]) => id === anchor))
-      document.getElementById(anchor)?.scrollIntoView();
-  }, []);
+const workspaces = [
+  ["play", "PLAY MAX"], ["live-arena", "LIVE ARENA"], ["engine-arena", "ENGINE ARENA"],
+  ["3d-board", "3D BOARD"], ["studio", "MATCH REPLAY"], ["validation", "ANALYSIS LAB"],
+  ["intelligence", "CHESS INTELLIGENCE"], ["tournament", "COMPETITION"], ["development", "MY GM JOURNEY"],
+] as const;
+type Workspace = typeof workspaces[number][0];
+const sections: ReadonlyArray<{ label: string; target: Workspace; members: readonly Workspace[] }> = [
+  { label: "PLAY", target: "play", members: ["play", "live-arena", "engine-arena", "3d-board"] },
+  { label: "COMPETE", target: "tournament", members: ["tournament"] },
+  { label: "ANALYZE", target: "validation", members: ["validation", "intelligence"] },
+  { label: "REPLAY", target: "studio", members: ["studio"] },
+  { label: "LEARN", target: "development", members: ["development"] },
+];
+
+function workspaceForHash(hash: string): Workspace {
+  const anchor = hash.replace(/^#/, "");
+  if (anchor === "import-review") return "validation";
+  if (anchor === "academy") return "development";
+  return workspaces.find(([id]) => id === anchor)?.[0] ?? "play";
+}
+
+export default function MaxChess() {
+  const allowHud = useMatch("/max-chess") && !["isolated-preview", "restricted-preview"].includes(import.meta.env.MODE);
+  const [workspace, setWorkspace] = useState<Workspace>(() => workspaceForHash(window.location.hash));
   const [savedPgn, setSavedPgn, storageFailed] = useTabDraft(
     "marketplace-tab",
     "chess-game-pgn",
@@ -57,6 +77,16 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
   const [appearance, setAppearance] = useState(defaultAppearance);
   const [view, setView] = useState<"3d" | "2d">("3d");
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    function syncWorkspace() {
+      const next = workspaceForHash(window.location.hash);
+      setWorkspace(next);
+      if (next === "3d-board") setView("3d");
+    }
+    window.addEventListener("hashchange", syncWorkspace);
+    return () => window.removeEventListener("hashchange", syncWorkspace);
+  }, []);
 
   const [future, setFuture] = useState<RedoGroup[]>([]);
   const cancelPractice = useRef<ReturnType<typeof preparePracticeRequest> | null>(null);
@@ -116,9 +146,13 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
     setSource(value => value + 1);
     selectHistory(initialPly);
     setMessage("");
-    document.getElementById("play")?.focus();
+    if (!["play", "live-arena", "engine-arena", "3d-board"].includes(workspace)) {
+      setWorkspace("play");
+      window.location.hash = "play";
+      window.requestAnimationFrame(() => document.getElementById("play")?.focus());
+    } else document.getElementById("play")?.focus();
     return true;
-  }, [study, selectHistory]);
+  }, [study, selectHistory, workspace]);
 
   function persistGame() {
     selectHistory(null);
@@ -238,30 +272,77 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
 
 
   const cancelSelection = () => { setSelected(null); setMessage(""); };
-  const boardProps = { game: board, selected, moves: legalMoves, flipped, last, onSquare: chooseSquare, onCancel: cancelSelection, readOnly: ply !== null || finished || thinking };
+  const [guide, setGuide] = useState(false);
+  const [line, setLine] = useState<{ san: string[]; step: number; root: string } | null>(null);
+  const researchOpen = workspace === "3d-board" && guide;
+  const analysisActive = researchOpen || workspace === "validation";
+  const root = JSON.stringify([board.fen(), source, ply, revision]);
+  const preview = researchOpen && line?.root === root ? line : null;
+  useEffect(() => {
+    if (!researchOpen || line?.root !== root) setLine(null);
+  }, [researchOpen, root, line]);
+  const variation = useMemo(() => {
+    if (!preview) return null;
+    const copy = new Chess(board.fen());
+    for (const san of preview.san.slice(0, preview.step)) copy.move(san, { strict: true });
+    return copy;
+  }, [preview, board]);
+  function explore(san: string[]) {
+    setSelected(null);
+    setView("3d");
+    setGuide(true);
+    setLine({ san, root, step: 1 });
+    setWorkspace("3d-board");
+    window.location.hash = "3d-board";
+  }
+  const boardProps = variation ? {
+    game: variation, selected: null, moves: [], flipped, last: variation.history({ verbose: true }).at(-1),
+    onSquare: () => {}, readOnly: true,
+  } : { game: board, selected, moves: legalMoves, flipped, last, onSquare: chooseSquare, onCancel: cancelSelection, readOnly: ply !== null || finished || thinking };
   return (
     <div className="max-chess">
-      {!worldDistrict && <>
-      <nav className="chess-breadcrumb" aria-label="Breadcrumb">
-        <Link to="/">Marketplace</Link><span>/</span><Link to="/games">Games</Link><span>/</span><strong>MAX-CHESS</strong>
+      <div className="chess-mast">
+        <header className="chess-title-row">
+          <img src="/max-chess.svg" alt="" width="104" height="80" />
+          <div>
+            <strong>MAX-<em>CHESS</em></strong>
+            <h1>See the game differently.</h1>
+          </div>
+        </header>
+      <nav className="chess-sections" aria-label="Chess sections">
+        {sections.map(({ label, target, members }) => <a key={target} href={`#${target}`}
+          aria-current={members.includes(workspace) ? "location" : undefined}
+          onClick={() => setWorkspace(target)}>{label}</a>)}
+        <button type="button" disabled title="Chess profiles are not connected">PROFILE · UNAVAILABLE</button>
       </nav>
-
-      <header className="chess-title-row">
-        <div>
-          <span className="chess-kicker"><span className="chess-dot" /> WELCOME TO MAX-CHESS</span>
-          <h1>See the game <em>differently.</em></h1>
-          <p>Play a friend here or face MAX Practice. Replay every decision in Battle Studio.</p>
-        </div>
-      </header>
-
+      </div>
+      <label className="chess-switcher">Workspace
+        <select value={workspace} onChange={event => {
+          const next = workspaceForHash("#" + event.target.value);
+          setWorkspace(next);
+          if (next === "3d-board") setView("3d");
+          window.location.hash = next;
+        }}>
+          {workspaces.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
       <nav className="chess-journey" aria-label="Chess workspace">
-        <a href="#play">Arena</a><a href="#studio">Battle Studio</a><a href="#import-review">Review games</a><a href="#development">Player development</a><a href="#academy">Academy</a><a href="#tournament">Tournament</a>
+        {workspaces.map(([id, label]) => <a key={id} href={`#${id}`}
+          aria-current={workspace === id ? "location" : undefined}
+          onClick={() => { setWorkspace(id); if (id === "3d-board") setView("3d"); }}>{label}</a>)}
       </nav>
-      </>}
+      {workspace === "engine-arena" && <p className="chess-workspace-note">MAX Practice is the available local opponent. The original MAX playing engine is not connected.</p>}
+      <div className={researchOpen ? "chess-research-layout" : workspace === "live-arena" ? "chess-live-layout" : undefined}>
+      <div className="chess-board-workspace" hidden={!["play", "live-arena", "engine-arena", "3d-board"].includes(workspace)}>
       <section className="chess-play" id="play" tabIndex={-1} aria-label="Chess game">
         <div className="chess-board-area">
+          {workspace === "3d-board" && <div className="chess-provider-actions">
+            <button type="button" aria-expanded={researchOpen} aria-controls="arena-research" onClick={() => setGuide(!guide)}>
+              {guide ? "Game controls" : "Ask BEEMAX · analyse & explore"}
+            </button>
+          </div>}
           <div className="chess-board-top">
-            <div><span className="chess-small-label">{study ? "STUDY / LOCAL COPY" : "THE BOARD / LOCAL PLAY"}</span><h2>{ply === null ? finished ? "Game complete." : thinking ? stalled ? "Reply paused." : "Thinking…" : "Make your move." : `Replay · ${ply} / ${history.length}`}</h2></div>
+            <div><span className="chess-small-label">{preview ? "STOCKFISH / READ ONLY" : study ? "STUDY / LOCAL COPY" : "LOCAL BOARD"}</span><h2>{preview ? "Candidate variation" : ply === null ? finished ? "Game complete." : thinking ? stalled ? "Reply paused." : "Thinking…" : "Make your move." : `Replay · ${ply} / ${history.length}`}</h2></div>
             <div className="chess-view-toggle" role="group" aria-label="Board view">
               <button type="button" aria-pressed={view === "3d"} onClick={() => setView("3d")}>3D</button>
               <button type="button" aria-pressed={view === "2d"} onClick={() => setView("2d")}>2D</button>
@@ -272,7 +353,15 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
             {view === "3d" ? <ChessScene {...boardProps} appearance={appearance} onAppearanceChange={setAppearance} /> : <SquareBoard {...boardProps} />}
           </div>
 
-          <div className="chess-board-bottom">
+          {preview && <div className="chess-guide">
+            <label>Variation · {preview.step} / {preview.san.length}
+              <input type="range" min={0} max={preview.san.length} value={preview.step}
+                onChange={event => setLine({ ...preview, step: Number(event.target.value) })} />
+            </label>
+            <p role="status">{preview.san.slice(0, preview.step).join(" ") || "Start position"} · Assistant follows the starting position.</p>
+            <button onClick={() => setLine(null)}>Return to analysed position</button>
+          </div>}
+          <div className="chess-board-bottom" hidden={!!preview}>
             <div className="match-status" role="status"><small>{ply !== null ? "Replay" : result ? "Final" : `Move ${board.moveNumber()}`}</small><span>{status}</span></div>
             <div>
               <button type="button" onClick={() => setFlipped((value) => !value)}>↻ Flip board</button>
@@ -280,6 +369,7 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
               <button type="button" onClick={redoMove} disabled={!future.length || finished || thinking || ply !== null}>Redo</button>
               <button type="button" onClick={() => resetGame()}>New game</button>
               <button type="button" onClick={exportGame}>Export PGN</button>
+              <button type="button" onClick={() => downloadRecord("max-chess-position.fen", "text/plain", board.fen() + "\n")}>Export displayed FEN</button>
             </div>
           </div>
           {message && <p className="chess-error" role="status">{message}</p>}
@@ -292,8 +382,8 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
           {(storageFailed || archiveFailed) && <p className="chess-error" role="alert">Browser storage is unavailable or full. Export the game before reloading.</p>}
         </div>
 
-        <aside className="chess-game-panel">
-          <div className="chess-panel-head"><span className="chess-small-label">YOUR GAME</span><span className="chess-live">● LOCAL</span></div>
+        <aside hidden={researchOpen} className="chess-game-panel">
+          <div className="chess-panel-head"><span className="chess-small-label">MATCH ROOM</span><span className="chess-live">● LOCAL</span></div>
           <h3>{study ? "Study board" : computer ? "Practice match" : "Pass & play"}</h3>
           {study && <><p>Changes stay in this study until you leave. Export the line to keep it.</p><button onClick={() => openStudy(null)}>Resume original game</button></>}
           {!study && <div className="match-options">
@@ -314,9 +404,10 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
             </select>
           </label>}
           {thinking && stalled && <p role="alert">No reply received. <button onClick={() => { retryRequested.current = true; setRetry(v => v + 1); }}>Retry move</button> or undo your move.</p>}
-          <div className="chess-matchup"><span>♔ {game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}</span>
-            <span>♚ {game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}</span></div>
+          <div className="chess-matchup"><span data-turn={board.turn() === "w" && !finished}>{game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}</span>
+            <span data-turn={board.turn() === "b" && !finished}>{game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}</span></div>
           <p>{computer ? "You play White against a local practice opponent. Search depth is not a rating." : "Two-player chess on this device."} Select a piece, then a highlighted square.</p>
+          <div className="chess-record-title">Move history <span>{history.length} half-moves</span></div>
           <div className="chess-move-list" role="group" aria-label="Move history">
             {history.length === 0 ? <p>Moves will appear here.</p> : history.map((move, index) => (
               <button key={index} aria-pressed={ply === index + 1} onClick={() => selectHistory(index + 1)}>
@@ -348,25 +439,31 @@ export default function MaxChess({ worldDistrict = false }: { worldDistrict?: bo
             }}>{index + 1} · {pgn.includes(opponent) ? opponent : "Two players"} · {pgn.trim().split(/\s+/).at(-1)}</button>)}
           </details>}
           <StudyImport open={openStudy} />
-          {worldDistrict ? <Link to="/max-chess">Open the full MAX-CHESS workspace ↗</Link> : <>
-          <div className="chess-actions"><a href="#studio" onClick={() => setManualSeek(value => value + 1)}>Analyze this position</a><a href="#import-review">Prepare a review</a></div>
-          {!(["isolated-preview", "restricted-preview"].includes(import.meta.env.MODE)) && <SharePosition key={source} snapshot={snapshot} />}
-          </>}
+          <div className="chess-actions"><a href="#validation">Analyze this position</a><a href="#import-review">Prepare a review</a></div>
+          {allowHud && <SharePosition key={source} snapshot={snapshot} />}
         </aside>
       </section>
+      </div>
+      <div id="arena-research" hidden={!analysisActive}>
+        <StockfishAnalysis fen={board.fen()} active={analysisActive} preview={explore}
+          context={{ source: study ? "Study" : computer ? "MAX Practice" : "Pass & play", status,
+            moves: history, ply: ply ?? history.length, pgn: arenaPgn }} />
+      </div>
+      {workspace === "live-arena" && <LocalPlayerCameras
+        white={game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}
+        black={game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}
+        available={!study && ply === null} computer={computer} />}
+      </div>
 
-      {!worldDistrict && <>
-      <p className="chess-play-note">Local chess · Untimed · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
-      <div id="studio"><BattleStudio key={source} arenaStatus={status} manualSeek={manualSeek} fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} /></div>
-      <AcademyDrill openStudy={openStudy} />
-      <Tournament />
-      <ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={board.fen()} />
+      <p className="chess-play-note" hidden={!["play", "live-arena", "engine-arena", "3d-board"].includes(workspace)}>Local chess · Untimed · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
+      <div id="studio" hidden={workspace !== "studio" && workspace !== "intelligence"}><BattleStudio key={source} active={workspace === "studio" || workspace === "intelligence"} arenaStatus={status} manualSeek={manualSeek} fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} /></div>
+      <div hidden={workspace !== "development"}><AcademyDrill openStudy={openStudy} /></div>
+      <div hidden={workspace !== "tournament"}><Tournament /></div>
+      <div hidden={workspace !== "validation" && workspace !== "development"}><ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={board.fen()} /></div>
       <footer className="chess-end">
-        <span>MAX<span>CHESS</span></span>
-        <p>Which reality will become the future?</p>
-        <Link to="/games">← Back to Marketplace</Link>
+        <Link to="/product/max-chess">About MAX-CHESS</Link>
+        <Link to="/games">← Back to games</Link>
       </footer>
-      </>}
     </div>
   );
 }

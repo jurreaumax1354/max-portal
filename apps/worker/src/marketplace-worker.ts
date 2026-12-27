@@ -60,9 +60,29 @@ async function proxyMissionControl(request: Request, env: Env): Promise<Response
   // Portal also returns staff activity, model diagnostics and internal headers.
   // Project only the public preview fields, including on upstream failures.
   const payload = upstream.ok ? await upstream.json<Record<string, unknown>>().catch(() => null) : null;
+  // The isolated staging reader also supports a source-only handshake.
+  // Only the registered public marker is valid; never echo arbitrary labels.
+  const staging = env.ENVIRONMENT === "staging";
+  if (staging && payload?.source === "local-sports" && Object.keys(payload).length === 1)
+    return Response.json({ source: payload.source });
+
   const health = payload?.systemHealth;
   if (health !== "healthy" && health !== "degraded" && health !== "critical")
     return Response.json({ error: "Sports preview unavailable" }, { status: 502 });
+  if (staging) {
+    const catalog = payload?.catalog;
+    const telemetry = payload?.v2Telemetry;
+    const teams = catalog && typeof catalog === "object" && "teams" in catalog ? catalog.teams : null;
+    const leaderboard = telemetry && typeof telemetry === "object" && "leaderboard" in telemetry
+      ? telemetry.leaderboard : null;
+    // An empty board is observable, but entries are private. Never turn
+    // withheld or missing results into an apparent zero.
+    return Response.json({
+      systemHealth: health,
+      ...(typeof teams === "number" && Number.isSafeInteger(teams) && teams >= 0 ? { catalog: { teams } } : {}),
+      ...(Array.isArray(leaderboard) && leaderboard.length === 0 ? { v2Telemetry: { leaderboard: [] } } : {}),
+    });
+  }
   return Response.json({ systemHealth: health });
 }
 

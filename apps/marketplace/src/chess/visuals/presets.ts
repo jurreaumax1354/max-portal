@@ -64,9 +64,9 @@ type Environment = {
 
 export const environments = {
   dark: {
-    label: "Dark Arena", description: "Warm wood under a low, amber key.", board: "wood",
-    background: 0x0d191a, floor: 0x101e1d, frame: 0x303e33, accent: 0xdba955,
-    sky: 0xfff7df, bounce: 0x344936, key: 0xffedc7, fill: 0xd6edff, rim: 0xffd49e, intensity: .65,
+    label: "Dark Arena", description: "Ivory marble and brass beneath a midnight sky.", board: "marble",
+    background: 0x080f20, floor: 0x101c35, frame: 0x293e62, accent: 0xe1b875,
+    sky: 0xe4edff, bounce: 0x293651, key: 0xffefd4, fill: 0xbcd5ff, rim: 0xffd49e, intensity: .65,
   },
   chamber: {
     label: "Royal Chamber", description: "Marble, bronze and a circular dais.", board: "marble",

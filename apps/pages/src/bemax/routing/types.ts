@@ -13,6 +13,7 @@ export type PortalTarget =
   | "max-sim"
   | "sports-mission-control"
   | "max-sports"
+  | "max-chess"
   | "max-games"
   | "max-media"
   | "topology"

@@ -1,6 +1,8 @@
 import { useId, useState, type KeyboardEvent } from "react";
 import type { Chess, Move, Square } from "chess.js";
 
+import BoardPiece from "./BoardPiece";
+
 const names = {
   p: "pawn",
   n: "knight",
@@ -8,10 +10,6 @@ const names = {
   r: "rook",
   q: "queen",
   k: "king",
-};
-const glyphs = {
-  w: { p: "♙", n: "♘", b: "♗", r: "♖", q: "♕", k: "♔" },
-  b: { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚" },
 };
 export type BoardProps = {
   game: Chess;
@@ -131,9 +129,9 @@ export default function SquareBoard({
                 if (!readOnly) onSquare(square);
               }}
             >
-              <span aria-hidden="true">
-                {piece && glyphs[piece.color][piece.type]}
-              </span>
+              {piece && <BoardPiece color={piece.color} type={piece.type} />}
+              {i % 8 === 0 && <small aria-hidden="true" className="rank">{square[1]}</small>}
+              {i >= 56 && <small aria-hidden="true" className="file">{square[0]}</small>}
             </button>
           );
         })}

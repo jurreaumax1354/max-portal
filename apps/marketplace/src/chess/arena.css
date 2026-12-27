@@ -1,7 +1,7 @@
 .max-chess .chess-scene-shell .chess-scene {
   border-radius: 14px;
-  background: #0d191a;
-  box-shadow: 0 0 0 1px #edcb854a, 0 10px 22px #030c0847;
+  background: #091426;
+  box-shadow: 0 0 0 1px #edcb854a, 0 10px 22px #09142647;
 }
 
 .max-chess .chess-scene-shell :is(button, .chess-scene):focus-visible {
@@ -10,7 +10,7 @@
 }
 
 .max-chess .chess-scene-shell .chess-perspective-board button:focus-visible {
-  outline: 3px solid #13261e;
+  outline: 3px solid #111d30;
   outline-offset: -5px;
 }
 
@@ -19,7 +19,7 @@
   text-align: center;
   text-wrap: balance;
   font-size: .81rem;
-  color: #c6d3c9;
+  color: #bccbe0;
 }
 
 .arena-announcement {
@@ -41,8 +41,8 @@
   min-height: 44px;
   height: auto;
   padding: .45rem .65rem;
-  background: linear-gradient(#253b32, #192c25);
-  border: 1px solid #647869;
+  background: linear-gradient(#1b2b43, #1b2b43);
+  border: 1px solid #607d98;
   border-radius: .6rem;
   color: #ffebc7;
   font-size: .875rem;
@@ -55,7 +55,7 @@
 }
 
 .max-chess .chess-scene-shell .chess-scene-controls button:enabled:hover {
-  background: #334c3c;
+  background: #354764;
   border-color: #e8c682;
 }
 
@@ -73,9 +73,9 @@
   min-width: 0;
   margin: 1rem 0 0;
   padding: .65rem .75rem;
-  border: 1px solid #586f65;
+  border: 1px solid #354764;
   border-radius: .7rem;
-  background: #152621;
+  background: #111d30;
   color: #edf1e7;
 }
 
@@ -88,12 +88,12 @@
   min-height: 44px;
   padding: .35rem;
   color: #fff3d9;
-  background: #243931;
-  border: 1px solid #819385;
+  background: #1b2b43;
+  border: 1px solid #607d98;
   border-radius: .4rem;
 }
 .max-chess .chess-looks-options select:focus-visible { outline: 2px solid #fbdb90; outline-offset: 2px; }
-.max-chess .chess-looks p { margin: .5rem 0 0; color: #c7d6ce; font-size: .78rem; }
+.max-chess .chess-looks p { margin: .5rem 0 0; color: #bccbe0; font-size: .78rem; }
 @media (max-width: 540px) {
   .max-chess .chess-looks-options { grid-template-columns: minmax(0, 1fr); }
 }

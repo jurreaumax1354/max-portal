@@ -1,9 +1,9 @@
 .chess-competitive {
   margin-block: 1rem;
   padding: clamp(0.85rem, 2vw, 1.4rem);
-  background: #11251f;
+  background: #111d30;
   color: #f3ead5;
-  border: 1px solid #43564a;
+  border: 1px solid #354764;
   border-radius: 0.8rem;
   overflow-wrap: anywhere;
 }
@@ -20,7 +20,7 @@
 .competitive-evidence small,
 .chess-competitive code {
   display: block;
-  color: #bcd6c9;
+  color: #bccbe0;
   padding-block: 0.3rem;
 }
 .chess-competitive summary {

@@ -43,3 +43,16 @@ it("keeps a completed synthetic review and exported receipts unofficial and unat
   expect(reviewed.history.every(receipt => receipt.reviewer === null &&
     receipt.classification === "synthetic-unofficial")).toBe(true);
 });
+
+it("rejects inconsistent evidence and keeps the verified sequence stable while hashing", async () => {
+  const game = new Chess();
+  game.move("e4");
+  game.move("e5");
+  const film = direct(buildEvents(game.history({ verbose: true }), "fixture"));
+  await expect(renderEvidence(film, 3)).rejects.toThrow(/cursor/);
+  const pending = renderEvidence(film, 1);
+  film[1] = { ...film[1], before: film[0].before };
+  const evidence = await pending;
+  expect(evidence.events[1].before).toBe(film[0].after);
+  await expect(renderEvidence(film, 1)).rejects.toThrow(/discontinuous/);
+});

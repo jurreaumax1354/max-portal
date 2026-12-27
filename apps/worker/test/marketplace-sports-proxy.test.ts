@@ -46,3 +46,35 @@ it("keeps synthetic staff telemetry, headers and upstream diagnostics out of the
     expect(await response.text()).not.toContain("private");
   }
 });
+
+function preview(environment: string, body: unknown, status = 200) {
+  return marketplace.fetch(request(), {
+    ENVIRONMENT: environment, SPORTS_TELEMETRY_TOKEN: "synthetic",
+    SPORTS_API: { fetch: async () => Response.json(body, { status, headers: { "Set-Cookie": "private" } }) },
+  } as unknown as Env);
+}
+
+it("limits the staging handshake to the registered standalone marker on success", async () => {
+  const source = { source: "local-sports" };
+  expect((await preview("production", source)).status).toBe(502);
+  expect((await preview("staging", source, 403)).status).toBe(502);
+  expect((await preview("staging", { source: "staff" })).status).toBe(502);
+  expect((await preview("staging", { ...source, systemHealth: "invalid" })).status).toBe(502);
+});
+
+it("keeps staging summaries out of production and never publishes private rows or invented counts", async () => {
+  const data = {
+    systemHealth: "degraded", catalog: { teams: 0, internal: "staff" },
+    v2Telemetry: { leaderboard: [], notes: "staff" }, icvActivity: ["private"],
+  };
+  const response = await preview("staging", data);
+  expect(response.headers.has("Set-Cookie")).toBe(false);
+  expect(await response.json()).toEqual({
+    systemHealth: "degraded", catalog: { teams: 0 }, v2Telemetry: { leaderboard: [] },
+  });
+  expect(await (await preview("production", data)).json()).toEqual({ systemHealth: "degraded" });
+  for (const teams of [-1, 1.5, "4", null]) {
+    const hidden = await preview("staging", { ...data, catalog: { teams }, v2Telemetry: { leaderboard: ["staff"] } });
+    expect(await hidden.json()).toEqual({ systemHealth: "degraded" });
+  }
+});

@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { configDefaults, defineConfig } from "vitest/config";
+import nodeSuites from "./tests/unit/vitest.marketplace.config.ts";
+import { configDefaults, defineConfig, defineProject } from "vitest/config";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 const migrations = await readD1Migrations("./apps/worker/d1/migrations");
-export default defineConfig({
+const workers = defineProject({
   plugins: [
     cloudflareTest({
       remoteBindings: false,
@@ -31,12 +32,20 @@ export default defineConfig({
     }),
   ],
   test: {
-    exclude: [...configDefaults.exclude, "tests/playwright/**"],
+    name: "workers",
+    exclude: [...configDefaults.exclude, "tests/playwright/**", ...nodeSuites.test.include],
     include: [
       "apps/worker/test/**/*.test.ts",
       "tests/**/*.spec.ts",
       "tests/**/*.test.ts",
       "apps/pages/src/api/__tests__/**/*.test.ts",
     ],
+  },
+});
+
+// Run the checkout/SQLite suites once, in Node rather than workerd.
+export default defineConfig({
+  test: {
+    projects: [workers, { test: { ...nodeSuites.test, name: "node" } }],
   },
 });
