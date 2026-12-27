@@ -297,6 +297,12 @@ describe("Marketplace customer ownership and commerce", () => {
         })
       ).status,
     ).toBe(401);
+    const badge = (city: string) => market("/api/account/world?city=" + city, { headers: { Cookie: cookie } });
+    expect((await market("/api/account/world?city=chess")).status).toBe(401);
+    expect(await (await badge("chess")).json()).toEqual({ city: "chess", archetype: "Local player", visibility: "self" });
+    expect(await (await badge("signal-garden")).json()).toEqual({ city: "signal-garden", archetype: "Explorer", visibility: "self" });
+    expect((await badge("sports")).status).toBe(404);
+    expect((await badge("constructor")).status).toBe(404);
     await market("/api/auth/logout", {
       method: "POST",
       headers: { Cookie: cookie },
@@ -304,6 +310,7 @@ describe("Marketplace customer ownership and commerce", () => {
     expect(
       (await market("/api/account", { headers: { Cookie: cookie } })).status,
     ).toBe(401);
+    expect((await badge("chess")).status).toBe(401);
   });
   it("deduplicates free acquisitions, scopes libraries, and verifies downloads and reviews", async () => {
     await releaseFixture();

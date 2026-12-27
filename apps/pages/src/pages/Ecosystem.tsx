@@ -1,3 +1,4 @@
+import { GlobeLink } from "../components/GlobeLink";
 import { SystemStatus } from "../components/SystemStatus";
 import { Link } from "react-router-dom";
 import { getEcosystem } from "../api/universe";
@@ -19,6 +20,7 @@ export default function Ecosystem() {
           <h1>
             MAX Universe<span className="title-dot">.</span>
           </h1>
+          <GlobeLink />
           <p>Your divisions. Their momentum. One executive view.</p>
         </div>
         <RefreshControl {...state} />

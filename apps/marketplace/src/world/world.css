@@ -14,3 +14,18 @@
 .garden-controls button[aria-pressed=true] { background:#d6e8ae; color:#142c23; }
 .return-plaza { margin-bottom:12px; }
 @media (max-width:500px) { .district-list { grid-template-columns:1fr; } }
+
+.living-globe { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); align-items:center; gap:2rem; margin:1.5rem 0; padding:clamp(12px,3vw,36px); background:radial-gradient(ellipse at 20% 50%,#153933,#091b1c 68%); border:1px solid #42655c; border-radius:20px; }
+.living-globe h2,.living-globe h3 { color:#fff; margin:.5rem 0; }
+.living-globe a { color:#c6ecd9; }
+.living-globe ul { line-height:1.85; padding-left:1.2rem; }
+.living-globe label { cursor:pointer; }
+.living-globe input { width:auto; accent-color:#ebc579; }
+.living-globe button { margin-bottom:.8rem; }
+.living-globe small,.living-globe [role=status] { color:#b3cbc6; font-size:.85rem; }
+.globe-sphere { width:min(100%,390px); aspect-ratio:1; justify-self:center; position:relative; border-radius:50%; background:radial-gradient(circle at 34% 25%,#387969,#103638 60%,#06191c); box-shadow:0 0 36px #67e2bc22,inset 0 0 16px #87fddd44; }
+.globe-sphere svg { width:100%; height:100%; fill:none; stroke:#a4ffe452; stroke-width:.55; }
+.globe-sphere label { position:absolute; transform:translate(-50%,-50%); width:43%; min-height:44px; background:#102623; border:1px solid #739c91; border-radius:14px; font-size:clamp(.72rem,1.35vw,.9rem); display:flex; align-items:center; justify-content:center; gap:4px; text-align:center; overflow-wrap:anywhere; }
+.globe-sphere input { position:absolute; opacity:0; }
+.globe-sphere label:has(:checked) { background:#ffe6a6; color:#132724; font-weight:bold; }
+.globe-sphere label:focus-within { outline:3px solid white; outline-offset:3px; }

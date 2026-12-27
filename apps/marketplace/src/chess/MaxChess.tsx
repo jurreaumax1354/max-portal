@@ -1,3 +1,4 @@
+import { chessSpaces } from "../../../../contracts/globe";
 import { claimReason, describeResult, draw, finish, opponent, recordMove, winAgainst } from "./match";
 import { Tournament } from "./Tournament";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -24,9 +25,9 @@ import { redoGroup, undoGroup, type RedoGroup } from "./moveHistory";
 
 export default function MaxChess({ worldDistrict = false }: { worldDistrict?: boolean }) {
   useEffect(() => {
-    if (location.hash === "#play") document.getElementById("play")?.scrollIntoView();
-    if (location.hash === "#validation") document.getElementById("validation")?.scrollIntoView();
-    if (location.hash === "#academy") document.getElementById("academy")?.scrollIntoView();
+    const anchor = location.hash.slice(1);
+    if (anchor === "play" || anchor === "validation" || chessSpaces.some(([, , id]) => id === anchor))
+      document.getElementById(anchor)?.scrollIntoView();
   }, []);
   const [savedPgn, setSavedPgn, storageFailed] = useTabDraft(
     "marketplace-tab",

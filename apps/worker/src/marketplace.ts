@@ -1,3 +1,5 @@
+import { globe, type City } from "../../../contracts/globe";
+import type { Identity } from "../../../max-core/identity/Identity";
 import { commercialClearance, hasCommercialClearance } from "../../../icvs/mmos/marketplace-hold";
 import type { Env } from "./types";
 import { customer, customerAuth, readObject } from "./customer-auth";
@@ -167,6 +169,18 @@ export async function marketplaceApi(request: Request, env: Env): Promise<Respon
     return json({ error: "Not found" }, 404);
   const user = await customer(request, env);
   if (!user) return json({ error: "Sign in to your MAX account" }, 401);
+  if (path === "/api/account/world") {
+    if (request.method !== "GET") return json({ error: "Method not allowed" }, 405);
+    // Only the authenticated customer can inspect their own local persona.
+    // Do not forward the subject, resolve other users or grant staff privileges.
+    const subject: Pick<Identity, "id"> = user;
+    const city = url.searchParams.get("city");
+    if (!subject.id || !city || !Object.hasOwn(globe.cities, city))
+      return json({ error: "Unknown environment" }, 404);
+    return Response.json({
+      city, visibility: "self", archetype: globe.cities[city as City].archetype,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const checkoutPath = path.match(/^\/api\/orders\/([a-f0-9-]{36})\/checkout$/);
   if (request.method === "POST" && (path === "/api/offers/review" || path === "/api/orders" || checkoutPath)) {
     if (env.ENVIRONMENT !== "staging")

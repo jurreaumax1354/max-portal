@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { activeDistricts, plannedDistricts, type DistrictId, type WorldPose } from "./districts";
+import Globe from "./Globe";
 import SceneBoundary from "./SceneBoundary";
 import { readVisit, saveVisit } from "./worldVisit";
 import "./world.css";
@@ -69,6 +70,7 @@ export default function WorldExperience() {
       <p className="immersive-eyebrow">MAX WORLD · EXPLORE</p>
       <h1 ref={heading} tabIndex={-1}>Choose your destination.</h1>
       <p>Explore the plaza or choose a place from the list. Your viewpoint is kept when you return.</p>
+      <Globe onOpen={open} />
       {!show3D ? <button type="button" onClick={() => changeMode(true)}>Enter 3D plaza</button> : <button type="button" onClick={() => changeMode(false)}>Use destination list</button>}
       {show3D && <SceneBoundary message="The plaza could not load. Use the destination list."><Suspense fallback={<p role="status">Loading plaza…</p>}><Plaza initialPose={pose.current} onPose={value => { pose.current = value; }} onOpen={open} /></Suspense></SceneBoundary>}
       <nav aria-label="World destinations" className="district-list">
