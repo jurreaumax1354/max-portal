@@ -1,0 +1,143 @@
+.reality {
+  margin: var(--portal-space);
+  container-type: inline-size;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.reality-heading,
+.reality-pane > header,
+.reality-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 0.65rem;
+}
+.portal-shell .reality-heading h1 {
+  color: var(--portal-text);
+  font-size: clamp(18px, 2vw, 26px);
+  margin: 0;
+}
+.reality-heading span,
+.reality-pane > header strong {
+  color: var(--portal-violet);
+}
+.reality-split {
+  display: grid;
+  height: clamp(620px, 78dvh, 1050px);
+}
+.reality-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--portal-surface);
+  border: 1px solid var(--portal-border);
+  border-radius: var(--portal-radius);
+}
+.reality-pane > header {
+  border-bottom: 1px solid var(--portal-border);
+  letter-spacing: 0.06em;
+}
+.reality button:not(.hud-board button) {
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--portal-text);
+  border: 1px solid var(--portal-border);
+  background: var(--portal-raised);
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.reality button:not(.hud-board button):disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.reality button:not(.hud-board button):hover,
+.reality button:not(.hud-board button)[aria-pressed="true"] {
+  border-color: var(--portal-violet);
+  background: var(--portal-control-hover);
+}
+.reality-divider {
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.reality-divider:before {
+  content: "";
+  background: var(--portal-muted);
+  width: 4px;
+  height: 58px;
+  border-radius: 6px;
+}
+.reality-divider:hover:before,
+.reality-divider:focus:before {
+  background: var(--portal-violet);
+}
+.reality-tools {
+  justify-content: start;
+}
+.reality-inspector {
+  overflow: auto;
+  padding: 0 0.8rem 0.8rem;
+  overflow-wrap: anywhere;
+}
+.reality-inspector .reality-tools {
+  padding-inline: 0;
+}
+.reality-inspector output,
+.reality-state {
+  color: var(--portal-mint);
+}
+.reality p,
+.reality details {
+  line-height: 1.5;
+  margin: 0.5rem 0;
+}
+.reality details {
+  color: var(--portal-muted);
+}
+.reality summary {
+  cursor: pointer;
+}
+.reality-peer {
+  position: relative;
+  height: 40vh;
+}
+.reality-peer canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@container (width < 740px) {
+  .reality-split {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    gap: 12px;
+  }
+  .reality-pane:first-child:not(:fullscreen) {
+    height: clamp(320px, 48dvh, 500px);
+  }
+  .reality-pane:last-child:not(:fullscreen) {
+    height: clamp(600px, 85dvh, 920px);
+  }
+  .reality-divider {
+    display: none;
+  }
+}
+
+.reality .proof-world__layout {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+}
+.reality .proof-world :is(input, select, label) {
+  min-width: 0;
+  max-width: 100%;
+}
+.reality :is(h2,h3) {
+  color: var(--portal-text);
+}

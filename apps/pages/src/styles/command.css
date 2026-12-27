@@ -160,56 +160,6 @@ body .portal-login button.primary {
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
 }
-.os-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 210px;
-  background: linear-gradient(110deg, #191932, #141933 55%, #0d1834);
-  border: 1px solid #393862;
-  border-radius: 18px;
-}
-.os-hero::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  background-image:
-    linear-gradient(#abbaff0b 1px, transparent 1px),
-    linear-gradient(90deg, #abbaff0b 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: linear-gradient(90deg, transparent, #000);
-}
-.os-hero .os-orbit {
-  position: absolute;
-  z-index: -1;
-  width: 440px;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  mask-image: linear-gradient(90deg, transparent, #000 35%);
-}
-.os-hero .os-kicker {
-  font: 600 11px system-ui;
-  letter-spacing: 0.16em;
-  color: #bab0ff;
-  text-transform: uppercase;
-}
-.os-kicker span {
-  color: #78739b;
-  margin: 0 5px;
-}
-body .portal-shell .os-hero h1 {
-  font-size: clamp(29px, 5.2cqw, 46px);
-  color: white;
-  letter-spacing: -0.045em;
-  line-height: 1.14;
-  margin: 10px 0 24px;
-}
 .os-hero-actions,
 .os-hero-actions a,
 .os-row,
@@ -472,21 +422,7 @@ body .portal-companion .bemax-context {
     font-size: 14px;
   }
 }
-@container (max-width:640px) {
-  .os-hero .os-orbit {
-    width: 340px;
-    right: -38px;
-  }
-  .os-hero {
-    padding: 22px;
-  }
-}
 @container (max-width:530px) {
-  .os-hero .os-orbit {
-    width: 320px;
-    right: -86px;
-    opacity: 0.6;
-  }
   .os-launch,
   .os-directory {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -504,10 +440,6 @@ body .portal-companion .bemax-context {
   .os-hero-actions a {
     font-size: 12px;
     padding: 9px;
-  }
-  .os-hero {
-    padding: 16px;
-    min-height: 176px;
   }
   .os-project summary,
   .os-tasks > div {

@@ -6,6 +6,7 @@ import { Icon } from "../components/Icon";
 import { BemaxHud } from "../components/bemax/BemaxHud";
 import { useGovernor } from "./GovernorLayout";
 import { PublishWorkspaceProject, resolveWorkspaceContext, type SelectedProject } from "../routes/workspace-context";
+import { ImmersiveWorkspace } from "../spatial/ImmersiveWorkspace";
 import BemaxConsole from "../pages/BemaxConsole";
 
 // Keep in step with the rail breakpoint in portal-shell.css.
@@ -65,6 +66,19 @@ export function MainLayout() {
     if (panelPreference) panel.current?.focus();
   }, [panelPreference]);
 
+  const focusPrompt = useRef(false);
+  function focusCommand() {
+    const input = document.querySelector<HTMLInputElement>("#bemax-prompt-input");
+    if (input && !input.disabled) input.focus();
+    else panel.current?.focus();
+  }
+  useLayoutEffect(() => {
+    if (visible && opened && focusPrompt.current) {
+      focusPrompt.current = false;
+      focusCommand();
+    }
+  }, [visible, opened]);
+
   function openCompanion() {
     setPanelPreference(true);
   }
@@ -104,6 +118,13 @@ export function MainLayout() {
             <Icon name="spark" size={16} />{visible ? "Hide BE-MAX" : "Ask BE-MAX"}
           </button>
         } />
+        {full && <ImmersiveWorkspace key={actorId} ask={() => {
+          if (visible) focusCommand();
+          else {
+            focusPrompt.current = true;
+            openCompanion();
+          }
+        }} />}
         <div className="portal-content" data-companion={visible ? (full ? "full" : "open") : "closed"}>
           <main ref={main} id="main-content" tabIndex={-1}>
             <div className="portal-outlet" hidden={inPlace}>
