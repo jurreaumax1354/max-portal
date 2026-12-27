@@ -43,3 +43,37 @@ latest:
           application/json:
             schema:
               $ref: ../openapi.yaml#/components/schemas/ApiError
+quarterback:
+  get:
+    summary: Inspect historical quarterback calibration
+    description: Private development evidence and diagnostics; no independent qualification.
+    operationId: getMaxSimQuarterback
+    tags: [Runtime]
+    x-implementation-status: implemented
+    x-required-role: Governor
+    x-contract-test: { path: /max-sim/quarterback, status: 200 }
+    responses:
+      '200':
+        description: Regular season dossier, individual games and development scores.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [player, version, dataset, games, completion, rush]
+              properties:
+                player: { type: string }
+                version: { type: string }
+                dataset: { type: string }
+                games:
+                  type: array
+                  items: { type: object }
+                completion: { type: object }
+                rush: { type: object }
+      '401':
+        $ref: ../openapi.yaml#/components/responses/Unauthorized
+      '403':
+        description: Governor required.
+        content:
+          application/json:
+            schema:
+              $ref: ../openapi.yaml#/components/schemas/ApiError

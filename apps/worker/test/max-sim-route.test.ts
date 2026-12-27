@@ -97,3 +97,13 @@ describe("recorded MAX-SIM scenarios through the Portal Worker", () => {
     expect(await response.json()).toEqual({ error: "Stored scenario tree is invalid" });
   });
 });
+
+it("keeps the quarterback dossier private to governors", async () => {
+  const path = "/api/max-sim/quarterback";
+  expect((await request(path)).status).toBe(401);
+  expect((await request(path, { headers: { ...governor, Authorization: "Bearer synthetic-operator-token" } })).status).toBe(403);
+  const res = await request(path, { headers: governor });
+  expect(res.status).toBe(200);
+  expect(res.headers.get("Cache-Control")).toContain("no-store");
+  expect(await res.json()).toMatchObject({ name: "Lamar Jackson", finalTest: null, independentReview: null });
+});

@@ -1,3 +1,4 @@
+import { QuarterbackLab } from "../components/max-sim/QuarterbackLab";
 import { useState } from "react";
 import { api } from "../api/client";
 import { AsyncState } from "../components/AsyncState";
@@ -9,7 +10,7 @@ import type { MaxSimResponse } from "../types/maxSim";
 import "../components/max-sim/max-sim.css";
 
 export default function MaxSim({ embedded = false }: { embedded?: boolean }) {
-  const { actorId } = useGovernor();
+  const { actorId, role } = useGovernor();
   const [gameId, setGameId, gameIdFailed] = useTabDraft(`staff:${actorId}`, "max-sim-game-id", "", isString);
   const [submittedGameId, setSubmittedGameId] = useState("");
   const [state, setState] = useState<{ data?: MaxSimResponse; loading: boolean; error?: string }>({ loading: false });
@@ -40,6 +41,7 @@ export default function MaxSim({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
       <ScenarioLab />
+      {!embedded && role === "Governor" && <QuarterbackLab key={actorId} actor={actorId} />}
       <section className="panel max-sim-search">
         <h2>Recorded game scenarios</h2>
         <p>View the latest completed scenario tree stored for a game. No live feed or prediction is implied.</p>

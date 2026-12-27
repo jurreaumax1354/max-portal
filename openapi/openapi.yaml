@@ -55,6 +55,8 @@ paths:
     $ref: ./paths/proof-worlds.yaml#/agent
   /sports/observations:
     $ref: ./paths/sports-observations.yaml#/observations
+  /max-sim/quarterback:
+    $ref: ./paths/max-sim.yaml#/quarterback
   /max-sim/games/{gameId}/latest:
     $ref: ./paths/max-sim.yaml#/latest
   /projects:
