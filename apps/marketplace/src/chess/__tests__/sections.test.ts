@@ -10,7 +10,7 @@ vi.mock("three", async (importOriginal) => ({
   WebGLRenderer: class { constructor() { throw Error("No GPU in DOM fixture"); } },
 }));
 
-it("offers focused sections while preserving all nine workspaces and disabling unavailable profiles", () => {
+it("shows the five command groups and only the selected group’s entities", () => {
   sessionStorage.clear(); history.replaceState(null, "", "/");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -20,12 +20,13 @@ it("offers focused sections while preserving all nine workspaces and disabling u
   try {
     act(() => root.render(createElement(MemoryRouter, {}, createElement(MaxChess))));
     const sections = host.querySelector('[aria-label="Chess sections"]')!;
-    expect([...sections.querySelectorAll("a")].map(a => a.textContent)).toEqual(["PLAY", "COMPETE", "ANALYZE", "REPLAY", "LEARN"]);
-    expect(sections.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
-    expect(host.querySelectorAll('.chess-journey a')).toHaveLength(9);
-    const analyze = [...sections.querySelectorAll("a")].find(a => a.textContent === "ANALYZE")!;
+    expect([...sections.querySelectorAll("a")].map(a => a.textContent)).toEqual(["PLAY", "GAMES", "ENGINES", "ANALYSIS", "HISTORY"]);
+    expect([...host.querySelectorAll(".chess-journey a:not([hidden])")].map(a => a.textContent)).toEqual(["PLAY MAX", "3D BOARD"]);
+    const analyze = [...sections.querySelectorAll("a")].find(a => a.textContent === "ANALYSIS")!;
     act(() => analyze.click());
     expect(host.querySelector('#stockfish-title')?.closest('[hidden]')).toBeNull();
+    expect(host.querySelector("#import-review")?.closest("[hidden]")).not.toBeNull();
+    expect([...host.querySelectorAll(".chess-journey a:not([hidden])")].map(a => a.textContent)).toEqual(["ANALYSIS LAB", "CHESS INTELLIGENCE", "MY GM JOURNEY", "GAME REVIEW"]);
     expect(host.querySelector('[aria-label="Other intelligence availability"]')?.textContent).toContain("BEEMAX staff operations unavailable");
   } finally {
     act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); history.replaceState(null, "", "/");

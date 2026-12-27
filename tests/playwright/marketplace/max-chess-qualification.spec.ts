@@ -67,6 +67,7 @@ test("rematch archive starts at ply zero without writing to the active draft", a
   await expect(page.getByRole("group", { name: "Move history" })).toContainText("Moves will appear here.");
   const readDraft = () => page.evaluate(key => sessionStorage.getItem(key), draftKey);
   const originalDraft = await readDraft();
+  await page.getByRole("link", { name: "Recent games", exact: true }).click();
   await page.getByText("Recent games · this tab", { exact: true }).click();
   await page.getByRole("button", { name: "1 · Two players · 0-1", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Replay · 0 / 4" })).toBeVisible();

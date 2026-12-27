@@ -72,7 +72,7 @@ it("opens existing academy and review deep links in their workspaces", () => {
   });
   expect(shown("#import-review")).toBe(true);
   expect(shown("#academy")).toBe(false);
-  expect(document.querySelector('.chess-journey a[aria-current="location"]')?.textContent).toBe("ANALYSIS LAB");
+  expect(document.querySelector('.chess-journey a[aria-current="location"]')?.textContent).toBe("GAME REVIEW");
 });
 
 it("returns to the board when an academy position is opened as a study", () => {
@@ -118,7 +118,7 @@ it("keeps coordinates, legal destinations and game state aligned through the com
     picker.value = id;
     picker.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  select("validation");
+  select("position-analysis");
   expect(shown("#stockfish-title")).toBe(true);
   select("play");
   expect(shown("#play")).toBe(true);
@@ -128,9 +128,9 @@ it("keeps coordinates, legal destinations and game state aligned through the com
 
 it("keeps the Globe on the same nine workspaces without exposing Portal sharing", () => {
   mount("/world/chess");
-  expect(document.querySelectorAll(".chess-journey a")).toHaveLength(9);
+  expect(document.querySelectorAll(".chess-journey a")).toHaveLength(12);
   expect(document.querySelector(".chess-share")).toBeNull();
-  click('.chess-journey a[href="#validation"]');
+  click('.chess-journey a[href="#position-analysis"]');
   expect(shown("#arena-research")).toBe(true);
   click('.chess-journey a[href="#play"]');
   expect(shown(".chess-game-panel")).toBe(true);
@@ -189,7 +189,7 @@ it("keeps the local match and device save unchanged through replay, analysis and
   expect(deviceSave).toContain("Nf3");
   click('.chess-journey a[href="#studio"]');
   press("Previous move");
-  click('.chess-journey a[href="#validation"]');
+  click('.chess-journey a[href="#position-analysis"]');
   expect(document.querySelector(".chess-provider .chess-guide")?.textContent).toContain("ply 2");
   click('.chess-journey a[href="#play"]');
   expect(document.querySelector('.chess-2d [aria-label="g1 white n"]')).toBeTruthy();

@@ -187,7 +187,7 @@ export default function ChessScene(props: Props) {
     };
     controls.minDistance = minZoom;
     controls.maxDistance = maxZoom;
-    controls.minPolarAngle = Math.PI * 0.15;
+    controls.minPolarAngle = .0001;
     controls.maxPolarAngle = Math.PI * 0.39;
     controls.saveState();
 
@@ -488,7 +488,7 @@ export default function ChessScene(props: Props) {
         <button type="button" aria-label="Rotate board right" onClick={() => rotate(Math.PI / 8)}>→</button>
         <button type="button" aria-label="Zoom in" onClick={() => zoom(-1)}>+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(1)}>−</button>
-        <button type="button" aria-label="Reset 3D board view" onClick={resetView}>Reset view</button>
+        <button type="button" aria-label="Reset 3D board view" onClick={resetView}>Overhead view</button>
       </fieldset>
       <AppearanceControls value={appearance} change={onAppearanceChange} />
     </div>

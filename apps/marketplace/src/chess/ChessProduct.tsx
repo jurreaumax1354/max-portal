@@ -20,7 +20,7 @@ export function matchesChess(category: string, query: string, cursor: number) {
 
 const paths = [
   ["3d-board", "01", "Board room", "Play in 2D or 3D. Choose the pieces, rotate the board and explore variations. Software 3D is available on supported browsers."],
-  ["validation", "02", "Analysis lab", "Ask the local, rules-based BEEMAX guide about a position. Compare optional Stockfish lines and export the reconstructed MAX-QGA workbook."],
+  ["position-analysis", "02", "Analysis lab", "Ask the local, rules-based BEEMAX guide about a position. Compare optional Stockfish lines and export the reconstructed MAX-QGA workbook."],
   ["studio", "03", "Match replay", "Review your moves in Battle Studio. Import a PGN or FEN from Play to study another game without replacing your match."],
   ["tournament", "04", "Competition", "Organise a four-player bracket on this device. Results are local and do not affect official ratings."],
 ] as const;

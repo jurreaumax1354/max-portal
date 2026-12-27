@@ -183,3 +183,31 @@
   .chess-shell .chess-sections button { font-size: 9px; }
   .chess-shell .chess-mast { padding-block: .3rem; }
 }
+
+/* The active entity scrolls inside the command center; navigation stays above it. */
+.chess-command-center .chess-command-deck {
+  max-block-size: max(23rem, calc(100dvh - 15rem));
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  padding: .25rem .5rem .75rem;
+}
+.chess-command-center .chess-command-deck > :is(#studio, div, section) { min-inline-size: 0; }
+.chess-command-center .chess-command-deck :is(.chess-provider,.chess-validation,.battle-studio,.chess-tournament) {
+  margin-block-start: 0;
+}
+.chess-shell .chess-command-center .chess-board-wrap {
+  width: min(100%, clamp(15rem, 54dvh, 42rem));
+}
+.chess-command-center .chess-journey { justify-content: flex-start; }
+.chess-command-center .chess-end { margin-block-start: .5rem; padding-block: .35rem; }
+@media (max-width: 640px) {
+  .chess-shell .chess-command-center .chess-mast .chess-sections {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: .15rem;
+  }
+  .chess-shell .chess-command-center .chess-sections a { padding-inline: .15rem; }
+  .chess-command-center .chess-command-deck { max-block-size: max(18rem, calc(100dvh - 16rem)); }
+}

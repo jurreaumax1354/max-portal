@@ -28,21 +28,22 @@ import { DeviceGameBackup } from "./DeviceGameBackup";
 
 const workspaces = [
   ["play", "PLAY MAX"], ["live-arena", "LIVE ARENA"], ["engine-arena", "ENGINE ARENA"],
-  ["3d-board", "3D BOARD"], ["studio", "MATCH REPLAY"], ["validation", "ANALYSIS LAB"],
+  ["3d-board", "3D BOARD"], ["studio", "MATCH REPLAY"], ["position-analysis", "ANALYSIS LAB"],
   ["intelligence", "CHESS INTELLIGENCE"], ["tournament", "COMPETITION"], ["development", "MY GM JOURNEY"],
+  ["review", "GAME REVIEW"], ["records", "SAVED GAMES"], ["engine-tools", "STOCKFISH"],
 ] as const;
 type Workspace = typeof workspaces[number][0];
 const sections: ReadonlyArray<{ label: string; target: Workspace; members: readonly Workspace[] }> = [
-  { label: "PLAY", target: "play", members: ["play", "live-arena", "engine-arena", "3d-board"] },
-  { label: "COMPETE", target: "tournament", members: ["tournament"] },
-  { label: "ANALYZE", target: "validation", members: ["validation", "intelligence"] },
-  { label: "REPLAY", target: "studio", members: ["studio"] },
-  { label: "LEARN", target: "development", members: ["development"] },
+  { label: "PLAY", target: "play", members: ["play", "3d-board"] },
+  { label: "GAMES", target: "tournament", members: ["tournament", "live-arena"] },
+  { label: "ENGINES", target: "engine-arena", members: ["engine-arena", "engine-tools"] },
+  { label: "ANALYSIS", target: "position-analysis", members: ["position-analysis", "review", "intelligence", "development"] },
+  { label: "HISTORY", target: "studio", members: ["studio", "records"] },
 ];
 
 function workspaceForHash(hash: string): Workspace {
   const anchor = hash.replace(/^#/, "");
-  if (anchor === "import-review") return "validation";
+  if (anchor === "import-review" || anchor === "validation") return "review";
   if (anchor === "academy") return "development";
   return workspaces.find(([id]) => id === anchor)?.[0] ?? "play";
 }
@@ -50,6 +51,19 @@ function workspaceForHash(hash: string): Workspace {
 export default function MaxChess() {
   const allowHud = useMatch("/max-chess") && !["isolated-preview", "restricted-preview"].includes(import.meta.env.MODE);
   const [workspace, setWorkspace] = useState<Workspace>(() => workspaceForHash(window.location.hash));
+  const deck = useRef<HTMLDivElement>(null);
+  const section = sections.find(group => group.members.includes(workspace))!;
+
+  useLayoutEffect(() => {
+    if (deck.current) deck.current.scrollTop = 0;
+  }, [workspace]);
+
+  function openWorkspace(next: Workspace) {
+    setWorkspace(next);
+    if (next === "3d-board") setView("3d");
+    if (window.location.hash !== "#" + next)
+      window.history.pushState(window.history.state, "", "#" + next);
+  }
   const [savedPgn, setSavedPgn, storageFailed] = useTabDraft(
     "marketplace-tab",
     "chess-game-pgn",
@@ -290,7 +304,7 @@ export default function MaxChess() {
   const [guide, setGuide] = useState(false);
   const [line, setLine] = useState<{ san: string[]; step: number; root: string } | null>(null);
   const researchOpen = workspace === "3d-board" && guide;
-  const analysisActive = researchOpen || workspace === "validation";
+  const analysisActive = researchOpen || workspace === "position-analysis" || workspace === "engine-tools";
   const root = JSON.stringify([board.fen(), source, ply, revision]);
   const preview = researchOpen && line?.root === root ? line : null;
   useEffect(() => {
@@ -315,38 +329,36 @@ export default function MaxChess() {
     onSquare: () => {}, readOnly: true,
   } : { game: board, selected, moves: legalMoves, flipped, last, onSquare: chooseSquare, onCancel: cancelSelection, readOnly: ply !== null || finished || thinking };
   return (
-    <div className="max-chess">
+    <div className="max-chess chess-command-center">
       <div className="chess-mast">
         <header className="chess-title-row">
           <img src="/max-chess.svg" alt="" width="104" height="80" />
           <div>
             <strong>MAX-<em>CHESS</em></strong>
-            <h1>See the game differently.</h1>
+            <h1>Command Center</h1>
           </div>
         </header>
       <nav className="chess-sections" aria-label="Chess sections">
         {sections.map(({ label, target, members }) => <a key={target} href={`#${target}`}
           aria-current={members.includes(workspace) ? "location" : undefined}
-          onClick={() => setWorkspace(target)}>{label}</a>)}
-        <button type="button" disabled title="Chess profiles are not connected">PROFILE · UNAVAILABLE</button>
+          onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); openWorkspace(target); }}>{label}</a>)}
       </nav>
       </div>
       <label className="chess-switcher">Workspace
-        <select value={workspace} onChange={event => {
-          const next = workspaceForHash("#" + event.target.value);
-          setWorkspace(next);
-          if (next === "3d-board") setView("3d");
-          window.location.hash = next;
-        }}>
-          {workspaces.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        <select value={workspace} onChange={event => openWorkspace(workspaceForHash(event.target.value))}>
+          {sections.map(group => <optgroup key={group.label} label={group.label}>
+            {workspaces.filter(([id]) => group.members.includes(id)).map(([id, label]) =>
+              <option key={id} value={id}>{label}</option>)}
+          </optgroup>)}
         </select>
       </label>
       <nav className="chess-journey" aria-label="Chess workspace">
-        {workspaces.map(([id, label]) => <a key={id} href={`#${id}`}
+        {workspaces.map(([id, label]) => <a key={id} href={`#${id}`} hidden={!section.members.includes(id)}
           aria-current={workspace === id ? "location" : undefined}
-          onClick={() => { setWorkspace(id); if (id === "3d-board") setView("3d"); }}>{label}</a>)}
+          onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); openWorkspace(id); }}>{label}</a>)}
       </nav>
-      {workspace === "engine-arena" && <p className="chess-workspace-note">MAX Practice is the available local opponent. The original MAX playing engine is not connected.</p>}
+      <div ref={deck} className="chess-command-deck" role="region" aria-label={`${section.label} workspace`} tabIndex={0}>
+      {workspace === "engine-arena" && <p className="chess-workspace-note">MAX Practice is the local opponent. <a href="#engine-tools">Open Stockfish analysis</a>. The original MAX playing engine is not connected.</p>}
       <div className={researchOpen ? "chess-research-layout" : workspace === "live-arena" ? "chess-live-layout" : undefined}>
       <div className="chess-board-workspace" hidden={!["play", "live-arena", "engine-arena", "3d-board"].includes(workspace)}>
       <section className="chess-play" id="play" tabIndex={-1} aria-label="Chess game">
@@ -467,18 +479,8 @@ export default function MaxChess() {
           <label className="promotion-choice">Promote pawns to<select value={promotion} onChange={e => setPromotion(e.target.value)}>
             <option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option>
           </select></label>
-          {!!archive.length && <details>
-            <summary>Recent games · this tab</summary>
-            {archive.map((pgn, index) => <button key={index} onClick={() => {
-              try {
-                const past = new Chess();
-                past.loadPgn(pgn);
-                openStudy(past, past.history().length ? 0 : null);
-              } catch { setMessage("This record could not be opened."); }
-            }}>{index + 1} · {pgn.includes(opponent) ? opponent : "Two players"} · {pgn.trim().split(/\s+/).at(-1)}</button>)}
-          </details>}
           <StudyImport open={openStudy} />
-          <div className="chess-actions"><a href="#validation">Analyze this position</a><a href="#import-review">Prepare a review</a></div>
+          <div className="chess-actions"><a href="#position-analysis">Analyze this position</a><a href="#import-review">Prepare a review</a><a href="#records">Recent games</a></div>
           {allowHud && <SharePosition key={source} snapshot={snapshot} />}
         </aside>
       </section>
@@ -496,9 +498,26 @@ export default function MaxChess() {
 
       <p className="chess-play-note" hidden={!["play", "live-arena", "engine-arena", "3d-board"].includes(workspace)}>Local chess · Untimed · Pawn promotion defaults to queen · Export a PGN to keep your game</p>
       <div id="studio" hidden={workspace !== "studio" && workspace !== "intelligence"}><BattleStudio key={source} active={workspace === "studio" || workspace === "intelligence"} arenaStatus={status} manualSeek={manualSeek} fen={board.fen()} moves={history} ply={ply ?? history.length} replay={ply !== null} onSeek={seek} /></div>
-      <div hidden={workspace !== "development"}><AcademyDrill openStudy={openStudy} /></div>
+      <div hidden={workspace !== "development"}><AcademyDrill openStudy={openStudy} /><a href="#import-review">Open game review</a></div>
       <div hidden={workspace !== "tournament"}><Tournament /></div>
-      <div hidden={workspace !== "validation" && workspace !== "development"}><ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={board.fen()} /></div>
+      <div hidden={workspace !== "review"}><ValidationLab arenaPgn={arenaPgn} openStudy={openStudy} fen={board.fen()} /></div>
+      <section className="chess-game-panel" hidden={workspace !== "records"} aria-label="Saved games">
+        <h2>Saved games</h2>
+        <p>Open a recent game as a study or return to Play to restore the game saved on this device.</p>
+        <a href="#play">Go to device save controls</a>
+        {!archive.length && <p>Completed games appear here after starting a rematch.</p>}
+          {!!archive.length && <details>
+            <summary>Recent games · this tab</summary>
+            {archive.map((pgn, index) => <button key={index} onClick={() => {
+              try {
+                const past = new Chess();
+                past.loadPgn(pgn);
+                openStudy(past, past.history().length ? 0 : null);
+              } catch { setMessage("This record could not be opened."); }
+            }}>{index + 1} · {pgn.includes(opponent) ? opponent : "Two players"} · {pgn.trim().split(/\s+/).at(-1)}</button>)}
+          </details>}
+      </section>
+      </div>
       <footer className="chess-end">
         <Link to="/product/max-chess">About MAX-CHESS</Link>
         <Link to="/games">← Back to games</Link>

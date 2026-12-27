@@ -18,7 +18,7 @@ it("routes discovery and details to the one arena without selling a release", ()
   );
   expect([...document.links].map(link => link.getAttribute("href"))).toEqual([
     "/max-chess", "/product/max-chess", "/games#catalog", "/max-chess",
-    "/max-chess#3d-board", "/max-chess#validation", "/max-chess#studio", "/max-chess#tournament",
+    "/max-chess#3d-board", "/max-chess#position-analysis", "/max-chess#studio", "/max-chess#tournament",
   ]);
   expect(document.body.textContent).toContain("Local play only");
   expect(document.querySelector("form,button")).toBeNull();

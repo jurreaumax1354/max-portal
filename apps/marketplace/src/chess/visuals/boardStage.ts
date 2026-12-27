@@ -6,7 +6,9 @@ import { boardFinishes, environments, type BoardAppearance } from "./presets";
 const halfBoard = 3.5;
 const tileHeight = -.105;
 
-export const boardCamera = { radius: 11, height: 16, near: .1, far: 100, fov: 34, minZoom: 10, maxZoom: 24 };
+// A tiny horizontal offset preserves a stable up direction at the orbit pole.
+// The board stays on the XZ plane; players can orbit away from this plan view.
+export const boardCamera = { radius: .002, height: 17, near: .1, far: 100, fov: 34, minZoom: 10, maxZoom: 24 };
 
 export function createBoardCamera(yaw: number) {
   const { radius, height, near, far, fov } = boardCamera;

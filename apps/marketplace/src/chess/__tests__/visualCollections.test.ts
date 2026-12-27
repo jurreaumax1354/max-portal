@@ -1,10 +1,27 @@
 import { Chess, type PieceSymbol } from "chess.js";
 import { Box3, Group, Mesh, Vector3 } from "three";
 import { expect, it } from "vitest";
-import { createBoardStage } from "../visuals/boardStage";
+import { createBoardCamera, createBoardStage } from "../visuals/boardStage";
 import { adjacentMove, applyMoveFrame, captureSquare, originFor } from "../visuals/moveAnimation";
 import { createPieceModels } from "../visuals/pieceModels";
 import { boardFinishes, collections, defaultAppearance, environments } from "../visuals/presets";
+
+it("opens the 3D stage level and projects the ranks square-on for either side", () => {
+  const stage = createBoardStage(false);
+  expect(new Set([...stage.tiles.values()].map(tile => tile.position.y)).size).toBe(1);
+  for (const yaw of [0, Math.PI]) {
+    const camera = createBoardCamera(yaw);
+    camera.updateMatrixWorld();
+    const points = (["a1", "h1", "a8", "h8"] as const).map(square => stage.tiles.get(square)!.position.clone().project(camera));
+    const [a1, h1, a8, h8] = points;
+    expect(Math.abs(a1.y - h1.y)).toBeLessThan(.001);
+    expect(Math.abs(a8.y - h8.y)).toBeLessThan(.001);
+    expect(Math.abs(Math.abs(a1.x - h1.x) - Math.abs(a8.y - a1.y))).toBeLessThan(.001);
+    expect(Math.sign(h1.x - a1.x)).toBe(yaw === 0 ? 1 : -1);
+    expect(points.every(point => Math.abs(point.x) < 1 && Math.abs(point.y) < 1)).toBe(true);
+  }
+  stage.dispose();
+});
 
 it("keeps 2D coordinate text at least 4.5:1 against each finish", () => {
   const luminance = (color: number) => [16, 8, 0].map(shift => {
