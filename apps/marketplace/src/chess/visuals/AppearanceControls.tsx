@@ -30,6 +30,6 @@ export default function AppearanceControls({ value, change }: { value: BoardAppe
         </select>
       </label>
     </div>
-    <p>{environments[value.environment].description} Appearance affects 3D only.</p>
+    <p>{environments[value.environment].description} The board finish also applies to 2D. Piece collections are 3D only.</p>
   </fieldset>;
 }

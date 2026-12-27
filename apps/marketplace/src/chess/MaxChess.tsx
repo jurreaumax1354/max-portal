@@ -8,7 +8,7 @@ import { destinations, position } from "./spatialContract";
 import { gameStatus } from "./battle";
 import BattleStudio from "./BattleStudio";
 import ChessScene from "./ChessScene";
-import { defaultAppearance } from "./visuals/presets";
+import { boardFinishes, defaultAppearance, type BoardAppearance } from "./visuals/presets";
 import ValidationLab from "./ValidationLab";
 import { isString, useTabDraft } from "../../../pages/src/hooks/useTabDraft";
 import "./max-chess.css";
@@ -24,6 +24,7 @@ import { downloadRecord } from "./replayArchive";
 import { redoGroup, undoGroup, type RedoGroup } from "./moveHistory";
 import LocalPlayerCameras from "./LocalPlayerCameras";
 import StockfishAnalysis from "./StockfishAnalysis";
+import { DeviceGameBackup } from "./DeviceGameBackup";
 
 const workspaces = [
   ["play", "PLAY MAX"], ["live-arena", "LIVE ARENA"], ["engine-arena", "ENGINE ARENA"],
@@ -55,7 +56,7 @@ export default function MaxChess() {
     "",
     isString,
   );
-  const [{ live, unreadableDraft }] = useState(() => {
+  const [{ live, unreadableDraft }, setLive] = useState(() => {
     const next = new Chess();
     if (savedPgn) {
       try {
@@ -75,6 +76,7 @@ export default function MaxChess() {
   const [selected, setSelected] = useState<Square | null>(null);
   const [flipped, setFlipped] = useState(false);
   const [appearance, setAppearance] = useState(defaultAppearance);
+  const [showCoordinates, setShowCoordinates] = useState(true);
   const [view, setView] = useState<"3d" | "2d">("3d");
   const [message, setMessage] = useState("");
 
@@ -270,6 +272,19 @@ export default function MaxChess() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function restoreGame(restored: Chess) {
+    if (!window.confirm("Replace the current local game with the device save? Export the current game first if you want to keep it.")) return false;
+    invalidatePractice();
+    setFuture([]);
+    setSelected(null);
+    selectHistory(null);
+    setSavedPgn(restored.pgn());
+    setLive({ live: restored, unreadableDraft: null });
+    setSource(value => value + 1);
+    setMessage("");
+    return true;
+  }
+
 
   const cancelSelection = () => { setSelected(null); setMessage(""); };
   const [guide, setGuide] = useState(false);
@@ -350,8 +365,31 @@ export default function MaxChess() {
           </div>
 
           <div className="chess-board-wrap">
-            {view === "3d" ? <ChessScene {...boardProps} appearance={appearance} onAppearanceChange={setAppearance} /> : <SquareBoard {...boardProps} />}
+            {view === "3d" ? <ChessScene {...boardProps} appearance={appearance} onAppearanceChange={setAppearance} showCoordinates={showCoordinates} /> : <SquareBoard {...boardProps} appearance={appearance} showCoordinates={showCoordinates} />}
           </div>
+          {view === "2d" && <fieldset className="chess-looks">
+            <legend>2D board appearance</legend>
+            <div className="chess-looks-options">
+              <label>Board finish
+                <select value={appearance.finish} onChange={event => {
+                  const finish = event.currentTarget.value;
+                  if (finish === "environment" || Object.hasOwn(boardFinishes, finish))
+                    setAppearance(current => ({ ...current, finish: finish as BoardAppearance["finish"] }));
+                }}>
+                  <option value="environment">Environment default</option>
+                  {Object.entries(boardFinishes).map(([id, finish]) => <option value={id} key={id}>{finish.label}</option>)}
+                </select>
+              </label>
+              <label><span>Coordinates</span>
+                <span><input type="checkbox" checked={showCoordinates} onChange={event => setShowCoordinates(event.currentTarget.checked)} /> Show 2D coordinates</span>
+              </label>
+              <button type="button" onClick={() => {
+                setAppearance(current => ({ ...current, finish: "environment" }));
+                setShowCoordinates(true);
+              }}>Reset 2D appearance</button>
+            </div>
+            <p>Board finish also applies to 3D. Piece collections and environments are configured in 3D.</p>
+          </fieldset>}
 
           {preview && <div className="chess-guide">
             <label>Variation · {preview.step} / {preview.san.length}
@@ -404,6 +442,7 @@ export default function MaxChess() {
             </select>
           </label>}
           {thinking && stalled && <p role="alert">No reply received. <button onClick={() => { retryRequested.current = true; setRetry(v => v + 1); }}>Retry move</button> or undo your move.</p>}
+          {!study && <DeviceGameBackup game={live} restore={restoreGame} />}
           <div className="chess-matchup"><span data-turn={board.turn() === "w" && !finished}>{game.getHeaders().White && game.getHeaders().White !== "?" ? game.getHeaders().White : "White player"}</span>
             <span data-turn={board.turn() === "b" && !finished}>{game.getHeaders().Black && game.getHeaders().Black !== "?" ? game.getHeaders().Black : "Black player"}</span></div>
           <p>{computer ? "You play White against a local practice opponent. Search depth is not a rating." : "Two-player chess on this device."} Select a piece, then a highlighted square.</p>

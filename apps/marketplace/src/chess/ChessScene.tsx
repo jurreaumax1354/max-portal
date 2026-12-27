@@ -20,6 +20,7 @@ type PointerStart = { x: number; y: number; pointerId: number };
 type Props = BoardProps & {
   appearance: BoardAppearance;
   onAppearanceChange: (appearance: BoardAppearance) => void;
+  showCoordinates?: boolean;
 };
 
 export default function ChessScene(props: Props) {

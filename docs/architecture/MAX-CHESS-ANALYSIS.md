@@ -12,7 +12,17 @@ The product route is `/max-chess` in Marketplace. Portal’s existing `/hud` rec
 
 The [premium experience completion spec](MAX-CHESS-WP011-COMPLETION.md) adds the mandatory board and piece collections, the calibrated playing spectrum, Tournament/Analysis/Cinematic modes, and the native rendering and video benchmark. It extends the candidate's completion criteria. Existing analytical contracts and Phase 2 evidence decisions remain in force.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3b99fdde836ee61659fa4ba4ef56cd0640676dc8e9d9778844a4653d03fbd148 -->
+
+### Device save for a local match
+
+The player can explicitly save one local match in this browser's persistent storage, restore it after closing the tab and delete the save. Saving over an existing slot and restoring over the current game require confirmation. The save contains the full PGN and checked final FEN, including any recorded result. Other people using the browser may be able to read it; clearing browser data removes it. This is not a cloud or account save. Automatic drafts remain scoped to the current tab. Studies stay separate, and replay and analysis do not write to the device save. If storage is unavailable, export PGN to keep the game.
+
 ## Customer paths and state boundaries
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- /coderabbit-ai-generated:v1 -->
 

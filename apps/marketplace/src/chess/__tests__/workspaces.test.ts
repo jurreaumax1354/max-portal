@@ -2,6 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
+import { Chess } from "chess.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import MaxChess from "../MaxChess";
 
@@ -133,4 +134,72 @@ it("keeps the Globe on the same nine workspaces without exposing Portal sharing"
   expect(shown("#arena-research")).toBe(true);
   click('.chess-journey a[href="#play"]');
   expect(shown(".chess-game-panel")).toBe(true);
+});
+
+it("applies 2D finishes and coordinates to the same game and 3D fallback", () => {
+  mount();
+  click(".chess-view-toggle button:last-child");
+  click('.chess-2d [aria-label="e2 white p"]');
+  click('.chess-2d [aria-label="e4 empty"]');
+  const controls = [...document.querySelectorAll("fieldset")].find(node => node.querySelector("legend")?.textContent === "2D board appearance")!;
+  const finish = controls.querySelector<HTMLSelectElement>("select")!;
+  act(() => { finish.value = "walnut"; finish.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(document.querySelector<HTMLElement>(".chess-2d")?.style.getPropertyValue("--chess-dark")).toBe("#604632");
+  act(() => controls.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  expect(document.querySelector(".chess-2d .rank")).toBeNull();
+  click(".chess-view-toggle button:first-child");
+  expect(document.querySelector<HTMLElement>(".chess-perspective-board")?.style.getPropertyValue("--chess-dark")).toBe("#604632");
+  expect(document.querySelector(".chess-perspective-board .rank")).toBeNull();
+  expect(document.querySelector('.chess-perspective-board [aria-label="e4 white p"]')).toBeTruthy();
+  click(".chess-view-toggle button:last-child");
+  const reset = [...document.querySelectorAll("button")].find(node => node.textContent === "Reset 2D appearance")!;
+  act(() => reset.click());
+  expect(document.querySelector(".chess-2d .rank")).toBeTruthy();
+  expect(document.querySelector('.chess-2d [aria-label="e4 white p"]')).toBeTruthy();
+});
+
+it("marks a checked king with both a visual class and a textual description", () => {
+  const game = new Chess("4r1k1/8/8/8/8/8/8/4K3 w - - 0 1");
+  sessionStorage.setItem("max-draft-v1:marketplace-tab:chess-game-pgn", JSON.stringify(game.pgn()));
+  mount();
+  click(".chess-view-toggle button:last-child");
+  const king = document.querySelector('[aria-label="e1 white k"]')!;
+  expect(king.classList.contains("king-in-check")).toBe(true);
+  expect(king.getAttribute("aria-description")).toContain("King in check");
+  click(".chess-view-toggle button:first-child");
+  expect(document.querySelector('.chess-perspective-board [aria-label="e1 white k"]')?.getAttribute("aria-description")).toContain("King in check");
+});
+
+it("keeps the local match and device save unchanged through replay, analysis and a variation", () => {
+  localStorage.clear();
+  mount();
+  const press = (name: string) => {
+    const button = [...document.querySelectorAll("button")].find(node => node.textContent === name);
+    if (!button) throw Error(`Missing ${name}`);
+    act(() => button.click());
+  };
+  click(".chess-view-toggle button:last-child");
+  for (const [from, to] of [["e2 white p", "e4 empty"], ["e7 black p", "e5 empty"], ["g1 white n", "f3 empty"]]) {
+    click(`.chess-2d [aria-label="${from}"]`);
+    click(`.chess-2d [aria-label="${to}"]`);
+  }
+  press("Save current game");
+  const deviceSave = localStorage.getItem("max-chess:device-save:v1");
+  const draft = sessionStorage.getItem("max-draft-v1:marketplace-tab:chess-game-pgn");
+  expect(deviceSave).toContain("Nf3");
+  click('.chess-journey a[href="#studio"]');
+  press("Previous move");
+  click('.chess-journey a[href="#validation"]');
+  expect(document.querySelector(".chess-provider .chess-guide")?.textContent).toContain("ply 2");
+  click('.chess-journey a[href="#play"]');
+  expect(document.querySelector('.chess-2d [aria-label="g1 white n"]')).toBeTruthy();
+  press("Practice from this position");
+  click('.chess-2d [aria-label="d2 white p"]');
+  click('.chess-2d [aria-label="d4 empty"]');
+  expect(localStorage.getItem("max-chess:device-save:v1")).toBe(deviceSave);
+  expect(sessionStorage.getItem("max-draft-v1:marketplace-tab:chess-game-pgn")).toBe(draft);
+  press("Resume original game");
+  expect(document.querySelector('.chess-2d [aria-label="f3 white n"]')).toBeTruthy();
+  expect(document.querySelector('.chess-2d [aria-label="d2 white p"]')).toBeTruthy();
+  localStorage.clear();
 });

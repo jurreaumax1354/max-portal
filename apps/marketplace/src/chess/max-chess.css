@@ -26,9 +26,15 @@
 }
 .max-chess .rank { left: 4%; top: 2%; }
 .max-chess .file { right: 4%; bottom: 2%; }
-.max-chess :is(.chess-2d,.chess-perspective-board) button.light { background: #eadfc8; color: #38465d; }
-.max-chess :is(.chess-2d,.chess-perspective-board) button.dark { background: #607d98; color: white; }
-.max-chess :is(.chess-2d,.chess-perspective-board) button.selected { background: #eac175; }
+.max-chess :is(.chess-2d,.chess-perspective-board) button.light { background: var(--chess-light, #eadfc8); color: #1b2b43; }
+.max-chess :is(.chess-2d,.chess-perspective-board) button.dark { background: var(--chess-dark, #607d98); color: white; }
+.max-chess :is(.chess-2d,.chess-perspective-board) button.selected { background: #eac175; color: #111d30; }
+.max-chess :is(.chess-2d,.chess-perspective-board) .king-in-check::before {
+  content: "!"; position: absolute; z-index: 2; right: 3%; top: 3%;
+  display: grid; place-items: center; width: 22%; aspect-ratio: 1;
+  border-radius: 50%; background: #8a1f1f; color: white;
+  border: 1px solid white; font: 700 clamp(9px, 1.5vw, 16px)/1 sans-serif;
+}
 .max-chess :is(.chess-2d,.chess-perspective-board) button:hover { box-shadow: inset 0 0 0 3px #ffe199; }
 
 .max-chess { max-width:1120px; margin:auto; color:#edf1e7; }

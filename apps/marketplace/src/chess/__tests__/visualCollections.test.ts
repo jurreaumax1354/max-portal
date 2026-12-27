@@ -6,6 +6,22 @@ import { adjacentMove, applyMoveFrame, captureSquare, originFor } from "../visua
 import { createPieceModels } from "../visuals/pieceModels";
 import { boardFinishes, collections, defaultAppearance, environments } from "../visuals/presets";
 
+it("keeps 2D coordinate text at least 4.5:1 against each finish", () => {
+  const luminance = (color: number) => [16, 8, 0].map(shift => {
+    const value = ((color >> shift) & 255) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const contrast = (a: number, b: number) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+  for (const finish of Object.values(boardFinishes)) {
+    expect(contrast(finish.light[0], 0x1b2b43)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(finish.dark[0], 0xffffff)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrast(0xeac175, 0x111d30)).toBeGreaterThanOrEqual(4.5);
+});
+
 it("builds each original collection in both renderer budgets, with shared geometry and opposing finishes", () => {
   const kinds: PieceSymbol[] = ["p", "r", "n", "b", "q", "k"];
   const counts = [8, 2, 2, 2, 1, 1];
@@ -56,8 +72,13 @@ it("applies an environment and independent finish without replacing tiles or tar
     expect(stage.tiles.get("e4")).toBe(tile);
     expect(tile.material.color.getHex()).toBe(selection);
   }
-  stage.apply({ ...defaultAppearance, environment: "simulation", finish: "marble" });
-  expect(stage.materials.dark.color.getHex()).toBe(boardFinishes.marble.dark[0]);
+  for (const finish of Object.keys(boardFinishes) as Array<keyof typeof boardFinishes>) {
+    stage.apply({ ...defaultAppearance, environment: "simulation", finish });
+    expect(stage.materials.dark.color.getHex()).toBe(boardFinishes[finish].dark[0]);
+    expect(stage.tiles.get("e4")).toBe(tile);
+    expect(tile.material.color.getHex()).toBe(selection);
+    expect(stage.tiles.get("d4")!.children[0].visible).toBe(["wood", "walnut", "marble"].includes(finish));
+  }
   expect(stage.tiles.size).toBe(64);
   stage.dispose();
 });

@@ -156,7 +156,7 @@ export function createBoardStage(native: boolean) {
         materials[name].metalness = metalness;
       }
       for (const id of Object.keys(stages) as Array<keyof typeof stages>) stages[id].visible = id === environment;
-      showGrain = finishId !== "graphite";
+      showGrain = finishId === "wood" || finishId === "walnut" || finishId === "marble";
       materials.grainLight.color.copy(materials.light.color).multiplyScalar(finishId === "marble" ? .85 : .96);
       materials.grainDark.color.copy(materials.dark.color).lerp(materials.light.color, finishId === "marble" ? .10 : .035);
       for (const [square, grain] of grains) {

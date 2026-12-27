@@ -41,8 +41,10 @@ export const collections = {
 
 export const boardFinishes = {
   wood: { label: "Wood", light: [0xe9dfbd, .58, 0], dark: [0x8a6545, .62, 0], inlay: [0x674833, .55, 0] },
+  walnut: { label: "Walnut", light: [0xead8b5, .60, 0], dark: [0x604632, .63, 0], inlay: [0x39291f, .55, 0] },
   marble: { label: "Marble", light: [0xe9e1db, .28, .12], dark: [0x4b5161, .27, .15], inlay: [0x273044, .26, .24] },
   graphite: { label: "Graphite", light: [0xafc1c3, .42, .28], dark: [0x394957, .37, .32], inlay: [0x263847, .34, .40] },
+  slate: { label: "Slate", light: [0xd5dbd9, .77, 0], dark: [0x465658, .80, 0], inlay: [0x283638, .72, 0] },
 } as const satisfies Record<string, { label: string; light: Surface; dark: Surface; inlay: Surface }>;
 
 export type BoardFinish = keyof typeof boardFinishes;
