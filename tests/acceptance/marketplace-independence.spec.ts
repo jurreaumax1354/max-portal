@@ -1,6 +1,6 @@
 import { applyD1Migrations, env } from "cloudflare:test";
 import type { D1Migration } from "@cloudflare/vitest-plugin";
-import { beforeAll, expect, it } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import market from "../../apps/worker/src/marketplace-worker";
 import control from "../../apps/worker/src/marketplace-control";
 import {
@@ -34,6 +34,14 @@ it("serves the customer catalogue without any Portal bindings and refuses incorr
   expect((await request()).status).toBe(200);
   expect((await request({}, "/api/mii")).status).toBe(404);
   expect((await request({}, "/api/sports/mission-control")).status).toBe(502);
+  const sportsFetch = vi.fn();
+  const sportsWiring = {
+    SPORTS_API: { fetch: sportsFetch } as unknown as Fetcher,
+    SPORTS_TELEMETRY_TOKEN: "synthetic-grant",
+  };
+  expect((await request(sportsWiring)).status).toBe(503);
+  expect((await request(sportsWiring, "/api/sports/mission-control")).status).toBe(503);
+  expect(sportsFetch).not.toHaveBeenCalled();
   for (const change of [
     { MARKETPLACE_DB: undefined },
     { MARKETPLACE_DB: {} as D1Database },

@@ -18,7 +18,7 @@
     "build": "npm run build -w @portal/pages && npm run build -w @max/marketplace",
     "build:marketplace": "npm run build -w @max/marketplace",
     "typecheck": "npm run typecheck --workspaces",
-    "test": "vitest run && npm run test -w max-core",
+    "test": "vitest run --config tests/unit/vitest.marketplace.config.ts && vitest run && npm run test -w max-core",
     "test:e2e": "playwright test",
     "test:e2e:marketplace": "playwright test -c playwright.marketplace.config.ts",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",

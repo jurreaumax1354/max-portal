@@ -25,13 +25,16 @@ it("keeps staging Sports unavailable without a service or telemetry grant", asyn
 });
 
 it("uses the supplied isolated Sports binding for staging reads only", async () => {
-  const fetch = vi.fn(async (_req: Request) => Response.json({ source: "local-sports" }));
+  const fetch = vi.fn(async (_req: Request) =>
+    Response.json({ systemHealth: "degraded", source: "local-sports" }),
+  );
   const bindings = { ...staging, SPORTS_API: { fetch } as unknown as Fetcher, SPORTS_TELEMETRY_TOKEN: "fixture" };
   const denied = await marketplace.fetch(new Request(request(), { method: "POST" }), bindings);
   expect(denied.status).toBe(405);
   expect(fetch).not.toHaveBeenCalled();
   const response = await marketplace.fetch(request(), bindings);
-  expect(await response.json()).toEqual({ source: "local-sports" });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ systemHealth: "degraded" });
   expect(fetch).toHaveBeenCalledOnce();
   const [forwarded] = fetch.mock.calls[0]!;
   expect(forwarded.url).toBe("https://sports.internal" + path);

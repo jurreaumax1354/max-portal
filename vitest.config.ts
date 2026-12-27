@@ -1,4 +1,5 @@
 import { partition } from "./scripts/marketplace-schema.mjs";
+import nodeSuites from "./tests/unit/vitest.marketplace.config.ts";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -31,7 +32,8 @@ export default defineConfig({
     }),
   ],
   test: {
-    exclude: [...configDefaults.exclude, "tests/playwright/**"],
+    // npm test runs filesystem and SQLite suites separately under Node.
+    exclude: [...configDefaults.exclude, "tests/playwright/**", ...nodeSuites.test.include],
     include: [
       "apps/worker/test/**/*.test.ts",
       "tests/**/*.spec.ts",

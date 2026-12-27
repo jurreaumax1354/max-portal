@@ -17,19 +17,24 @@ beforeAll(async () => {
   await OTHER_DB.prepare("INSERT INTO sports_teams(id,league_id,name,city,abbreviation) VALUES('canary','local','Fixture','Lab','FIX')").run();
 });
 
-it("reads dedicated catalog and v2 telemetry through Marketplace without using Marketplace D1", async () => {
+it("keeps dedicated catalog and v2 telemetry private while Marketplace exposes health only", async () => {
   const count = async () => (await OTHER_DB.prepare("SELECT count(*) AS n FROM sports_teams").first<number>("n"));
   const before = await count();
   expect(before).toBeGreaterThan(0);
   expect(await DB.prepare("SELECT name FROM sqlite_master WHERE name='sports_teams'").first()).toBeNull();
+  const privateRead = await stagingRead(new Request(url, {
+    headers: { Authorization: "Bearer " + grant },
+  }), bindings);
+  expect(privateRead.status).toBe(200);
+  expect(await privateRead.json()).toMatchObject({
+    systemHealth: "healthy", catalog: { teams: before }, v2Telemetry: { leaderboard: [] },
+  });
   const response = await marketplace.fetch(new Request(origin + path, { headers: { Origin: origin } }), {
     DB, ENVIRONMENT: "staging", ALLOWED_ORIGINS: origin, SPORTS_TELEMETRY_TOKEN: grant,
     SPORTS_API: { fetch: (req: Request) => stagingRead(req, bindings) } as unknown as Fetcher,
   });
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    catalog: { teams: before }, v2Telemetry: { leaderboard: [] },
-  });
+  expect(await response.json()).toEqual({ systemHealth: "healthy" });
   expect(await count()).toBe(before);
 });
 
