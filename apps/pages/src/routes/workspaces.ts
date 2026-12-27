@@ -18,9 +18,8 @@ export const workspaceGroups: { label: string; tone: string; items: Workspace[] 
     { id: "universe", label: "Universe-MAX", to: "/beemax/universe", icon: "globe" },
   ] },
   { label: "Intelligence & tools", tone: "violet", items: [
-    { id: "bemax", label: "BE-MAX", to: PortalRegistry.bemax.path, icon: "spark", aliases: ["/beemax", "/bemax", "/assistant"] },
+    { id: "bemax", label: "BE-MAX", to: PortalRegistry.bemax.path, icon: "spark", aliases: ["/beemax", "/bemax", "/assistant", "/hud"] },
     { id: "intelligence", label: "Intelligence reports", to: "/portal/intelligence", icon: "analytics" },
-    { id: "spatial", label: "Spatial HUD", to: "/hud", icon: "spark" },
   ] },
   { label: "Governor & oversight", tone: "amber", items: [
     { id: "governor", label: "Governor console", to: "/portal/governor", icon: "governance", governor: true },

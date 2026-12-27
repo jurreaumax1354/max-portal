@@ -1,6 +1,5 @@
 import { CommandOverview } from "../components/CommandOverview";
 import { Link } from "react-router-dom";
-import { Icon } from "../components/Icon";
 import { BemaxOperations } from "../components/bemax/BemaxOperations";
 import { BemaxCommandOperations } from "../components/bemax/BemaxCommandOperations";
 import { useGovernor } from "../layouts/GovernorLayout";
@@ -24,10 +23,6 @@ export default function BemaxConsole() {
                   review governed actions.
                 </p>
               </div>
-              <Link className="button" to="/hud">
-                <Icon name="external" size={16} />
-                Open Spatial HUD
-              </Link>
             </div>
             <section
               className="panel bemax-work-areas"

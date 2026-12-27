@@ -31,12 +31,12 @@ import TwinGraph from "./pages/TwinGraph";
 import ExecutionWorkers from "./pages/ExecutionWorkers";
 import MarketplaceOperations from "./pages/MarketplaceOperations";
 import GovernorHome from "./pages/GovernorHome";
-import BEEMAXHome from "./pages/BEEMAXHome";
+import BemaxConsole from "./pages/BemaxConsole";
 import Modules from "./pages/Modules";
 import Architect from "./pages/Architect";
 import UniverseMax from "./pages/UniverseMax";
 import { resolveHome, rolePolicy } from "./security/RolePolicy";
-import { BemaxSpatialHUD } from "./pages/BemaxSpatialHUD";
+
 import MaxSim from "./pages/MaxSim";
 import MaxSports from "./pages/MaxSports";
 import SportsPortalRouter from "./pages/sports/SportsPortalRouter";
@@ -69,8 +69,8 @@ const MaxChessDesk = lazy(() => import("./pages/MaxChessDesk"));
 createRoot(document.getElementById("root")!).render(
   <StrictMode><BrowserRouter><Routes>
     <Route element={<AuthenticatedPortal />}>
-      <Route path="hud" element={<BemaxSpatialHUD />} />
       <Route element={<MainLayout />}>
+        <Route path="hud" element={<BemaxConsole />} />
         <Route index element={<RoleHome />} />
         <Route path="assistant" element={<Navigate to="/portal/bemax" replace />} />
         <Route path="domains" element={<Navigate to="/portal/ecosystem" replace />} />
@@ -81,7 +81,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="governor/security" element={<GovernorOnly><SecurityDashboard /></GovernorOnly>} />
         <Route path="portal/dashboard" element={<PortalDashboard />} />
         <Route path="portal/mission-control" element={<GovernorOnly><MissionControlPage /></GovernorOnly>} />
-        <Route path="portal/bemax" element={<BEEMAXHome />} />
+        <Route path="portal/bemax" element={<BemaxConsole />} />
         <Route path="portal/products" element={<Products />} />
         <Route path="portal/products/:id" element={<ProductDetail />} />
         <Route path="portal/pipeline" element={<Pipeline />} />
@@ -111,8 +111,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="portal/domains/max-chess" element={<Suspense fallback={<p role="status">Opening Battle Studio…</p>}><MaxChessDesk /></Suspense>} />
         <Route path="portal/domains/max-games" element={<MaxGames />} />
         <Route path="dashboard" element={<PortalDashboard />} />
-        <Route path="bemax" element={<BEEMAXHome />} />
-        <Route path="beemax" element={<BEEMAXHome />} />
+        <Route path="bemax" element={<BemaxConsole />} />
+        <Route path="beemax" element={<BemaxConsole />} />
         <Route path="beemax/modules" element={<Modules />} />
         <Route path="beemax/architect" element={<ArchitectOnly><Architect /></ArchitectOnly>} />
         <Route path="beemax/universe" element={<UniverseMax />} />

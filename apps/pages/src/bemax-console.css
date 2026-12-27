@@ -1,5 +1,5 @@
 /* Spatial HUD command panel: overlay the existing GPU/2D canvas without changing its render lifecycle. */
-.bemax-spatial-panel { position: fixed; z-index: 5; top: 78px; right: 18px; bottom: 18px; width: min(440px, calc(100vw - 36px)); pointer-events: auto; }
+
 .bemax-hud { display: flex; flex-direction: column; min-height: 0; height: 100%; color: #d7e3ed; border: 1px solid rgba(0,255,204,.35); border-radius: 10px; background: rgba(3,8,13,.96); box-shadow: 0 12px 50px #0009, 0 0 25px #00ffcc12; backdrop-filter: blur(14px); font-family: "DM Sans", sans-serif; overflow: hidden; }
 .bemax-hud__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #00ffcc2b; }
 .bemax-hud__heading h2 { margin: 3px 0 0; color: #f0fbff; font-size: 19px; letter-spacing: .12em; }
@@ -45,7 +45,7 @@
 .bemax-domain-rail a { display: flex; flex-direction: column; gap: 3px; min-width: 150px; padding: 11px 14px; border: 1px solid #00ffcc35; border-radius: 8px; background: #071116; color: #d7e3ed; font-size: 12px; text-decoration: none; }
 .bemax-domain-rail a:hover, .bemax-domain-rail a:focus-visible { border-color: #00ffcc; }
 .bemax-domain-rail a span { color: #95a6b2; font-size: 10px; }
-@media (max-width: 700px) { .bemax-spatial-panel { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; height: min(58vh, 500px); } .bemax-workspace { grid-template-columns: minmax(0, 1fr); } .bemax-workspace > .bemax-hud { height: 75vh; } }
+@media (max-width: 700px) {.bemax-workspace { grid-template-columns: minmax(0, 1fr); } .bemax-workspace > .bemax-hud { height: 75vh; } }
 
 .bemax-prompt__voice { white-space: nowrap; }
 .bemax-voice-note, .bemax-voice-transcript, .bemax-voice-error { margin: 5px 0; font-size: 10px; line-height: 1.4; }
@@ -137,7 +137,7 @@
 .bemax-domain-rail a { border-color:#dce5f0; background:#fff; color:#31445c; }
 .bemax-domain-rail a:hover,.bemax-domain-rail a:focus-visible { border-color:#84a7d9; }
 .bemax-domain-rail a span { color:#7a8da2; }
-.bemax-spatial-panel .bemax-hud { height:100%; min-height:0; overflow-y:auto; }
+
 @media (max-width:700px) {
   .bemax-hud__heading,.bemax-prompt,.bemax-response-panel,.bemax-side-panel { padding-left:16px; padding-right:16px; }
   .bemax-prompt__row { flex-wrap:wrap; }
@@ -151,12 +151,5 @@
 .bemax-hud__body { flex: 1; min-height: 0; overflow-y: auto; }
 .bemax-hud__body > p { margin-inline: 12px; }
 .bemax-workspace > .bemax-hud { height: clamp(490px, 72dvh, 740px); }
-.bemax-spatial-panel .bemax-hud__body { min-height: 110px; overscroll-behavior-y: contain; }
-.bemax-spatial-panel .bemax-conversations { padding: 6px 12px 0; }
-.bemax-spatial-panel .bemax-conversations ul { max-height: 75px; }
-.bemax-spatial-panel .bemax-prompt { padding-block: 4px; }
-.bemax-spatial-panel .bemax-web-option { margin: 4px 12px; }
+
 .bemax-console > .bemax-command-operations { margin-top: 14px; }
-@media (max-width: 700px) {
-  .bemax-spatial-panel { height: min(76dvh, calc(100dvh - 120px), 500px); }
-}

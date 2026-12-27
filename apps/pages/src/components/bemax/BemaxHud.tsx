@@ -1,3 +1,4 @@
+import { realityCommand } from "../../bemax/routing/reality-command";
 import { resolveWorkspace } from "../../routes/workspaces";
 import { rolePolicy } from "../../security/RolePolicy";
 import { isMaxLayerFormat, maxLayerFormats, maxLayerIdeaLimit, type MaxLayerFormat } from "../../../../../icvs/max-layer";
@@ -139,6 +140,17 @@ export function BemaxHud({ portalContext }: { portalContext?: WorkspaceContext }
     scrollBody.current?.scrollTo(0, 0);
     setError(""); setResponse(""); setConfidence(undefined); setWebSources(undefined); setLastPrompt(prompt);
     setPendingResearch(null); setPendingProject(null); setPendingSports(null); setCreatedProjectId(""); setCreatedWorkflowId(""); setActionError(false);
+    const scene = realityCommand(prompt);
+    if (scene) {
+      if (scene.direction && role !== "Governor") {
+        setError("Governor permission required to propose grid movement through BEEMAX.");
+        return;
+      }
+      navigate("/portal/bemax#" + scene.target, {
+        state: scene.direction ? { gridPreview: scene.direction } : null,
+      });
+      return;
+    }
     // Evidence questions never enter command routing, web search or provider history.
     if (/^evidence\s*[:[]/i.test(prompt.trim())) {
       setMemories([]); setMemoryError("");

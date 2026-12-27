@@ -5,7 +5,6 @@ import { useGovernor } from "../layouts/GovernorLayout";
 import { useApi } from "../hooks/useApi";
 import { navigation } from "../routes/launchers";
 import { Icon } from "./Icon";
-import { Orbit } from "./Orbit";
 import { orderProjectSteps } from "../pages/mission-control/components/project-step-order";
 import { projectStepStatus } from "./project-status";
 import type { SystemHealth } from "../types";
@@ -121,21 +120,14 @@ export function CommandOverview({
   const governor = role === "Governor";
   return (
     <section className="os-overview">
-      <div className="os-hero">
-        <Orbit />
-        <div className="os-kicker">
-          PORTAL-OS1 <span>/</span> {role}
-        </div>
-        <h1>Command center</h1>
-        <div className="os-hero-actions">
-          <Link to={governor ? "/portal/mission-control" : "/portal/dashboard"}>
-            <Icon name="dashboard" size={16} />
-            {governor ? "Mission Control" : "Dashboard"}
-          </Link>
-          <Link to="/hud">
-            Spatial HUD <Icon name="external" size={15} />
-          </Link>
-        </div>
+      <div className="os-hero-actions">
+        <Link to={governor ? "/portal/mission-control" : "/portal/dashboard"}>
+          <Icon name="dashboard" size={16} />
+          {governor ? "Mission Control" : "Dashboard"}
+        </Link>
+        <Link to="#max-reality">
+          MAX Reality <Icon name="spark" size={15} />
+        </Link>
       </div>
       <section>
         <div className="os-row">
