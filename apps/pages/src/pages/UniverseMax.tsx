@@ -1,3 +1,4 @@
+import { GlobeLink } from "../components/GlobeLink";
 import { Link } from "react-router-dom";
 import { getEcosystem } from "../api/universe";
 import { useApi } from "../hooks/useApi";
@@ -14,7 +15,7 @@ export default function UniverseMax() {
         {ecosystem.data && <p>{ecosystem.data.divisions.length} divisions · {ecosystem.data.products.length} products · sampled {new Date(ecosystem.data.sampledAt).toLocaleString()}</p>}
         <Link to="/portal/ecosystem">Explore ecosystem</Link>
       </section>
-      <section className="panel"><h2>D2 · Structure</h2><p>Inspect the recorded product relationships.</p><Link to="/portal/twin">Open universe map</Link></section>
+      <section className="panel"><h2>D2 · Structure</h2><p>Inspect the recorded product relationships.</p><Link to="/portal/twin">Open universe map</Link><p><GlobeLink /></p></section>
       <section className="panel"><h2>D3 · Operators</h2><p>Inspect execution workers and recorded operations.</p><Link to="/portal/workers">Open execution workers</Link></section>
       <section className="panel"><h2>D4 · Dynamics</h2><p>Inspect recorded simulations and runtime state.</p><Link to="/portal/max-sim">Open MAX-SIM</Link></section>
       <section className="panel"><h2>D5 · Constraints</h2><p>Review the existing approval queue.</p><Link to="/portal/approvals">Open approvals</Link></section>
