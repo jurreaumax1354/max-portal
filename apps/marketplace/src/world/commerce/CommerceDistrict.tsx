@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { ChessListing, chessProduct, matchesChess } from "../../chess/ChessProduct";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useApi } from "../../../../pages/src/hooks/useApi";
 import { price, type Item } from "../../api";
 import type { DistrictProps } from "../districts";
@@ -71,7 +72,8 @@ export function CatalogDistrict({ show3D, enable3D, showroom = false }: District
   const load = useCallback((signal: AbortSignal) => catalogPage(collection, cursor, q, signal), [collection, cursor, q]);
   const page = useApi(load);
   const path: CommercePath = showroom ? "/world/showroom" : "/world/commerce";
-  const items = page.error ? [] : page.data?.items ?? [];
+  const items = page.error ? [] : page.data?.items.filter(item => item.slug !== chessProduct.slug) ?? [];
+  const showChess = matchesChess(collection, q, cursor);
   const index = items.findIndex(item => item.slug === slug);
   const listHeading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef<string | null>(null);
@@ -92,6 +94,8 @@ export function CatalogDistrict({ show3D, enable3D, showroom = false }: District
     returnFocus.current = slug;
     change(collection, cursor);
   }
+
+  if (slug === chessProduct.slug) return <Navigate replace to={chessProduct.detail} />;
 
   const catalogParams = new URLSearchParams();
   if (q) catalogParams.set("q", q);
@@ -130,7 +134,8 @@ export function CatalogDistrict({ show3D, enable3D, showroom = false }: District
       previewOnly={items[index]?.previewOnly === true} close={close}
       previous={index > 0 ? () => inspect(items[index - 1]!.slug) : undefined}
       next={index >= 0 && index + 1 < items.length ? () => inspect(items[index + 1]!.slug) : undefined} /> : <>
-      <h2 tabIndex={-1} ref={listHeading}>Products</h2>
+      {showChess && <ChessListing />}
+      <h2 tabIndex={-1} ref={listHeading}>{showChess ? "Other products" : "Products"}</h2>
       {page.data && !page.error && !page.loading && <p role="status">
         {items.length} {items.length === 1 ? "product" : "products"} on this page{q && <> matching “{q}”</>}.
       </p>}

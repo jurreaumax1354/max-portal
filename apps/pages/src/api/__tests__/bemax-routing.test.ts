@@ -1,7 +1,8 @@
 import { resolveWorkspace } from "../../routes/workspaces";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseIntent } from "../../bemax/routing/intent-parser";
 import { PortalRegistry } from "../../bemax/routing/registry";
+import { routePortalIntent } from "../../bemax/routing/portal-router";
 import { projectCommand } from "../../bemax/routing/project-command";
 import { researchExecutionCommand, researchWorkflowCommand } from "../../bemax/routing/research-command";
 import { sportsResponse } from "../../bemax/routing/sports-response";
@@ -41,13 +42,25 @@ describe("BEEMAX intent routing", () => {
     expect(parseIntent("Show topology")).toMatchObject({ type: "navigate", target: "topology" });
     expect(PortalRegistry.topology.path).toBe("/portal/twin");
   });
-  it.each([["Open MAX-SPORTS", "max-sports"], ["Go to MAX GAMES", "max-games"]] as const)(
+  it.each([["Open MAX-SPORTS", "max-sports"], ["Go to MAX GAMES", "max-games"], ["Open MAX-CHESS", "max-chess"]] as const)(
     "%s opens the domain workspace",
     (query, target) => {
       expect(parseIntent(query)).toMatchObject({ type: "navigate", target });
       expect(PortalRegistry[target].path).toMatch(/^\/portal\//);
     },
   );
+});
+
+it("routes an explicit chess navigation request only to the existing staff desk", () => {
+  expect(parseIntent("Show MAX chess")).toMatchObject({ type: "navigate", target: "max-chess" });
+  expect(parseIntent("Do not open MAX-CHESS")).toMatchObject({ type: "query" });
+  expect(parseIntent("Analyse my MAX-CHESS game")).toMatchObject({ type: "query" });
+  expect(PortalRegistry["max-chess"].path).toBe("/portal/domains/max-chess");
+  for (const role of ["Governor", "Admin", "Operator", "Read Only"] as const)
+    expect(resolveWorkspace("/portal/domains/max-chess", "", role)?.id).toBe("games");
+  const navigate = vi.fn();
+  expect(routePortalIntent("max-chess", navigate as unknown as Parameters<typeof routePortalIntent>[1])).toBe(true);
+  expect(navigate).toHaveBeenCalledWith("/portal/domains/max-chess");
 });
 
 

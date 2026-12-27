@@ -10,7 +10,7 @@ import BattleTimeline from "./BattleTimeline";
 import type { Analysis } from "./development";
 import { gameStatus, flagship, flagshipMoves, pieceCareer, pressureShift } from "./battle";
 
-type Props = { inspectionTitle?: string; arenaStatus?: string; manualSeek?: number; analysis?: Analysis; reviewNumber?: number; fen: string; moves: Move[]; ply: number; replay: boolean; onSeek: (ply: number) => void };
+type Props = { active?: boolean; inspectionTitle?: string; arenaStatus?: string; manualSeek?: number; analysis?: Analysis; reviewNumber?: number; fen: string; moves: Move[]; ply: number; replay: boolean; onSeek: (ply: number) => void };
 const glyphs: Record<string, string> = {
   K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
   k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟",
@@ -19,7 +19,7 @@ const ReplayBoard = lazy(() => import("./ChessScene"));
 const ignoreSquare = () => {};
 const positive = (value: number) => value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2);
 
-function BattleStudio({ inspectionTitle, arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
+function BattleStudio({ active = true, inspectionTitle, arenaStatus, manualSeek, analysis, reviewNumber, fen, moves, ply, replay, onSeek }: Props) {
   const [lens, setLens] = useState(0);
   const [comparison, setComparison] = useState<number | null>(null);
   const [inspect, setInspect] = useState("e4");
@@ -31,6 +31,7 @@ function BattleStudio({ inspectionTitle, arenaStatus, manualSeek, analysis, revi
   const [showBoard, setShowBoard] = useState(false);
   const [appearance, setAppearance] = useState(defaultAppearance);
   useEffect(() => { setPlaying(false); setMatch("arena"); }, [manualSeek]);
+  useEffect(() => { if (!active) setPlaying(false); }, [active]);
   const demo = useMemo(flagshipMoves, []);
   const showcase = match === "showcase";
   const sequence = showcase ? demo : moves;
@@ -39,14 +40,14 @@ function BattleStudio({ inspectionTitle, arenaStatus, manualSeek, analysis, revi
   const step = showcase ? demoPly : ply;
   const seek = showcase ? setDemoPly : onSeek;
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || !active) return;
     if ((!showcase && !replay) || step >= sequence.length) {
       setPlaying(false);
       return;
     }
     const timer = window.setTimeout(() => seek(step + 1), speed);
     return () => window.clearTimeout(timer);
-  }, [playing, showcase, replay, step, seek, sequence.length, speed]);
+  }, [active, playing, showcase, replay, step, seek, sequence.length, speed]);
 
   function jump(next: number) {
     setPlaying(false);

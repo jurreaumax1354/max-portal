@@ -6,7 +6,9 @@ import { boardFinishes, environments, type BoardAppearance } from "./presets";
 const halfBoard = 3.5;
 const tileHeight = -.105;
 
-export const boardCamera = { radius: 11, height: 16, near: .1, far: 100, fov: 34, minZoom: 10, maxZoom: 24 };
+// A tiny horizontal offset preserves a stable up direction at the orbit pole.
+// The board stays on the XZ plane; players can orbit away from this plan view.
+export const boardCamera = { radius: .002, height: 17, near: .1, far: 100, fov: 34, minZoom: 10, maxZoom: 24 };
 
 export function createBoardCamera(yaw: number) {
   const { radius, height, near, far, fov } = boardCamera;
@@ -65,6 +67,19 @@ export function createBoardStage(native: boolean) {
     dark: new THREE.Group(), chamber: new THREE.Group(), infinity: new THREE.Group(), simulation: new THREE.Group(),
   };
   scene.add(...Object.values(stages));
+  // A brass compass echoes the knight crest without adding textures or lights.
+  for (const radius of [5.45, 5.6, 6.25]) {
+    const orbit = mesh(new THREE.RingGeometry(radius, radius + .025, 96), materials.accent, stages.dark, 0, -.56, 0);
+    orbit.rotation.x = -Math.PI / 2;
+    orbit.castShadow = false;
+  }
+  const marker = new THREE.BoxGeometry(.06, .012, .24);
+  for (let i = 0; i < 32; i++) {
+    const angle = i * Math.PI / 16;
+    const tick = mesh(marker, materials.accent, stages.dark, Math.sin(angle) * 5.94, -.55, Math.cos(angle) * 5.94);
+    tick.rotation.y = angle;
+    tick.castShadow = false;
+  }
   mesh(new THREE.CylinderGeometry(6.35, 6.48, .15, native ? 72 : 40), materials.frame, stages.chamber, 0,-.5,0);
   const brass = mesh(new THREE.RingGeometry(6.06,6.16,56), materials.accent, stages.chamber, 0,-.423,0);
   brass.rotation.x = -Math.PI / 2;
@@ -143,7 +158,7 @@ export function createBoardStage(native: boolean) {
         materials[name].metalness = metalness;
       }
       for (const id of Object.keys(stages) as Array<keyof typeof stages>) stages[id].visible = id === environment;
-      showGrain = finishId !== "graphite";
+      showGrain = finishId === "wood" || finishId === "walnut" || finishId === "marble";
       materials.grainLight.color.copy(materials.light.color).multiplyScalar(finishId === "marble" ? .85 : .96);
       materials.grainDark.color.copy(materials.dark.color).lerp(materials.light.color, finishId === "marble" ? .10 : .035);
       for (const [square, grain] of grains) {

@@ -41,8 +41,10 @@ export const collections = {
 
 export const boardFinishes = {
   wood: { label: "Wood", light: [0xe9dfbd, .58, 0], dark: [0x8a6545, .62, 0], inlay: [0x674833, .55, 0] },
+  walnut: { label: "Walnut", light: [0xead8b5, .60, 0], dark: [0x604632, .63, 0], inlay: [0x39291f, .55, 0] },
   marble: { label: "Marble", light: [0xe9e1db, .28, .12], dark: [0x4b5161, .27, .15], inlay: [0x273044, .26, .24] },
   graphite: { label: "Graphite", light: [0xafc1c3, .42, .28], dark: [0x394957, .37, .32], inlay: [0x263847, .34, .40] },
+  slate: { label: "Slate", light: [0xd5dbd9, .77, 0], dark: [0x465658, .80, 0], inlay: [0x283638, .72, 0] },
 } as const satisfies Record<string, { label: string; light: Surface; dark: Surface; inlay: Surface }>;
 
 export type BoardFinish = keyof typeof boardFinishes;
@@ -64,9 +66,9 @@ type Environment = {
 
 export const environments = {
   dark: {
-    label: "Dark Arena", description: "Warm wood under a low, amber key.", board: "wood",
-    background: 0x0d191a, floor: 0x101e1d, frame: 0x303e33, accent: 0xdba955,
-    sky: 0xfff7df, bounce: 0x344936, key: 0xffedc7, fill: 0xd6edff, rim: 0xffd49e, intensity: .65,
+    label: "Dark Arena", description: "Ivory marble and brass beneath a midnight sky.", board: "marble",
+    background: 0x080f20, floor: 0x101c35, frame: 0x293e62, accent: 0xe1b875,
+    sky: 0xe4edff, bounce: 0x293651, key: 0xffefd4, fill: 0xbcd5ff, rim: 0xffd49e, intensity: .65,
   },
   chamber: {
     label: "Royal Chamber", description: "Marble, bronze and a circular dais.", board: "marble",

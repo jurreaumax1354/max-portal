@@ -2,6 +2,7 @@
 import json
 import sys
 import tomllib
+from uuid import UUID
 from pathlib import Path
 
 
@@ -10,10 +11,40 @@ def config(suffix):
         return tomllib.load(stream)
 
 
+def storage_state(app, peers):
+    """Check isolation in both directions, including non-default Worker environments."""
+    databases = app.get("d1_databases", [])
+    if len(databases) != 1:
+        return "missing or mixed"
+    db = databases[0]
+    try:
+        identifier = UUID(str(db.get("database_id")))
+    except ValueError:
+        return "missing or mixed"
+    if not identifier.int:
+        return "missing or mixed"
+    unresolved = False
+    for peer in peers:
+        for other in peer.get("d1_databases", []):
+            try:
+                peer_id = UUID(str(other.get("database_id")))
+                if peer_id == identifier:
+                    return "shared"
+                if not peer_id.int:
+                    unresolved = True
+            except ValueError:
+                unresolved = True
+    if unresolved:
+        return "missing or mixed"
+    if db.get("binding") != "MARKETPLACE_DB" or db.get("migrations_dir") != "apps/worker/d1/marketplace":
+        return "missing or mixed"
+    return "declared"
+
+
 def inspect():
     portal, market, identity, payments = map(config, ("", ".marketplace", ".customer-identity", ".customer-payments"))
-    staff = {db["database_id"] for db in portal["d1_databases"]}
-    prod = {db["database_id"] for db in market["d1_databases"]}
+    peers = [entry for worker in (portal, identity, payments, market)
+             for entry in (worker, *worker.get("env", {}).values())]
     workers = {w["name"]: w for w in (portal, market, identity, payments)}
     domains = {}
     for name, app in (("production", market), ("staging", market["env"]["staging"])):
@@ -23,13 +54,9 @@ def inspect():
             edges.append(dict(environment=name, source=source, target=target, kind=kind, state=state,
                               impact=impact, next=action, evidence="Wrangler declarations only"))
 
-        dbs = app.get("d1_databases", [])
-        ids = {db["database_id"] for db in dbs}
         bindings = {s["binding"]: s["service"] for s in app.get("services", [])}
         settings = app.get("vars", {})
-        db_ok = len(dbs) == 1 and dbs[0]["binding"] == "MARKETPLACE_DB" and not ids & staff and (
-            name == "production" or not ids & prod) and dbs[0].get("migrations_dir") == "apps/worker/d1/marketplace"
-        edge("D1", "storage", "shared" if ids & staff else "declared" if db_ok else "missing or mixed",
+        edge("D1", "storage", storage_state(app, (peer for peer in peers if peer is not app)),
              "Customer and staff data must not share storage or schema.",
              "Require dedicated MARKETPLACE_DB, approved customer-only migration, hold transfer and restore proof.")
         seen = set()

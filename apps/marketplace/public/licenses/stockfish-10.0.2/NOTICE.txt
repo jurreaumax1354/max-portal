@@ -1,0 +1,8 @@
+CodeRabbit-generated third-party notice
+
+The optional local analysis provider uses stockfish.js 10.0.2, a Stockfish
+port by Niklas Fiekas and contributors, distributed under GNU GPL version 3.
+The engine is separate from MAX Practice and MAX-QGA. See COPYING.txt and
+source.tar.gz in this directory for the upstream licence and source tree.
+Upstream source revision: e105072e84cf8ee5dd5219e2c5be29c3b8bf8a5a
+Source: https://github.com/niklasf/stockfish.js/tree/e105072e84cf8ee5dd5219e2c5be29c3b8bf8a5a

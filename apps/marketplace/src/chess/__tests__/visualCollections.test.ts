@@ -1,10 +1,43 @@
 import { Chess, type PieceSymbol } from "chess.js";
 import { Box3, Group, Mesh, Vector3 } from "three";
 import { expect, it } from "vitest";
-import { createBoardStage } from "../visuals/boardStage";
+import { createBoardCamera, createBoardStage } from "../visuals/boardStage";
 import { adjacentMove, applyMoveFrame, captureSquare, originFor } from "../visuals/moveAnimation";
 import { createPieceModels } from "../visuals/pieceModels";
 import { boardFinishes, collections, defaultAppearance, environments } from "../visuals/presets";
+
+it("opens the 3D stage level and projects the ranks square-on for either side", () => {
+  const stage = createBoardStage(false);
+  expect(new Set([...stage.tiles.values()].map(tile => tile.position.y)).size).toBe(1);
+  for (const yaw of [0, Math.PI]) {
+    const camera = createBoardCamera(yaw);
+    camera.updateMatrixWorld();
+    const points = (["a1", "h1", "a8", "h8"] as const).map(square => stage.tiles.get(square)!.position.clone().project(camera));
+    const [a1, h1, a8, h8] = points;
+    expect(Math.abs(a1.y - h1.y)).toBeLessThan(.001);
+    expect(Math.abs(a8.y - h8.y)).toBeLessThan(.001);
+    expect(Math.abs(Math.abs(a1.x - h1.x) - Math.abs(a8.y - a1.y))).toBeLessThan(.001);
+    expect(Math.sign(h1.x - a1.x)).toBe(yaw === 0 ? 1 : -1);
+    expect(points.every(point => Math.abs(point.x) < 1 && Math.abs(point.y) < 1)).toBe(true);
+  }
+  stage.dispose();
+});
+
+it("keeps 2D coordinate text at least 4.5:1 against each finish", () => {
+  const luminance = (color: number) => [16, 8, 0].map(shift => {
+    const value = ((color >> shift) & 255) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const contrast = (a: number, b: number) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high + 0.05) / (low + 0.05);
+  };
+  for (const finish of Object.values(boardFinishes)) {
+    expect(contrast(finish.light[0], 0x1b2b43)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(finish.dark[0], 0xffffff)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect(contrast(0xeac175, 0x111d30)).toBeGreaterThanOrEqual(4.5);
+});
 
 it("builds each original collection in both renderer budgets, with shared geometry and opposing finishes", () => {
   const kinds: PieceSymbol[] = ["p", "r", "n", "b", "q", "k"];
@@ -56,8 +89,13 @@ it("applies an environment and independent finish without replacing tiles or tar
     expect(stage.tiles.get("e4")).toBe(tile);
     expect(tile.material.color.getHex()).toBe(selection);
   }
-  stage.apply({ ...defaultAppearance, environment: "simulation", finish: "marble" });
-  expect(stage.materials.dark.color.getHex()).toBe(boardFinishes.marble.dark[0]);
+  for (const finish of Object.keys(boardFinishes) as Array<keyof typeof boardFinishes>) {
+    stage.apply({ ...defaultAppearance, environment: "simulation", finish });
+    expect(stage.materials.dark.color.getHex()).toBe(boardFinishes[finish].dark[0]);
+    expect(stage.tiles.get("e4")).toBe(tile);
+    expect(tile.material.color.getHex()).toBe(selection);
+    expect(stage.tiles.get("d4")!.children[0].visible).toBe(["wood", "walnut", "marble"].includes(finish));
+  }
   expect(stage.tiles.size).toBe(64);
   stage.dispose();
 });

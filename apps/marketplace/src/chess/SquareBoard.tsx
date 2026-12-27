@@ -1,5 +1,8 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { Chess, Move, Square } from "chess.js";
+
+import BoardPiece from "./BoardPiece";
+import { boardFinishes, environments, type BoardAppearance } from "./visuals/presets";
 
 const names = {
   p: "pawn",
@@ -8,10 +11,6 @@ const names = {
   r: "rook",
   q: "queen",
   k: "king",
-};
-const glyphs = {
-  w: { p: "♙", n: "♘", b: "♗", r: "♖", q: "♕", k: "♔" },
-  b: { p: "♟", n: "♞", b: "♝", r: "♜", q: "♛", k: "♚" },
 };
 export type BoardProps = {
   game: Chess;
@@ -59,13 +58,19 @@ export default function SquareBoard({
   onCancel,
   readOnly,
   fallback = false,
-}: BoardProps & { fallback?: boolean }) {
+  appearance,
+  showCoordinates = true,
+}: BoardProps & { fallback?: boolean; appearance?: BoardAppearance; showCoordinates?: boolean }) {
   const [focus, setFocus] = useState<Square>(
     selected ?? (game.turn() === "w" ? "e2" : "e7"),
   );
   const hint = useId();
   const squares = game.board().flat();
   if (flipped) squares.reverse();
+  const finish = appearance && boardFinishes[appearance.finish === "environment" ? environments[appearance.environment].board : appearance.finish];
+  const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;
+  const colors = finish ? { "--chess-light": hex(finish.light[0]), "--chess-dark": hex(finish.dark[0]) } as CSSProperties : undefined;
+  const check = game.isCheck();
   return (
     <>
       <span className="arena-announcement" id={hint}>
@@ -77,6 +82,7 @@ export default function SquareBoard({
       <div
         role="group"
         className={fallback ? "chess-perspective-board" : "chess-2d"}
+        style={colors}
         aria-label={fallback ? "Fallback chess board" : "Chess board"}
         aria-describedby={hint}
         onKeyDown={event => {
@@ -99,6 +105,7 @@ export default function SquareBoard({
                 game.get(selected)?.type === "p" &&
                 selected[0] !== square[0]));
           const trail = square === last?.from || square === last?.to;
+          const checkedKing = check && piece?.type === "k" && piece.color === game.turn();
           return (
             <button
               key={square}
@@ -111,6 +118,7 @@ export default function SquareBoard({
                   piece && names[piece.type],
                   legal && (capture ? "Legal capture" : "Legal destination"),
                   trail && "Last move",
+                  checkedKing && "King in check",
                   readOnly && "Read only",
                 ]
                   .filter(Boolean)
@@ -124,6 +132,7 @@ export default function SquareBoard({
                 legal && "destination",
                 capture && "capture",
                 trail && "trail",
+                checkedKing && "king-in-check",
               ]
                 .filter(Boolean)
                 .join(" ")}
@@ -131,9 +140,9 @@ export default function SquareBoard({
                 if (!readOnly) onSquare(square);
               }}
             >
-              <span aria-hidden="true">
-                {piece && glyphs[piece.color][piece.type]}
-              </span>
+              {piece && <BoardPiece color={piece.color} type={piece.type} />}
+              {showCoordinates && i % 8 === 0 && <small aria-hidden="true" className="rank">{square[1]}</small>}
+              {showCoordinates && i >= 56 && <small aria-hidden="true" className="file">{square[0]}</small>}
             </button>
           );
         })}

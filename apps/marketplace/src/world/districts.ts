@@ -28,10 +28,10 @@ type DistrictRegistration = DistrictDefinition & (
 /** Version 1 of the local bundled allowlist. Discovery metadata grants no authority. */
 export const districts = [
   {
-    status: "active", id: "chess", path: "/world/chess", title: "MAX-CHESS", description: "Play a local game in the arena.",
+    status: "active", id: "chess", path: "/world/chess", title: "MAX-CHESS", description: "Play in 2D or 3D, explore engine lines and review a game.",
     hotspot: { color: 0xe5c47a, x: -5, z: 0, shape: "pawn" },
-    experience: lazy(() => import("./ChessDistrict")),
-    capabilities: ["board", "keyboard", "2d-board"], assets: ["procedural:chess-board"],
+    experience: lazy(() => import("../chess/MaxChess")),
+    capabilities: ["board", "keyboard", "2d-board", "3d-board", "replay", "local-analysis"], assets: ["procedural:chess-board", "/max-chess.svg"],
     accessibility: "Keyboard and 2D chessboard", loading: "Lazy arena and optional renderer",
     loadFailure: "The arena could not load. Return to the world to choose another destination.",
   },

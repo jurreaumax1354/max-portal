@@ -85,8 +85,8 @@ export default function WorldExperience() {
       <Link to="/">Browse the Marketplace</Link>
     </> : <>
       <button className="return-plaza" type="button" onClick={back}>← Return to world</button>
-      <p className="immersive-eyebrow">MAX WORLD · {district!.title}</p>
-      <h1 ref={heading} tabIndex={-1}>{district!.title}</h1>
+      {district?.id !== "chess" && <p className="immersive-eyebrow">MAX WORLD · {district!.title}</p>}
+      <h1 className={district?.id === "chess" ? "sr-only" : undefined} ref={heading} tabIndex={-1}>{district!.title}</h1>
       {Experience && district && <SceneBoundary key={district.id} message={district.loadFailure}>
         <Suspense fallback={<p role="status">Loading {district.title}…</p>}>
           <Experience show3D={show3D} enable3D={() => changeMode(true)}

@@ -4,7 +4,27 @@
 
 The product route is `/max-chess` in Marketplace. Portal’s existing `/hud` receives only a position when the player explicitly shares. This implementation builds on MAX-PORTAL `09f606b7d018ab19eeccba0c1dae72ae16686f45`. No accessible commit or original build for `79ebe7a` or `64cea07` was identified. The additions below are reconstructed work. Phase 2 evidence remains governed by [the separate register](MAX-CHESS-PHASE-2.md).
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ec1fc65b3190b463feb5fb66f7788b1b63bdc849b9955aedb1002928bf27f46f -->
+
+## WP011 completion requirements
+
+The [premium experience completion spec](MAX-CHESS-WP011-COMPLETION.md) adds the mandatory board and piece collections, the calibrated playing spectrum, Tournament/Analysis/Cinematic modes, and the native rendering and video benchmark. It extends the candidate's completion criteria. Existing analytical contracts and Phase 2 evidence decisions remain in force.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:3b99fdde836ee61659fa4ba4ef56cd0640676dc8e9d9778844a4653d03fbd148 -->
+
+### Device save for a local match
+
+The player can explicitly save one local match in this browser's persistent storage, restore it after closing the tab and delete the save. Saving over an existing slot and restoring over the current game require confirmation. The save contains the full PGN and checked final FEN, including any recorded result. Other people using the browser may be able to read it; clearing browser data removes it. This is not a cloud or account save. Automatic drafts remain scoped to the current tab. Studies stay separate, and replay and analysis do not write to the device save. If storage is unavailable, export PGN to keep the game.
+
 ## Customer paths and state boundaries
+
+<!-- /coderabbit-ai-generated:v1 -->
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 1. **Play.** The Arena requests native WebGL2 first. Select a piece and destination or use the keyboard; choose promotion before moving. Camera changes are local. A failed renderer exposes a playable fallback and retry. The separate 2D board works without a GPU. Export PGN for a durable copy; the tab draft is not a cloud save.
 2. **Study.** Import one PGN or a FEN, or practice from a replay position. A study has its own rules instance and is discarded on exit or reload. Export it before leaving. Replaying the prefix retains repetition history; a practice branch begins at the displayed FEN without earlier repetition history. Switching sources ends a board share. The flagship demonstration never replaces the local game.

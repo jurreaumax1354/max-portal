@@ -50,8 +50,10 @@ function normalizeMissionControlPayload(raw: unknown): MissionControlPreview {
       sampleCount: toNumberOrNull(item.sampleCount ?? item.predictions ?? item.count),
     }));
 
+  const reportedStatus = typeof root.systemHealth === "string" ? root.systemHealth : root.status;
   return {
-    status: typeof root.status === "string" ? root.status : "online",
+    status: typeof reportedStatus === "string" && reportedStatus.trim()
+      ? `Reported ${reportedStatus.trim()}` : "Unverified",
     updatedAt:
       typeof v2.updatedAt === "string"
         ? v2.updatedAt
@@ -99,7 +101,7 @@ export function SportsTelemetryPreviewCard({
         setData(normalizeMissionControlPayload(json));
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
-          setError("Live telemetry unavailable");
+          setError("Telemetry unavailable");
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -114,7 +116,7 @@ export function SportsTelemetryPreviewCard({
 
   return (
     <aside
-      aria-label="BEMAX Sports V2 Live Telemetry Preview"
+      aria-label="BEMAX Sports V2 Telemetry Preview"
       style={{
         border: "1px solid rgba(148, 163, 184, 0.28)",
         borderRadius: "10px",
@@ -125,9 +127,9 @@ export function SportsTelemetryPreviewCard({
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
-        <strong style={{ fontSize: "0.95rem" }}>Sports Suite V2 · Live Telemetry</strong>
+        <strong style={{ fontSize: "0.95rem" }}>Sports Suite V2 · Telemetry Preview</strong>
         <span style={{ fontSize: "0.75rem", opacity: 0.75 }}>
-          {loading ? "Syncing…" : error ? "Offline" : data?.status ?? "Online"}
+          {loading ? "Syncing…" : error ? "Unavailable" : data?.status ?? "Unverified"}
         </span>
       </div>
 
@@ -155,7 +157,7 @@ export function SportsTelemetryPreviewCard({
               <strong>
                 {data.partitions.length > 0
                   ? data.partitions.map((p) => p.league).join(" · ")
-                  : "MLB · NHL"}
+                  : "Not provided"}
               </strong>
             </div>
           </div>
