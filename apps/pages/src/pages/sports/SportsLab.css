@@ -1,0 +1,51 @@
+.sports-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  color: #edf6ff;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sports-lab__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.sports-lab__grid > * {
+  flex: 1 1 9rem;
+}
+.sports-lab :is(article, button) {
+  padding: 1rem;
+  border: 1px solid #325179;
+  border-radius: 0.9rem;
+  color: inherit;
+  background: #0b1a2f;
+}
+.sports-lab :is(button, summary, input) {
+  cursor: pointer;
+}
+.sports-lab button:is([aria-pressed="true"], :hover) {
+  color: #cbfff2;
+  background: #123847;
+  border-color: #56dfc3;
+}
+.sports-lab strong {
+  display: block;
+  font-size: clamp(1rem, 2vw, 1.55rem);
+  margin: 0.5rem 0;
+}
+.sports-lab :is(h3, summary, small) {
+  color: #93dafa;
+}
+.sports-lab :is(h2, h3, p) {
+  margin: 0 0 0.6rem;
+}
+.sports-lab label {
+  display: block;
+  margin: 1rem 0;
+}
+.sports-lab input[type="range"] {
+  display: block;
+  width: 100%;
+  accent-color: #56dfc3;
+}

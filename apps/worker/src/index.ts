@@ -1,3 +1,4 @@
+import { paperApi } from "./routes/sports-paper.js";
 import { privateProductIds } from "./factory-authority.js";
 import { commandPath, missionControl } from "./mission-control";
 import { evidencePath, financialEvidence } from "./financial-evidence";
@@ -136,6 +137,12 @@ export default {
       }
       if (path === commandPath && env.ENVIRONMENT === "local-evidence") return missionControl(request, env);
       if (path === evidencePath && env.ENVIRONMENT === "local-evidence") return financialEvidence(request, env);
+      if (path === "/api/sports/paper") {
+        const response = await paperApi(request, env.DB, access);
+        headers.forEach((value, key) => response.headers.set(key, value));
+        ctx.waitUntil(auditAccess(env, request, access, response.status));
+        return response;
+      }
       if (path.startsWith("/api/sports/research/")) {
         const response = await sportsReview(request, env.DB, access, env.SPORTS_TWIN_LIBRARY);
         headers.forEach((value, key) => response.headers.set(key, value));
