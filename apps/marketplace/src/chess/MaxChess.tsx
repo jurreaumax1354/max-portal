@@ -131,6 +131,7 @@ export default function MaxChess() {
   const [archive, setArchive, archiveFailed] = useTabDraft<string[]>(
     "marketplace-tab", "recent-chess", [], (items): items is string[] => Array.isArray(items) && items.every(isString),
   );
+  const [archiveError, setArchiveError] = useState("");
   const computer = !study && game.getHeaders().Black === opponent;
   const result = !study && ply === null ? describeResult(game) : "";
   const finished = !!result || (!!study && game.isGameOver());
@@ -505,15 +506,17 @@ export default function MaxChess() {
         <h2>Saved games</h2>
         <p>Open a recent game as a study or return to Play to restore the game saved on this device.</p>
         <a href="#play">Go to device save controls</a>
+        {archiveError && <p className="chess-error" role="alert">{archiveError}</p>}
         {!archive.length && <p>Completed games appear here after starting a rematch.</p>}
           {!!archive.length && <details>
             <summary>Recent games · this tab</summary>
             {archive.map((pgn, index) => <button key={index} onClick={() => {
+              setArchiveError("");
               try {
                 const past = new Chess();
                 past.loadPgn(pgn);
                 openStudy(past, past.history().length ? 0 : null);
-              } catch { setMessage("This record could not be opened."); }
+              } catch { setArchiveError("This record could not be opened."); }
             }}>{index + 1} · {pgn.includes(opponent) ? opponent : "Two players"} · {pgn.trim().split(/\s+/).at(-1)}</button>)}
           </details>}
       </section>

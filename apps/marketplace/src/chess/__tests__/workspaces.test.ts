@@ -75,6 +75,35 @@ it("opens existing academy and review deep links in their workspaces", () => {
   expect(document.querySelector('.chess-journey a[aria-current="location"]')?.textContent).toBe("GAME REVIEW");
 });
 
+it("reports an unreadable archive entry in History without changing the live game", () => {
+  const live = new Chess();
+  live.move("d4");
+  const draft = JSON.stringify(live.pgn());
+  const draftKey = "max-draft-v1:marketplace-tab:chess-game-pgn";
+  const archiveKey = "max-draft-v1:marketplace-tab:recent-chess";
+  const archive = JSON.stringify(["1. e4 e5 2. Qh9 *", "1. e4 *"]);
+  sessionStorage.setItem(draftKey, draft);
+  sessionStorage.setItem(archiveKey, archive);
+  history.replaceState(null, "", "/#records");
+  mount();
+
+  const records = document.querySelector('[aria-label="Saved games"]')!;
+  const details = records.querySelector("details")!;
+  act(() => details.querySelector("summary")!.click());
+  const [unreadable, valid] = details.querySelectorAll("button");
+  act(() => unreadable.click());
+  const error = records.querySelector('[role="alert"]');
+  expect(error?.closest("[hidden]")).toBeNull();
+  expect(error?.textContent).toBe("This record could not be opened.");
+
+  act(() => valid.click());
+  expect(shown("#play")).toBe(true);
+  expect(document.querySelector("#play h3")?.textContent).toBe("Study board");
+  expect(records.querySelector('[role="alert"]')).toBeNull();
+  expect(sessionStorage.getItem(draftKey)).toBe(draft);
+  expect(sessionStorage.getItem(archiveKey)).toBe(archive);
+});
+
 it("returns to the board when an academy position is opened as a study", () => {
   history.replaceState(null, "", "/#academy");
   mount();

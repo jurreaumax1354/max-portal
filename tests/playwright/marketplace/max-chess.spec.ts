@@ -5,7 +5,7 @@ test("opens MAX-CHESS from the Marketplace and plays a legal local game", async 
   await page.getByRole("button", { name: /Browse marketplace/ }).click();
   await page.getByRole("link", { name: /FEATURED EXPERIENCE \/ MAX-GAMES/ }).click();
   await expect(page).toHaveURL(/\/max-chess$/);
-  await expect(page.getByRole("heading", { name: "See the game differently." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Command Center", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "2D", exact: true }).click();
   const board = page.getByRole("group", { name: "Chess board" });
   await board.getByRole("button", { name: "e2 white p" }).click();
