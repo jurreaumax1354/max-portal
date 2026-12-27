@@ -1,0 +1,86 @@
+.max-platform > header,
+.max-program,
+.max-metrics article,
+.max-toolbar {
+  background: #102331;
+  color: #e1eef5;
+  border: 1px solid #304756;
+  border-radius: 1rem;
+  padding: 1.2rem;
+  overflow-wrap: anywhere;
+}
+.max-platform > header {
+  background: linear-gradient(115deg, #102331, #16464a);
+  padding: clamp(1rem, 4vw, 3rem);
+}
+.max-platform > header h1 {
+  font-size: clamp(1.7rem, 4vw, 3.2rem);
+  color: white;
+  margin: 0.4rem 0;
+  letter-spacing: -0.04em;
+}
+.max-platform > header small,
+.max-program small {
+  color: #b4e7b1;
+  letter-spacing: 0.1em;
+}
+.max-platform > header nav,
+.max-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.max-toolbar {
+  margin: 1rem 0;
+  padding: 0.65rem 1rem;
+}
+.max-toolbar span {
+  margin-right: auto;
+}
+.max-toolbar button,
+.max-platform > header button,
+.max-platform > header a {
+  background: #15313e;
+  color: white;
+  border: 1px solid #57757d;
+  border-radius: 2rem;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  font: inherit;
+}
+.max-platform > header button[aria-pressed="true"] {
+  background: #c5db9a;
+  color: #102331;
+}
+.max-metrics,
+.max-program ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.8rem;
+  margin-bottom: 1rem;
+}
+.max-metrics strong,
+.max-program small {
+  display: block;
+  margin-top: 0.4rem;
+}
+.max-metrics strong {
+  font-size: 1.5rem;
+  color: #c5db9a;
+}
+.max-program details,
+.max-platform > section > details {
+  padding: 0.85rem 0;
+  border-top: 1px solid #415868;
+}
+.max-platform summary {
+  cursor: pointer;
+}
+.max-platform pre {
+  overflow: auto;
+}
+.max-program h2,
+.max-program h3 {
+  color: white;
+}
