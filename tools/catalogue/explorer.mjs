@@ -89,6 +89,14 @@ async function start() {
       list.append(element('dt', key.replace(/[A-Z]/g, (letter) => ' ' + letter.toLowerCase())), element('dd', value));
     }
     detail.append(list);
+    const repository = record.details.sourceRepository;
+    if (record.module === 'product' && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(repository)) {
+      const link = element('a', 'Open product repository ↗');
+      link.href = repository;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      detail.append(link);
+    }
     if (record.module === 'evidence') {
       const { sourceType, source } = record.details;
       if (sourceType === 'primary-web' && source.startsWith('https://')) {
