@@ -82,6 +82,13 @@ export interface Env {
   CF_STREAM_API_TOKEN?: string;
   NFL_FEED_URL?: string;
   NBA_FEED_URL?: string;
+  NFL_FEED_SOURCE_ID?: string;
+  NBA_FEED_SOURCE_ID?: string;
+  SPORTS_NFL_CRON?: string;
+  SPORTS_NBA_CRON?: string;
+  PORTAL_SCHEDULE_CRON?: string;
+  SPORTS_NFL_FRESHNESS_SECONDS?: string;
+  SPORTS_NBA_FRESHNESS_SECONDS?: string;
   MLB_FEED_URL?: string;
   NHL_FEED_URL?: string;
   ENV?: string;

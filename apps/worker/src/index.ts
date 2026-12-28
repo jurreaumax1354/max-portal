@@ -5,6 +5,7 @@ import { evidencePath, financialEvidence } from "./financial-evidence";
 import { sportsReview } from "./routes/sports-review.js";
 import { allowsUnboundFixture } from "./session-write.js";
 import { runScheduledSportsJob } from "./scheduled.js";
+import { runLeagueIngestion, scheduledRoute } from "./sports-ingestion.js";
 import { captureIntelligence } from "./universe-api.js";
 import { reconcileCompensation } from "./execution.js";
 import { oversight, oversightPath } from "./marketplace-oversight";
@@ -48,6 +49,17 @@ async function withAuthorizationCode(request: Request, response: Response): Prom
 
 export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
+    const route = scheduledRoute(_event.cron, env);
+    if (route === "NFL" || route === "NBA") {
+      ctx.waitUntil(runLeagueIngestion(route, _event.cron, _event.scheduledTime, env).then(result => {
+        if (result.status === "failed" || result.status === "lease-lost") console.error("MAX-SPORTS scheduled ingestion", { league: route, status: result.status });
+      }).catch(() => console.error("MAX-SPORTS scheduled ingestion failed", { league: route })));
+      return;
+    }
+    if (route !== "portal") {
+      console.error("Scheduled trigger ignored", { reason: route });
+      return;
+    }
     env = withEmbeddedProjectICV(withEmbeddedResearchSource(env), ctx);
     ctx.waitUntil(env.DB.batch([
       env.DB.prepare("DELETE FROM staff_login_attempts WHERE created_at<?").bind(Date.now() - 86400000),
@@ -63,7 +75,7 @@ export default {
     ctx.waitUntil(reconcileCompensation(env));
     if (Object.keys(escalationPolicies).length > 0) ctx.waitUntil(runEscalationWorker(new D1EscalationRepository(env.DB), escalationPolicies)
       .then((result) => { if (result.errors) console.error("Some security escalations failed", { count: result.errors }); }));
-    ctx.waitUntil(runScheduledSportsJob(_event.cron, env).then((result) => {
+    ctx.waitUntil(runScheduledSportsJob(_event.cron, env, { leagues: ["MLB", "NHL"] }).then((result) => {
       if (result.errors.length) console.error("MAX-SPORTS scheduled ingestion/settlement errors", result);
     }).catch((error) => console.error("MAX-SPORTS scheduled job failed", error)));
     ctx.waitUntil((async () => {

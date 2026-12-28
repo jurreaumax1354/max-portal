@@ -50,8 +50,8 @@ export const SAMPLE_NBA_SEED_PAYLOAD: RawNbaPayload = {
 export async function seedSportsDatabase(db: D1Database) {
   const writer = new SportsDataWriteRepository(db);
   const [nfl, nba] = await Promise.all([
-    new NflDataProvider(writer).ingest(SAMPLE_NFL_SEED_PAYLOAD),
-    new NbaDataProvider(writer).ingest(SAMPLE_NBA_SEED_PAYLOAD),
+    new NflDataProvider(writer).ingest(SAMPLE_NFL_SEED_PAYLOAD, "synthetic-fixture"),
+    new NbaDataProvider(writer).ingest(SAMPLE_NBA_SEED_PAYLOAD, "synthetic-fixture"),
   ]);
   return { nfl, nba };
 }

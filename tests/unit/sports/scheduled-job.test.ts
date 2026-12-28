@@ -53,14 +53,25 @@ describe("Scheduled sports cron job", () => {
       DB: createScheduledD1Mock(["nfl_game", "nba_game"]),
       NFL_FEED_URL: "https://feeds.example.test/nfl.json",
       NBA_FEED_URL: "https://feeds.example.test/nba.json",
+      NFL_FEED_SOURCE_ID: "test-nfl-source",
+      NBA_FEED_SOURCE_ID: "test-nba-source",
     });
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.calls[0][0].games[0]).toMatchObject({ sourceId: "test-nfl-source", sourceEventId: SAMPLE_NFL_SEED_PAYLOAD.games[0].externalId });
+    expect(upsert.mock.calls[1][0].games[0]).toMatchObject({ sourceId: "test-nba-source", sourceEventId: SAMPLE_NBA_SEED_PAYLOAD.games[0].gameId });
     expect(result.ingestedLeagues).toEqual(["NFL", "NBA"]);
     expect(settle).toHaveBeenNthCalledWith(1, "nfl_game");
     expect(settle).toHaveBeenNthCalledWith(2, "nba_game");
     expect(result).toMatchObject({ settledGames: 2, settledRecords: 2, errors: [] });
+  });
+
+  it("does not expose feed URLs when a request fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Unauthorized", { status: 401 })));
+    const result = await runScheduledSportsJob("test", { DB: createScheduledD1Mock([]), NFL_FEED_URL: "https://feeds.example.test/?secret=private" });
+    expect(result.errors).toEqual(["NFL sync failed: Feed request failed (401)"]);
+    expect(JSON.stringify(result)).not.toContain("secret");
   });
 
   it("isolates feed and per-game settlement failures", async () => {
