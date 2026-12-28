@@ -77,5 +77,11 @@ type = "durable-object"
 storage = "sqlite"
 
 [triggers]
-# Temporarily paused before release; restore the schedule "* * * * *" before launch.
+# Paused until the target environment, provider access and cadence are verified.
+# Portal uses PORTAL_SCHEDULE_CRON (default "* * * * *"). NFL and NBA use
+# SPORTS_NFL_CRON and SPORTS_NBA_CRON; each must be distinct from the Portal
+# expression and from each other. Add approved expressions here and set the
+# matching variables together. Unknown or overlapping expressions are ignored.
+# SPORTS_NFL_FRESHNESS_SECONDS and SPORTS_NBA_FRESHNESS_SECONDS set optional
+# receipt-age targets; they do not verify the source data itself.
 crons = []

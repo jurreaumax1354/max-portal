@@ -2,11 +2,13 @@ import { accuracySource } from "../../../../services/sports-accuracy/projection.
 import { simulate } from "../../../../services/sports-data/baseline.js";
 import type { Env } from "../types";
 import { normalizedSpreadSql } from "../../../../services/sports-accuracy/spread.js";
+import { receiptFreshness } from "../sports-ingestion.js";
 
 type Game = {
   id: string; leagueId: string; homeTeamId: string; awayTeamId: string;
   gameDate: string; season: number; weekNumber: number | null; status: string;
   homeScore: number | null; awayScore: number | null;
+  sourceId: string | null; sourceEventId: string | null; sourceUpdatedAt: string | null; ingestedAt: string | null; lastIngestedAt: string | null;
 };
 type Team = { id: string; leagueId: string; name: string; city: string; abbreviation: string; conferenceName: string | null; divisionName: string | null };
 type Player = { id: string; teamId: string; leagueId: string; fullName: string; position: string; jerseyNumber: number | null; status: string };
@@ -21,7 +23,7 @@ const asInt = (value: string | null, fallback: number, min: number, max: number)
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
 };
-const gameColumns = "id,league_id AS leagueId,home_team_id AS homeTeamId,away_team_id AS awayTeamId,game_date AS gameDate,season,week_number AS weekNumber,status,home_score AS homeScore,away_score AS awayScore";
+const gameColumns = "id,league_id AS leagueId,home_team_id AS homeTeamId,away_team_id AS awayTeamId,game_date AS gameDate,season,week_number AS weekNumber,status,home_score AS homeScore,away_score AS awayScore,source_id AS sourceId,source_event_id AS sourceEventId,source_updated_at AS sourceUpdatedAt,ingested_at AS ingestedAt,last_ingested_at AS lastIngestedAt";
 const teamColumns = "id,league_id AS leagueId,name,city,abbreviation,conference_name AS conferenceName,division_name AS divisionName";
 const playerColumns = "id,team_id AS teamId,league_id AS leagueId,full_name AS fullName,position,jersey_number AS jerseyNumber,status";
 const standingColumns = "id,league_id AS leagueId,team_id AS teamId,season,wins,losses,ties,win_pct AS winPct,division_rank AS divisionRank,conference_rank AS conferenceRank";
@@ -37,6 +39,16 @@ export async function sportsApi(request: Request, env: Env, privateSnapshot?: (r
   const url = new URL(request.url), path = url.pathname, method = request.method;
   const idPath = path.match(/^\/api\/sports\/(games|teams|simulations|predictions)\/([^/]+)$/);
   if (!path.startsWith("/api/sports/")) return null;
+  if (path === "/api/sports/catalog-freshness" && method === "GET") {
+    const rows = await env.DB.prepare(`SELECT league_id AS leagueId, COUNT(*) AS games,
+      SUM(CASE WHEN source_id IS NULL OR source_event_id IS NULL THEN 1 ELSE 0 END) AS unknownSource,
+      SUM(CASE WHEN source_updated_at IS NULL THEN 1 ELSE 0 END) AS unknownSourceUpdate,
+      SUM(CASE WHEN last_ingested_at IS NULL THEN 1 ELSE 0 END) AS unknownReceipt,
+      MIN(source_updated_at) AS oldestSourceUpdate, MAX(source_updated_at) AS newestSourceUpdate,
+      MIN(last_ingested_at) AS oldestReceipt, MAX(last_ingested_at) AS newestReceipt
+      FROM sports_games WHERE league_id IN ('league_nfl','league_nba') GROUP BY league_id ORDER BY league_id`).all();
+    return json({ leagues: rows.results });
+  }
   if (path === "/api/sports/games" && method === "GET") {
     const rows = await env.DB.prepare(`SELECT ${gameColumns} FROM sports_games ORDER BY game_date DESC,id LIMIT 250`).all<Game>();
     return json({ games: rows.results });
@@ -137,7 +149,14 @@ export async function sportsApi(request: Request, env: Env, privateSnapshot?: (r
     const providers = await Promise.all((["NFL", "NBA"] as const).map(async league => {
       const id = `league_${league.toLowerCase()}`;
       const counts = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM sports_games WHERE league_id=?) AS games, (SELECT COUNT(*) FROM sports_teams WHERE league_id=?) AS teams, (SELECT COUNT(*) FROM sports_injuries WHERE league_id=?) AS injuries`).bind(id,id,id).first();
-      return { league, state: (league === "NFL" ? env.NFL_FEED_URL : env.NBA_FEED_URL) ? "configured, unverified" : "unconfigured", ...counts };
+      const run = await env.DB.prepare("SELECT last_status AS status,last_error AS error,last_attempt_at AS lastAttemptAt,last_success_at AS lastSuccessAt,lease_expires_at AS leaseExpiresAt FROM sports_ingestion_state WHERE league=?").bind(league).first<{ status: string; error: string | null; lastAttemptAt: string; lastSuccessAt: string | null; leaseExpiresAt: string | null }>();
+      const status = run?.status === "running" && run.leaseExpiresAt && Date.parse(run.leaseExpiresAt) <= Date.now() ? "interrupted" : run?.status ?? "never run";
+      const feedUrl = league === "NFL" ? env.NFL_FEED_URL : env.NBA_FEED_URL;
+      const source = league === "NFL" ? env.NFL_FEED_SOURCE_ID : env.NBA_FEED_SOURCE_ID;
+      const state = feedUrl && source ? "configured, unverified" : feedUrl || source ? "incomplete configuration" : "unconfigured";
+      return { league, state, ...counts,
+        ingestion: { status, error: run?.error ?? null, lastAttemptAt: run?.lastAttemptAt ?? null, lastSuccessAt: run?.lastSuccessAt ?? null,
+          receiptFreshness: receiptFreshness(run?.lastSuccessAt ?? null, league === "NFL" ? env.SPORTS_NFL_FRESHNESS_SECONDS : env.SPORTS_NBA_FRESHNESS_SECONDS) } };
     }));
     return json({ generatedAt: new Date().toISOString(), simulations, predictions, pendingFinalGames: pending?.total ?? 0, accuracy, providers, icvStatus: "not registered" });
   }

@@ -104,12 +104,13 @@ function Catalog({ governor }: { governor: boolean }) {
         <AsyncState {...games} retry={games.reload} />
         {teams.error && <p role="status">Team details unavailable. Catalog identifiers are shown when names are missing.</p>}
         {games.data && !invalidRange && (visibleGames.length ? <div className="game-center__table" role="region" aria-label="Game schedule" tabIndex={0}>
-          <table><thead><tr><th>League</th><th>Matchup</th><th>Date / time</th><th>Venue</th><th>Status</th><th>Score</th><th>Research</th></tr></thead>
+          <table><thead><tr><th>League</th><th>Matchup</th><th>Date / time</th><th>Venue</th><th>Status</th><th>Score</th><th>Source and update</th><th>Research</th></tr></thead>
             <tbody>{visibleGames.map(game => <tr key={game.id}>
               <td><span className="game-center__badge">{leagueName(game.leagueId)}</span></td>
               <td><strong>{title(game)}</strong></td>
               <td>{dateLabel(game.gameDate)}</td><td>Unavailable</td><td>{game.status || "Unknown"}</td>
               <td>{game.awayScore ?? "—"}–{game.homeScore ?? "—"}</td>
+              <td>{game.sourceId ?? "Source unknown"}{game.sourceEventId && <> · Event {game.sourceEventId}</>}<br />Source updated: {game.sourceUpdatedAt ? dateLabel(game.sourceUpdatedAt) : "Unknown"}<br />Received: {game.lastIngestedAt ? dateLabel(game.lastIngestedAt) : "Unknown"}</td>
               <td><div className="game-center__actions">
                 <Link to={{ pathname: `${suite}/simulations`, search: `?${new URLSearchParams({ game: game.id })}` }} aria-label={`Simulate ${title(game)}`}>Simulation</Link>
                 <button type="button" aria-expanded={selectedGame === game.id} onClick={() => selectGame(selectedGame === game.id ? "" : game.id)}>Team rosters</button>
