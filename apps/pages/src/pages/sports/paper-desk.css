@@ -1,0 +1,120 @@
+.paper-desk {
+  --line-paper: #304861;
+  font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+  color: #edf6ff;
+  background: #071423;
+  border-radius: 1rem;
+  padding: clamp(0.8rem, 2vw, 1.6rem);
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+}
+.paper-desk :is(fieldset, nav, form, header, .pd-row) {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.paper-desk header {
+  justify-content: space-between;
+}
+.paper-desk fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: block;
+  min-width: 0;
+}
+.paper-desk :is(form, .pd-row) {
+  align-items: end;
+}
+.paper-desk nav {
+  margin-block: 1rem;
+}
+.paper-desk :is(h2, h3, h4) {
+  color: inherit;
+  margin: 0 0 0.6rem;
+}
+.paper-desk p {
+  color: #bfd3e9;
+  line-height: 1.6;
+  margin: 0.6rem 0;
+}
+.paper-desk :is(label, .pd-stat) {
+  display: grid;
+  gap: 0.4rem;
+  color: #bfd3e9;
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.paper-desk strong {
+  color: #90e9d4;
+}
+.paper-desk :is(input, select, button) {
+  background: #102a43;
+  color: #edf6ff;
+  padding: 0.6rem 0.85rem;
+  min-height: 3rem;
+  border: 1px solid #476886;
+  border-radius: 0.5rem;
+  font-size: 1rem;
+  max-width: 100%;
+}
+.paper-desk :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+.paper-desk button:not(:disabled):hover {
+  border-color: #90e9d4;
+}
+.paper-desk button:is([aria-pressed="true"], [type="submit"]) {
+  color: #081723;
+  background: #90e9d4;
+}
+.paper-desk button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.paper-desk :focus-visible {
+  outline: 2px solid #ffcd78;
+  outline-offset: 2px;
+}
+.paper-desk article {
+  border: 1px solid var(--line-paper);
+  border-radius: 0.7rem;
+  background: #0c1d30;
+  padding: 1rem;
+  margin-block: 0.9rem;
+}
+.paper-desk .pd-scroll {
+  overflow: auto;
+  max-height: 28rem;
+}
+.paper-desk table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+.paper-desk :is(th, td) {
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line-paper);
+  padding: 0.8rem;
+  white-space: nowrap;
+}
+.paper-desk th {
+  color: #b2cade;
+  background: #102a43;
+  position: sticky;
+  top: 0;
+}
+.paper-desk td details {
+  white-space: normal;
+  min-width: 12rem;
+}
+.paper-desk summary {
+  cursor: pointer;
+  color: #90e9d4;
+}

@@ -137,6 +137,37 @@ function Card({ item, origin, creatorInspection }: {
 
 const sportsPreview = import.meta.env.DEV && import.meta.env.VITE_MARKETPLACE_PREVIEW === "true";
 
+// Discovery only: MAX-MUSIC has no published release, price or checkout.
+const music = {
+  slug: "max-music",
+  title: "MAX-MUSIC",
+  category: "Music and Professional Creative Production",
+  capability: "Professional music production and Pro Studio",
+  status: "PARTIAL",
+};
+
+const musicSearch = (value: string) => value.toLowerCase().replace(/max[- ]music/g, "maxmusic");
+const musicTerms = [music.title, music.category, music.capability].map(musicSearch);
+
+function MaxMusic() {
+  const location = useLocation();
+  const origin = productCatalogOrigin(location.state?.catalogOrigin, music.slug);
+  return (
+    <section className="panel">
+      <div className="eyebrow">{music.category}</div>
+      <h1>{music.title}</h1>
+      <h2>{music.capability}</h2>
+      <p>Qualification: <strong>{music.status}</strong>. Professional release: <strong>NO-GO</strong> pending qualification.</p>
+      <p>The MAX-MUSIC team reports draft recovery in the development version of Pro Studio. It checks for conflicts
+        and lets you choose whether to restore a draft or retry recovery.</p>
+      <p>Physical recording, a 64-track benchmark and independent acceptance are still outstanding.
+        MAX-MUSIC is unavailable for purchase or download.</p>
+      <Link to={origin ? catalogReturnPath(origin) : "/#catalog"}
+        state={{ catalogFocus: music.slug }}>Return to catalog results</Link>
+    </section>
+  );
+}
+
 function Catalog({ category = "products" }: { category?: string }) {
   const [params, setParams] = useSearchParams();
   const { q: query, cursor } = readBrowse(params);
@@ -161,6 +192,8 @@ function Catalog({ category = "products" }: { category?: string }) {
       .find(link => link.dataset.catalogSlug === returnSlug);
     if (document.activeElement === document.body) (card ?? catalogHeading.current)?.focus();
   }, [returnSlug, state.loading, location.key]);
+  const showMusic = cursor === 0 && ["products", "apps", "media"].includes(category) &&
+    musicTerms.some(term => term.includes(musicSearch(query)));
   const current = categories.find((c) => c[0] === category);
   const immersiveCollection = collections.find(([key]) => key === category)?.[0];
   const immersivePath = immersiveCollection && "/world/commerce" +
@@ -257,15 +290,29 @@ function Catalog({ category = "products" }: { category?: string }) {
         {immersivePath && <p><Link to={immersivePath}>Browse this collection in MAX World</Link></p>}
         <Status {...state} />
         {state.error && <button onClick={state.reload}>Try again</button>}
+        {(showMusic || !!state.data?.items.length) && (
+          <div className="products-grid">
+            {showMusic && (
+              <Link className="product-card media" to={`/${music.slug}`} data-catalog-slug={music.slug}
+                state={{ catalogOrigin: { category, query, cursor, slug: music.slug } }}>
+                <div className="product-art"><span aria-hidden="true">♫</span><small>In development</small></div>
+                <div className="product-copy">
+                  <span className="creator">{music.category}</span>
+                  <h3>{music.title}</h3>
+                  <p>{music.capability}</p>
+                  <strong>Qualification: {music.status}</strong>
+                  <span className="card-arrow" aria-hidden="true">↗</span>
+                </div>
+              </Link>
+            )}
+            {state.data?.items.map((item) => (
+              <Card key={item.id} item={item} origin={{ category, query, cursor }} />
+            ))}
+          </div>
+        )}
         {state.data && (
           <>
-            {state.data.items.length ? (
-              <div className="products-grid">
-                {state.data.items.map((item) => (
-                  <Card key={item.id} item={item} origin={{ category, query, cursor }} />
-                ))}
-              </div>
-            ) : (
+            {!showMusic && !state.data.items.length && (
               <div className="empty">
                 <span>✳</span>
                 <h3>
@@ -916,6 +963,7 @@ function MarketplaceExperience() {
             <ArtGallery />
           </section>} />
           <Route path="max-chess" element={<Suspense fallback={<p role="status">Loading MAX-CHESS…</p>}><MaxChess /></Suspense>} />
+          <Route path={music.slug} element={<MaxMusic />} />
           <Route path="product/:slug" element={<Product />} />
           <Route path="creators/:slug" element={<Creator />} />
           {sportsPreview && <Route path="sports/reports" element={<SportsReports />} />}
